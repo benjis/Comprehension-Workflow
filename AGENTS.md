@@ -1,0 +1,12 @@
+# Ruby coding standards
+
+- Implement the project in Ruby and write tests with RSpec.
+- Run RuboCop for lint checks. Use its safe autocorrections where applicable, fix the remaining offenses by hand, and rerun RuboCop until it reports zero offenses.
+- Document main methods with YARD. Use `@param` and `@return` to describe inputs and outputs, including their types. Name built-in Ruby classes such as `String`, `Integer`, `Array`, and `Hash`, or project classes as appropriate. Use Ruby's built-in runtime checks where a method must enforce a type contract.
+- Add comments inside methods to explain important logic when the reason for it is hard to infer from the code.
+- Prefer plain, idiomatic Ruby. Choose clear names and straightforward control flow. Prioritize readability over cleverness.
+- Avoid introducing metaprogramming or design patterns. If either appears necessary, explain why and get approval before using it.
+
+# Comprehension Workflow
+
+- Load the [Comprehension Workflow Skill](.agents/skills/comprehension-workflow/SKILL.md) to start or resume a selected Implementation Slice.

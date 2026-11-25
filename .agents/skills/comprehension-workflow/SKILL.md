@@ -1,0 +1,10 @@
+---
+name: comprehension-workflow
+description: Start or resume the Comprehension Workflow for a selected Implementation Slice. Use when the user asks to run this workflow, continue a saved slice, or decide on its pending design.
+---
+
+# Implementation Workflow
+
+1. Read the [workflow guide](references/implementation-workflow.md). Identify the target project, whether the user wants to create or resume, and the selected slice. Ask when multiple matches leave the choice unclear.
+2. For a new slice, choose a readable ID and use `create` with the goal and scope. If the ID exists, tell the user and establish whether to resume it or create a separate slice with another ID. Use `resume` for an existing slice. On an integrity error, preserve the history and identify which original record needs to be restored.
+3. Load the instructions for that action using the guide's phase table. After each phase, check its saved output and follow the guide to the next phase. Keep going until a human decision is needed, a block prevents progress, or the completion record passes its checks.

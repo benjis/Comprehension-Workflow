@@ -1,0 +1,433 @@
+# Implementation Slice Design & Structured Behavioral Pseudocode
+
+## Writing Style
+
+Write for an experienced developer reading the design for the first time. Use plain, natural language that sounds like one engineer explaining a design to another. Choose the working language using the [workflow's language guidance](../../comprehension-workflow/references/implementation-workflow.md#language).
+
+- Use short, direct sentences. Say who does what, under which conditions, and what happens next.
+- Describe concrete behavior before introducing a technical term. Explain unfamiliar mechanisms in everyday language.
+- Keep familiar technical terms and follow the project's terminology. Use a second-language label when it helps the reader identify the term.
+- Use code-like structures for branches, loops and returns in behavioral pseudocode.
+- Give consequential ideas enough room to be understood. Split a dense sentence when two simpler sentences are easier to read.
+- Keep a professional, conversational tone.
+
+### Examples
+
+> Two processes may try to save at the same time. Only one can succeed. The other must leave the saved record intact.
+
+> When the first save succeeds, the returned ID must match the ID in the file.
+
+> If a file already exists, keep its bytes intact whether the ID matches, the ID differs, or the file is damaged.
+
+These examples illustrate the writing style. Use examples from the slice under review when writing a design.
+
+### Review the Writing
+
+Before presenting the design, check the writing separately from technical correctness. Read it as a developer who is new to the proposed design. Simplify awkward phrasing, make implicit actions explicit, and preserve technical meaning. Aim for understanding on the first reading.
+
+## 1. Primary Objective: Human Comprehension First
+
+The primary objective of the Implementation Slice Design stage is to help the human developer **build an accurate mental model of the proposed implementation as quickly and effortlessly as possible**.
+
+The design must clearly communicate:
+
+- **What** problem the slice solves.
+- **Which** new concepts, responsibilities, and data structures are introduced.
+- **Why** significant design decisions are made.
+- **How** the proposed components interact and behave.
+- **What** the implementation must preserve.
+
+Optimize for **Mental Model Fidelity**: the system ultimately implemented should closely resemble the design understood and approved by the human, at the agreed level of abstraction.
+
+Do not optimize primarily for token efficiency, minimum document length, or exhaustive implementation detail.
+
+**Compress the obvious. Expand the surprising, consequential, or difficult.**
+
+The reader should understand the design without needing to inspect production source code.
+
+---
+
+## 2. Required Implementation Slice Design Structure
+
+Every Implementation Slice Design must follow this information hierarchy.
+
+The section order is fixed, but the depth of explanation should adapt to the complexity of the slice.
+
+### 2.1 Purpose
+
+Explain:
+
+- What problem this slice solves.
+- What capability will become available after implementation.
+- How this slice fits into the larger system, when relevant.
+- What is intentionally outside its scope, if clarification is needed.
+
+Use concise, plain language.
+
+Prefer a concrete usage scenario when it improves understanding.
+
+### 2.2 New Concepts & Responsibilities
+
+Introduce the significant concepts required by this slice.
+
+For each concept, explain:
+
+- **Concept:** What is being introduced?
+- **Responsibility:** What does it own or manage?
+- **Rationale:** Why is it needed?
+- **Relationships:** How does it interact with other components?
+
+Distinguish newly introduced concepts from existing components being reused.
+
+Explain meaningful architectural boundaries, such as separating a CLI adapter from domain logic.
+
+Use a compact component diagram when relationships are difficult to explain through prose alone.
+
+Do not introduce unnecessary abstractions merely to satisfy a template.
+
+### 2.3 Data Structures
+
+Describe new or materially changed data structures.
+
+Include, where relevant:
+
+- Data structure name and purpose.
+- Important fields and their types.
+- Field meanings and constraints.
+- Relationships to other structures.
+- Persistence requirements, if applicable.
+- Rationale for significant structural decisions.
+
+Use compact schemas or tables.
+
+Do not specify implementation-level representations unless they are part of the intended design contract.
+
+Do not invent unnecessary fields or anticipate data structures belonging to future slices.
+
+### 2.4 Design Rationale
+
+**Design rationale is mandatory for significant design decisions.**
+
+Explain why the proposed architecture and behavior were chosen.
+
+Prioritize decisions affecting:
+
+- Component responsibilities and boundaries.
+- Data ownership and persistence.
+- State transitions.
+- Concurrency and consistency.
+- Error-handling semantics.
+- Extensibility and meaningful trade-offs.
+- Correctness guarantees.
+
+For each significant decision, communicate:
+
+1. What problem or risk exists?
+2. What design decision addresses it?
+3. Why is that decision appropriate?
+4. What guarantee or trade-off results?
+
+Explain the specific problem prevented by a technical mechanism.
+
+Avoid vague statements such as "ensure safety", "handle concurrency", "maintain consistency", or "use atomic operations" without clarifying what those guarantees mean.
+
+Distinguish separate correctness guarantees when they address different failure modes.
+
+Explain the required behavior without unnecessarily prescribing low-level implementation mechanisms.
+
+Do not narrate trivial programming decisions or provide exhaustive alternative analyses when they do not improve comprehension.
+
+### 2.5 Structured Behavioral Pseudocode
+
+Describe the proposed public interfaces and their execution behavior.
+
+Follow the detailed pseudocode authoring rules in Section 3.
+
+### 2.6 Critical Invariants
+
+List only the important conditions that the implementation must preserve.
+
+Focus on:
+
+- Data integrity.
+- State consistency.
+- Behavioral guarantees.
+- Critical ordering constraints.
+- Concurrency guarantees.
+- Prohibited state transitions or side effects.
+
+Avoid repeating routine validations or restating the entire pseudocode.
+
+### 2.7 Unresolved Design Decisions
+
+Include this section only when material questions remain unresolved.
+
+For each unresolved issue:
+
+- State what is unknown or ambiguous.
+- Explain why it affects the proposed design.
+- Present a reasonable recommendation when possible.
+- Identify what requires human confirmation.
+
+Do not silently invent significant requirements.
+
+Do not treat unresolved design decisions as approved behavior.
+
+---
+
+## 3. Structured Behavioral Pseudocode Authoring Standard
+
+### 3.1 Purpose
+
+Structured Behavioral Pseudocode is a **human-readable behavioral and structural contract**, not incomplete production code and not a condensed natural-language implementation summary.
+
+It must provide enough precision for a Coding Agent to implement the approved behavior without unnecessarily restricting internal implementation choices.
+
+Optimize simultaneously for:
+
+- Human readability.
+- Structural clarity.
+- Behavioral precision.
+- Implementation freedom.
+- Verifiable conformance.
+
+### 3.2 Define Public Structure
+
+Show the proposed classes, modules, or components and their meaningful public methods.
+
+For each public method, specify:
+
+- Method name and owning component.
+- Input parameters and relevant types.
+- Output and result structure.
+- Observable errors or failure outcomes.
+- Main execution behavior.
+
+Use naming conventions familiar to the target programming language when helpful.
+
+Do not implement complete executable method bodies.
+
+Do not enumerate private helper methods unless their responsibilities represent important design decisions.
+
+### 3.3 Use Code-Like Control Flow
+
+**Use familiar programming constructs to organize natural-language behavior.**
+
+Preferred constructs include:
+
+- `if / else if / else`
+- `for each`
+- `while`
+- `return`
+- `raise` / `error`
+- Indentation to express nesting and scope.
+- Numbered steps when they clarify major sequential operations.
+
+Use natural language to describe actions inside these constructs.
+
+Do not force program logic into dense paragraphs.
+
+Example:
+
+```text
+class SelectionManager
+
+    select(id) -> SelectionRecord
+
+        Validate the input ID
+
+        existing = Read the current selection
+
+        if existing exists:
+            if existing.id == id:
+                return existing
+            else:
+                error "Selection conflict"
+
+        else:
+            Create and save a new selection
+            return the new record
+```
+
+The example illustrates presentation style only. Do not reuse its domain-specific behavior in unrelated designs.
+
+### 3.4 Control-Flow Readability
+
+Make each meaningful execution path easy to follow from beginning to end.
+
+- Show important conditions as explicit branches.
+- Use indentation to make nesting visually apparent.
+- Make early returns and error exits recognizable.
+- Preserve meaningful execution ordering.
+- Avoid hiding multiple branches inside one sentence.
+- Avoid requiring the reader to mentally jump between distant steps to understand a single execution path.
+- Prefer clear, locally understandable branches over excessive compression.
+- Allow small amounts of repetition when they materially improve readability.
+- Avoid unnecessary nesting or duplication of large logic blocks.
+
+Do not require every `if` statement to have an `else`.
+
+Choose the simplest control-flow representation that accurately communicates the behavior.
+
+### 3.5 Prioritize Main Logic
+
+The principal execution path should be immediately recognizable.
+
+Emphasize:
+
+- Important decisions and branches.
+- State transitions.
+- Significant data transformations.
+- Component interactions.
+- Persistence and externally observable side effects.
+- Critical ordering and error outcomes.
+
+Routine defensive programming, validation mechanics, and incidental implementation details may be summarized when they do not materially affect the human mental model.
+
+However, do not omit behavior that affects correctness or the approved contract.
+
+**The amount of detail should reflect its importance to comprehension, not its implementation complexity.**
+
+### 3.6 Separate Design Rationale from Execution Flow
+
+The Design Rationale explains **why** the system is designed this way.
+
+The Structured Behavioral Pseudocode explains **what happens and in what order**.
+
+Do not overload pseudocode with long architectural explanations.
+
+Do not make the reader infer design reasoning from a sequence of technical operations.
+
+Introduce important technical concepts and their purpose before using them in complex execution flows.
+
+Avoid repeating the same explanations across sections.
+
+### 3.7 Explain Correctness Guarantees Precisely
+
+When behavior depends on concurrency, atomicity, consistency, persistence, retries, or failure recovery:
+
+- Identify the specific guarantee required.
+- Explain which failure or inconsistency it prevents.
+- Distinguish meaningfully different outcomes when they require different handling.
+- Make important failure paths explicit.
+- Preserve the required guarantee without unnecessarily prescribing a particular API or algorithm.
+
+Do not merge distinct correctness requirements under broad terminology.
+
+Do not introduce domain-specific mechanisms when the design only requires a higher-level behavioral guarantee.
+
+### 3.8 Preserve Implementation Freedom
+
+The pseudocode should not prescribe:
+
+- Complete executable algorithms.
+- Trivial private helper methods.
+- Internal variable naming.
+- Routine refactoring decisions.
+- Incidental library choices.
+- Line-by-line source code structure.
+- File creation, modification, or deletion lists.
+
+These remain implementation decisions unless essential to the approved architecture or behavior.
+
+File paths that are themselves part of a persistence or external interface contract may be specified.
+
+The implementation may organize code differently from the pseudocode as long as the approved public structure, significant architectural decisions, data contracts, and observable behavior remain intact.
+
+**Behavioral equivalence is required. Line-by-line correspondence is not.**
+
+---
+
+## 4. Presentation and Information Density
+
+Use the representation that minimizes the effort required to understand the design.
+
+Prefer:
+
+| Information | Preferred representation |
+|---|---|
+| Purpose and scope | Concise prose |
+| New concepts and responsibilities | Short explanations |
+| Component relationships | Simple diagram when useful |
+| Data structures | Compact schema or table |
+| Design decisions | Problem → Decision → Rationale |
+| Execution flow | Indented, code-like pseudocode |
+| Complex branching | Explicit conditional structure |
+| State transitions | Transition table when useful |
+| Critical invariants | Short, precise statements |
+
+Do not use diagrams, tables, or extra sections merely for decoration or consistency.
+
+Avoid excessively condensed, awkward natural language that makes straightforward logic difficult to understand.
+
+Do not optimize for the shortest output.
+
+Do not equate more detail with better comprehension.
+
+**The correct level of detail is the minimum needed to communicate an accurate mental model without hiding significant decisions or behavior.**
+
+---
+
+## 5. Design Boundaries
+
+The Design stage defines:
+
+- The slice's intended capability.
+- Significant concepts and responsibilities.
+- Important architectural relationships.
+- New data contracts.
+- Public interfaces.
+- Expected behavior and state transitions.
+- Critical correctness guarantees.
+
+It does not need to determine:
+
+- Every source file to create or edit.
+- Every private method.
+- Every low-level API.
+- Every defensive check.
+- Every internal implementation technique.
+
+Do not substitute a speculative file change plan for a design explanation.
+
+Implementation details should only be elevated into the design contract when they materially affect architecture, externally observable behavior, correctness, or human understanding.
+
+---
+
+## 6. Human-Comprehension Self-Review
+
+Before presenting an Implementation Slice Design for approval, perform an internal review from the perspective of an experienced developer unfamiliar with the proposed implementation.
+
+Check:
+
+1. **Purpose:** Can the reader quickly explain what the slice accomplishes?
+2. **Concepts:** Are the significant new concepts and responsibilities understandable?
+3. **Rationale:** Is it clear why important design decisions were made?
+4. **Mental Model:** Can the reader reasonably predict the structure and behavior of the eventual implementation?
+5. **Control Flow:** Can each major execution path be followed without reconstructing hidden branches?
+6. **Correctness:** Are critical guarantees and failure conditions expressed precisely?
+7. **Information Density:** Have routine details been compressed while important reasoning and behavior remain visible?
+8. **Implementation Freedom:** Does the design avoid unnecessarily prescribing internal code?
+9. **Verifiability:** Can behavioral requirements and acceptance test scenarios be derived from the design without guessing significant missing requirements?
+
+Revise the presentation when necessary.
+
+Perform this review internally. Do not append a self-assessment checklist or a description of the review process to the final design.
+
+---
+
+## 7. Approval Readiness
+
+An Implementation Slice Design is ready for human approval when:
+
+- Its purpose and scope are clear.
+- Significant new concepts and data structures are explained.
+- Important design decisions include meaningful rationale.
+- The Structured Behavioral Pseudocode communicates the main logic and execution paths clearly.
+- Critical behavioral and architectural guarantees are explicit.
+- No material unresolved decision is silently treated as finalized.
+- The design is sufficiently precise to support subsequent implementation and conformance verification.
+
+The human should be able to understand **what will be built, why it will be built that way, and how its principal behavior will work**, without needing to read production implementation code.
+
+**The design document is an interface for human understanding and approval, not merely an intermediate artifact for code generation.**
