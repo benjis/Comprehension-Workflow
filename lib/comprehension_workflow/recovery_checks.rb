@@ -4,6 +4,10 @@ module ComprehensionWorkflow
   # Protects retained references and sequence identities during recovery.
   class RecoveryChecks
     INDEX = '.sequence-index.json'
+    ATTEMPT_JOURNAL = %r{
+      \Aversions/(v[^/]+)/implementation/[1-9]\d*/
+      (?:comprehension-captures|implementation-discoveries)/[1-9]\d*\.json\z
+    }x
 
     # @param store [ArtifactStore] slice file store
     # @param checks [RecordChecks] artifact reference validator
@@ -95,6 +99,9 @@ module ComprehensionWorkflow
 
     def numbered_path?(path)
       match = RecordChecks::VERSION_RECORD.match(path)
+      journal = ATTEMPT_JOURNAL.match(path)
+      return ArtifactStore::VERSION.match?(journal[1]) if journal
+
       RecordChecks::BLOCK_RECORD.match?(path) || (match && match[4] && ArtifactStore::VERSION.match?(match[1]))
     end
   end

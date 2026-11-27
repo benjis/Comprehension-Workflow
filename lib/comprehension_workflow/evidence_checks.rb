@@ -20,9 +20,15 @@ module ComprehensionWorkflow
       unique_ids(entries)
       entries.filter_map do |entry|
         check_run(entry, directory, binding, live)
-        counts_ok = entry['passed'].to_i.positive? && entry['failed']&.zero? && entry['skipped']&.zero?
-        entry['id'] if entry['exit_code'].zero? && counts_ok
+        entry['id'] if self.class.passing_run?(entry)
       end
+    end
+
+    # @param entry [Hash] validated test run
+    # @return [Boolean] whether the run supplies positive evidence
+    def self.passing_run?(entry)
+      entry['exit_code'].zero? && entry['passed'].to_i.positive? &&
+        entry['failed']&.zero? && entry['skipped']&.zero?
     end
 
     # @param record [Hash] saved implementation or verification containing evidence

@@ -41,7 +41,7 @@ The human does not accept the proposed design.
 
 ### Interaction Requirements
 
-Prefer a native interactive single-choice interface when supported by the host Coding Agent.
+Use the prepared Design Review HTML as the primary surface. Open it with the one-shot review server and wait for the command to finish.
 
 Provide three mutually exclusive options:
 
@@ -55,9 +55,9 @@ Require free-text input for rejection.
 
 Allow free-text questions for clarification.
 
-If native interactive controls are unavailable, use a concise numbered textual fallback.
+Instruct the human to choose in the browser and click **Submit Review**. Read the committed result and check Workflow status when the command exits. The human can complete the interaction in the browser.
 
-Do not invent or assume support for unavailable UI tools.
+For historical text-only reviews, use the existing explicit textual decision route. If a typed review lacks a required artifact, report the missing prerequisite.
 
 ### Decision Integrity
 

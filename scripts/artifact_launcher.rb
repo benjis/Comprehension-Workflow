@@ -14,10 +14,13 @@ parser = OptionParser.new do |options|
   options.on('--project DIR') { |value| projects << value }
   options.on('--slice ID') { |value| slice = value }
   options.on('-h', '--help') { exec(RbConfig.ruby, core, '--help') }
+  options.on('--version') { exec(RbConfig.ruby, core, '--version') }
 end
 
 begin
   parser.order!(arguments)
+  exec(RbConfig.ruby, core, 'version') if arguments == ['version']
+
   raise ArgumentError, 'Supply exactly one explicit --project DIR' unless projects.length == 1
   raise ArgumentError, '--slice is required' unless slice
 

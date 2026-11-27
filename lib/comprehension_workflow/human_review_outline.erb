@@ -1,0 +1,12 @@
+<ol>
+  <% items.each do |item| -%>
+    <li>
+      <% if item[:anchor] -%>
+        <a href="#<%= escape(item.fetch(:anchor)) %>" title="<%= escape(item.fetch(:title)) %>"><% if item[:short] %><strong><%= escape(item.fetch(:short)) %></strong> · <% end %><%= escape(item.fetch(:title)) %></a>
+      <% else -%>
+        <span class="outline-group"><%= escape(item.fetch(:title)) %></span>
+      <% end -%>
+      <%= outline_items(item.fetch(:children)) if item[:children]&.any? %>
+    </li>
+  <% end -%>
+</ol>

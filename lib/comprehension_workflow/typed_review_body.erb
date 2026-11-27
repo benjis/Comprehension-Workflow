@@ -1,0 +1,13 @@
+<p class="review-note">Focus sets explanation depth. Changes stay in this browser. <strong>◐</strong> marks a partial recommendation and <strong>?N</strong> marks open questions.</p>
+<p id="focus-storage-status" role="status" hidden></p>
+<noscript><p>Enable JavaScript to inspect evidence and edit Focus<%= ' or submit the review' if @typed_focus.submission_enabled %>.</p></noscript>
+<article><%= body %></article>
+<details class="integrity">
+  <summary>Design Details</summary>
+  <dl>
+    <dt>Slice ID</dt><dd><%= escape(@design.fetch('slice_id')) %></dd>
+    <dt>Source</dt><dd><%= escape(@design.fetch('path')) %></dd>
+    <dt>Design SHA-256</dt><dd><%= escape(@design.fetch('sha256')) %></dd>
+  </dl>
+</details>
+<%= HumanReviewLayout.decision_form(TypedReviewFocus::FORM) if @typed_focus.submission_enabled %>

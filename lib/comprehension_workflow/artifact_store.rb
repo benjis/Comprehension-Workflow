@@ -30,13 +30,28 @@ module ComprehensionWorkflow
 
     # @yieldreturn [Object] result of a single serialized artifact mutation
     # @return [Object] the block result
-    def synchronize
+    def synchronize(&)
       ensure_open!
-      FileUtils.mkdir_p(root)
-      File.open(path('.artifact-lock'), File::RDWR | File::CREAT, 0o600) do |lock|
-        lock.flock(File::LOCK_EX)
+      with_slice_lock do
         ensure_open!
         yield
+      end
+    end
+
+    # @yieldreturn [Hash] response to append, or the prior response on an exact retry
+    # @return [Hash] path and persisted self-reported feedback
+    def record_comprehension_feedback
+      raise ArtifactError, 'Completion is required for comprehension feedback' unless exist?('completion.json')
+
+      with_slice_lock do
+        directory = 'comprehension-acknowledgements'
+        paths = numbered(directory)
+        record = yield paths
+        return record if record.key?('record')
+
+        relative = "#{directory}/#{paths.length + 1}.json"
+        save_bytes(relative, "#{JSON.pretty_generate(record)}\n", replace: false)
+        { 'path' => relative, 'record' => record }
       end
     end
 
@@ -83,8 +98,8 @@ module ComprehensionWorkflow
 
     # @param relative [String] JSON artifact path within the slice
     # @return [Hash] the decoded record
-    def record(relative)
-      value = JSON.parse(read(relative))
+    def record(relative, **)
+      value = JSON.parse(read(relative), **)
       raise ArtifactError, "#{relative}: expected a JSON object" unless value.is_a?(Hash)
 
       value
@@ -98,37 +113,39 @@ module ComprehensionWorkflow
     # @return [String] the saved relative path
     def save(relative, bytes, replace: false)
       ensure_open!
-      return relative if exist?(relative) && read(relative) == bytes.b
-      raise ArtifactError, "#{relative}: existing artifact would be overwritten" if exist?(relative) && !replace
-
-      filename = path(relative)
-      FileUtils.mkdir_p(File.dirname(filename))
-      Tempfile.create('.artifact-', File.dirname(filename), binmode: true) do |file|
-        file.write(bytes)
-        file.flush
-        file.fsync
-        File.rename(file.path, filename)
-      end
-      raise ArtifactError, "#{relative}: read-back mismatch" unless read(relative) == bytes.b
-
-      relative
+      save_bytes(relative, bytes, replace:)
     end
 
     # @param version [String] design version
     # @return [Hash] reference to the exact stored draft bytes
     def design(version)
-      raise ArtifactError, 'Invalid design version' unless VERSION.match?(version)
+      read_design(version).first
+    end
 
-      relative = "versions/#{version}/draft.md"
-      bytes = read(relative)
-      raise ArtifactError, "#{relative}: expected a nonempty UTF-8 design" if bytes.force_encoding('UTF-8').strip.empty?
+    # @param version [String] design version
+    # @param bytes [String] original bytes intended for the draft
+    # @return [String] storage path after validating the version and contents
+    def checked_draft_path(version, bytes)
+      relative = design_path(version)
+      unless bytes.is_a?(String) && nonempty_utf8?(bytes.dup.force_encoding(Encoding::UTF_8))
+        raise ArtifactError, 'Expected a nonempty UTF-8 draft'
+      end
 
-      {
+      relative
+    end
+
+    # @param version [String] design version
+    # @return [Array<Hash, String>] identity and the same draft bytes as validated UTF-8
+    def read_design(version)
+      relative = design_path(version)
+      bytes = read(relative).force_encoding(Encoding::UTF_8)
+      raise ArtifactError, "#{relative}: expected a nonempty UTF-8 design" unless nonempty_utf8?(bytes)
+
+      identity = {
         'slice_id' => slice_id, 'version' => version, 'path' => relative,
         'sha256' => Digest::SHA256.hexdigest(bytes)
       }
-    rescue ArgumentError
-      raise ArtifactError, "#{relative}: expected valid UTF-8"
+      [identity, bytes]
     end
 
     # @return [Array<String>] versions ordered by major and minor number
@@ -145,6 +162,50 @@ module ComprehensionWorkflow
     end
 
     private
+
+    def save_bytes(relative, bytes, replace:)
+      return relative if exist?(relative) && read(relative) == bytes.b
+      raise ArtifactError, "#{relative}: existing artifact would be overwritten" if exist?(relative) && !replace
+
+      filename = path(relative)
+      FileUtils.mkdir_p(File.dirname(filename))
+      Tempfile.create('.artifact-', File.dirname(filename), binmode: true) do |file|
+        file.write(bytes)
+        file.flush
+        file.fsync
+        File.rename(file.path, filename)
+      end
+      raise ArtifactError, "#{relative}: read-back mismatch" unless read(relative) == bytes.b
+
+      relative
+    end
+
+    def with_slice_lock(&)
+      return yield if @lock_owner == Thread.current
+
+      FileUtils.mkdir_p(root)
+      File.open(path('.artifact-lock'), File::RDWR | File::CREAT, 0o600) do |lock|
+        lock.flock(File::LOCK_EX)
+        hold_lock(&)
+      end
+    end
+
+    def hold_lock
+      @lock_owner = Thread.current
+      yield
+    ensure
+      @lock_owner = nil
+    end
+
+    def design_path(version)
+      raise ArtifactError, 'Invalid design version' unless version.is_a?(String) && VERSION.match?(version)
+
+      "versions/#{version}/draft.md"
+    end
+
+    def nonempty_utf8?(bytes)
+      bytes.valid_encoding? && !bytes.strip.empty?
+    end
 
     def ensure_open!
       raise ArtifactError, 'the completed slice is closed' if exist?('completion.json')

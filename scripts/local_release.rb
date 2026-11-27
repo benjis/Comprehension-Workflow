@@ -9,6 +9,7 @@ require 'pathname'
 require 'rbconfig'
 require 'time'
 require 'tmpdir'
+require_relative '../lib/comprehension_workflow/package_version'
 
 module ComprehensionWorkflow
   # Packages the workflow for the user's local Skill directory.
@@ -28,12 +29,7 @@ module ComprehensionWorkflow
 
     # @param source [String] absolute path to the development checkout
     # @return [String] version of the local release
-    def self.version(source)
-      value = File.read(File.join(source, 'VERSION')).strip
-      raise ArgumentError, 'VERSION must contain MAJOR.MINOR.PATCH' unless /\A\d+\.\d+\.\d+\z/.match?(value)
-
-      value
-    end
+    def self.version(source) = PackageVersion.read(source)
 
     # @param source [String] absolute path to the development checkout
     # @param agent_home [String] directory that contains the user's skills directory
@@ -116,7 +112,7 @@ module ComprehensionWorkflow
         files_under(directory)
       end
       skills + files_under('lib/comprehension_workflow') + files_under('templates') +
-        %w[bin/comprehension-artifacts VERSION]
+        %w[bin/comprehension-artifacts config/comprehension-policy.yml config/comprehension-policy-examples.yml VERSION]
     end
 
     def files_under(directory)
@@ -155,8 +151,10 @@ module ComprehensionWorkflow
     end
 
     def verify_runtime(stage)
-      output, status = Open3.capture2e(RbConfig.ruby, File.join(stage, LAUNCHER), '--help', chdir: stage)
-      raise ArgumentError, "Packaged Artifact CLI could not start:\n#{output}" unless status.success?
+      output, status = Open3.capture2e(RbConfig.ruby, File.join(stage, LAUNCHER), '--version', chdir: stage)
+      return if status.success? && output.strip == @version
+
+      raise ArgumentError, "Packaged Artifact CLI could not confirm version #{@version}:\n#{output}"
     end
 
     def seal_payload(stage)

@@ -10,3 +10,11 @@
 # Comprehension Workflow
 
 - Load the [Comprehension Workflow Skill](.agents/skills/comprehension-workflow/SKILL.md) to start or resume a selected Implementation Slice.
+- Write designs, reviews, and developer-facing summaries in natural, easy-to-understand language. Explain important design choices with a concrete Before → Design Choice → After example.
+
+## Local artifacts and test fixtures
+
+- For the current MVP, generated workflow records under `.comprehension-workflow/` are persistent local data. Keep them Git-ignored and never commit them. Git-based artifact sharing is deferred.
+- Never use actual workflow history as an automated test dependency or assume it exists in another checkout or an installed release.
+- Tests that need workflow records must create them in isolated temporary projects or use self-contained, version-controlled test fixtures under `spec/fixtures/`. Synthetic fixtures are test source data and must be independent of the developer's active workflow state.
+- Preserve existing local workflow history when working on test isolation. Do not delete, rewrite, relocate, or commit it.

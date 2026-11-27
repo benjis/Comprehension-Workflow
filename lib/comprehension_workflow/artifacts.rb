@@ -1,6 +1,10 @@
 # frozen_string_literal: true
 
 require_relative 'artifact_store'
+require_relative 'design_index_query'
+require_relative 'design_recommendation_query'
+require_relative 'focus_context'
+require_relative 'implementation_escalation_query'
 require_relative 'record_fields'
 require_relative 'source_identity'
 require_relative 'evidence_checks'
@@ -8,6 +12,8 @@ require_relative 'record_checks'
 require_relative 'recovery_checks'
 require_relative 'command_capture'
 require_relative 'workflow_status'
+require_relative 'comprehension_capture'
+require_relative 'target_coverage'
 
 module ComprehensionWorkflow
   # Persists contract records and derives the workflow action from their contents.
@@ -26,12 +32,11 @@ module ComprehensionWorkflow
       @recovery = RecoveryChecks.new(store, @checks)
       @source = SourceIdentity.new(store)
       @workflow = WorkflowStatus.new(store, @checks, @source, @recovery)
+      @comprehension = ComprehensionCapture.new(self)
     end
 
     # @return [Hash] phase, next action, and relevant paths derived from saved artifacts
-    def status
-      @workflow.status
-    end
+    def status = @workflow.status
 
     # @param record [Hash] metadata for a new slice
     # @return [Hash] the persisted metadata
@@ -47,24 +52,57 @@ module ComprehensionWorkflow
     def resume
       current = status
       assert(current['action'] != 'initialize', 'the slice does not exist; use create')
-      current
+      @comprehension.resume(current)
     end
 
     # @param version [String] version of the new draft
     # @param bytes [String] UTF-8 document, saved byte for byte
     # @return [Hash] reference including the computed SHA-256
     def draft(version, bytes)
-      assert(ArtifactStore::VERSION.match?(version), 'Invalid design version')
-      assert(bytes.dup.force_encoding('UTF-8').valid_encoding? && !bytes.strip.empty?,
-             'Expected a nonempty UTF-8 draft')
+      path = store.checked_draft_path(version, bytes)
       store.synchronize do
         @recovery.validate!
-        path = "versions/#{version}/draft.md"
         authorize_draft(version) unless store.exist?(path)
         store.save(path, bytes)
         store.design(version)
       end
     end
+
+    # @param version [String] any saved version in the slice
+    # @param expected_sha256 [String] SHA-256 of the draft being queried
+    # @return [Hash] source locations and design identity for the checked draft
+    def design_index(version, expected_sha256) = DesignIndexQuery.read(store, @recovery, version, expected_sha256)
+
+    # @param version [String] any saved version with indexable Logical Blocks
+    # @param sha [String] SHA-256 of the draft being queried
+    # @param assessments [Hash, nil] optional B3 input for a pending review
+    # @return [String] self-contained HTML for the checked draft
+    def review_html(version, sha, assessments = nil) = DesignIndexQuery.html(self, @recovery, version, sha, assessments)
+
+    # @param input [Hash] checked design identity and one assessment entry per block
+    # @return [Hash] read-only recommendation result for the specified draft
+    # @raise [ArtifactError] if the design, assessments, or effective policy cannot be used
+    def design_recommendations(input) = DesignRecommendationQuery.read(self, input)
+
+    # @param input [Hash] B3 assessments for a saved review with a frozen Policy
+    # @return [FocusContext] checked typed targets and their recommendation basis
+    def focus_context(input) = FocusContext.read(self, input)
+
+    # @param version [String] version pending a review decision
+    # @param sha [String] digest of the draft being rendered
+    # @param input [Hash] B3 assessments for that draft
+    # @return [String] offline HTML with typed Focus selectors
+    def focus_review_html(version, sha, input) = DesignIndexQuery.focus_html(self, @recovery, version, sha, input)
+
+    # @param input [Hash] approved design identity, current attempt, and candidate findings
+    # @return [Hash] read-only escalation result
+    # @raise [ArtifactError] if the attempt or its evidence does not match
+    def implementation_escalations(input) = ImplementationEscalationQuery.read(self, input)
+
+    # @param version [String] saved design version
+    # @param expected_sha256 [String] SHA-256 of that draft
+    # @return [Hash] checked effective Policy and its provenance
+    def policy_for_design(version, digest) = PolicySnapshot.for_design(store, @checks, @recovery, version, digest)
 
     # @param version [String] current design version
     # @return [Hash] saved review containing the exact design reference
@@ -77,6 +115,7 @@ module ComprehensionWorkflow
 
         assert(status['action'] == 'present', 'the draft is not ready for review')
         record = { 'design' => store.design(version), 'prepared_at' => now }
+        record['policy_snapshot'] = PolicySnapshot.new(store).prepare(record.fetch('design'))
         previous = previous_design_record
         record['supersedes'] = previous if previous
         save_record(path, record)
@@ -100,6 +139,7 @@ module ComprehensionWorkflow
         return previous_decision(path, record) if store.exist?(path)
 
         assert(status['action'] == 'decide', 'the design is not pending a decision')
+        yield @checks.check(path, candidate: record) if block_given?
         save_record(path, record)
       end
     end
@@ -107,27 +147,23 @@ module ComprehensionWorkflow
     # @param path [String] contract JSON path relative to the slice
     # @param record [Hash] actual artifact content
     # @return [Hash] the validated record read back from disk
-    def write(path, record)
+    # @param options [Hash] set :finalize_comprehension to check coverage even without capture revisions
+    def write(path, record, options = {})
       return create(record) if path == 'slice.json'
 
-      if path == 'completion.json' && store.exist?(path) && store.record(path) == record
-        resume
-        return record
-      end
+      return record.tap { resume } if path == 'completion.json' && store.exist?(path) && store.record(path) == record
 
       store.synchronize do
         @recovery.validate!
         kind = @checks.type(path)
-        assert(!%w[review decision].include?(kind), 'use the review or decision command')
+        assert(!%w[review decision policy-snapshot focus-bases focus-selections].include?(kind),
+               'use the dedicated review, decision or Focus command')
         previous = store.record(path) if store.exist?(path)
-        if previous == record
-          @recovery.remember(path)
-          return @checks.check(path)
-        end
+        return @checks.check(path).tap { @recovery.remember(path) } if @comprehension.same_record?(previous, record)
 
-        replace = previous && permitted_update?(kind, previous, record)
-        assert(!previous || replace, "#{path}: existing artifact would be overwritten")
+        replace = replace_record?(path, kind, previous, record)
         authorize_write(path, kind, record, replace)
+        record = @comprehension.prepare(path, record, explicit: options[:finalize_comprehension])
         save_record(path, record, replace: replace)
       end
     end
@@ -178,28 +214,31 @@ module ComprehensionWorkflow
     end
 
     def decision_record(review, review_path, choice, response)
-      details = object(response).slice('human_response', 'reason')
+      PolicySnapshot.check_decision(review, object(response))
+      details = response.slice('human_response', 'reason', 'policy_sha256')
       details.merge('design' => review['design'], 'review' => review_path, 'decision' => choice, 'recorded_at' => now)
     end
 
     def previous_decision(path, record)
       previous = @checks.check(path)
-      assert(previous.reject { |key| key == 'recorded_at' } == record.reject { |key| key == 'recorded_at' },
-             'the saved decision cannot be changed')
+      assert(previous.except('recorded_at') == record.except('recorded_at'), 'the saved decision cannot be changed')
       previous
     end
 
-    def permitted_update?(kind, previous, record)
-      case kind
-      when 'test-plans'
-        previous['prepared_at'].nil? && stable_plan?(previous, record)
-      when 'implementation'
-        previous['status'] == 'in_progress' && stable_attempt?(previous, record)
-      when 'block'
-        previous['resolved_at'].nil? && record['resolved_at'] &&
-          previous.except('resolved_at') == record.except('resolved_at', 'resolution')
-      else false
-      end
+    def replace_record?(path, kind, previous, record)
+      return false unless previous
+
+      permitted = case kind
+                  when 'clarifications' then !previous.key?('answer') && previous == record.except('answer')
+                  when 'test-plans' then previous['prepared_at'].nil? && stable_plan?(previous, record)
+                  when 'implementation' then previous['status'] == 'in_progress' && stable_attempt?(previous, record)
+                  when 'block'
+                    previous['resolved_at'].nil? && record['resolved_at'] &&
+                    previous.except('resolved_at') == record.except('resolved_at', 'resolution')
+                  else false
+                  end
+      assert(permitted, "#{path}: existing artifact would be overwritten")
+      true
     end
 
     def stable_plan?(previous, record)
@@ -307,13 +346,12 @@ module ComprehensionWorkflow
 
     def save_record(path, record, replace: false)
       @checks.check(path, candidate: record, live: true)
+      TargetCoverage.validate_report!(self, path, record) if @checks.type(path) == 'verification'
       store.save(path, "#{JSON.pretty_generate(record)}\n", replace: replace)
       @recovery.remember(path)
       @checks.check(path, live: true)
     end
 
-    def now
-      Time.now.utc.iso8601
-    end
+    def now = Time.now.utc.iso8601
   end
 end

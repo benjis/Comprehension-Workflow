@@ -27,13 +27,21 @@ RSpec.describe ComprehensionWorkflow::Artifacts do
 
   def present
     initialize_slice
-    artifacts.draft('v1.0', draft)
+    identity = artifacts.draft('v1.0', draft)
+    store.save("#{base}/review.json", JSON.generate('design' => identity, 'prepared_at' => time)) if legacy_review
     artifacts.review('v1.0')
   end
 
+  let(:legacy_review) { false }
+
   def approve
     review = present
-    artifacts.decision('v1.0', review.dig('design', 'sha256'), 'approve', { 'human_response' => 'Approved' })
+    artifacts.decision('v1.0', review.dig('design', 'sha256'), 'approve', response(review, 'Approved'))
+  end
+
+  def response(review, message, reason: nil)
+    digest = review.dig('policy_snapshot', 'sha256')
+    { 'human_response' => message, 'reason' => reason, 'policy_sha256' => digest }.compact
   end
 
   def approval_fields
@@ -121,7 +129,7 @@ RSpec.describe ComprehensionWorkflow::Artifacts do
     )
   end
 
-  it 'derives the next gate in a fresh CLI process and completes with actual captured RSpec evidence' do
+  it 'leaves review, approval and completion artifacts readable and unchanged' do
     expect(artifacts.status).to include('action' => 'initialize')
     prepare_plan
     candidate = ready_candidate
@@ -137,7 +145,48 @@ RSpec.describe ComprehensionWorkflow::Artifacts do
     expect(status).to be_success
     expect(JSON.parse(stdout)).to include('verification' => "#{base}/verification/1.json")
     artifacts.write('completion.json', completion(verification))
-    expect(described_class.new(@project, 'example').status).to include('phase' => 'complete')
+    reader = described_class.new(@project, 'example')
+    records = ["#{base}/draft.md", "#{base}/review.json", "#{base}/decision.json", 'completion.json']
+    before = records.map { |path| store.read(path) }
+    expect { reader.design_index('v1.0', candidate.dig('design', 'sha256')) }.to raise_error(error, /Design Rationale/)
+    expect(records.map { |path| store.read(path) }).to eq(before)
+    expect(reader.resume).to include('phase' => 'complete')
+  end
+
+  context 'with a completed slice reviewed before Policy snapshots' do
+    let(:legacy_review) { true }
+
+    it 'reads completed legacy policy history without rewriting the artifacts' do
+      prepare_plan
+      candidate = ready_candidate
+      verification = report(candidate, capture)
+      artifacts.write("#{base}/verification/1.json", verification)
+      artifacts.write('completion.json', completion(verification))
+
+      files = store.persisted_paths.to_h { |path| [path, store.read(path)] }
+      policy = artifacts.policy_for_design('v1.0', candidate.dig('design', 'sha256'))
+      expect(policy).to include('policy_source' => 'legacy_live', 'policy_sha256' => nil)
+      expect(artifacts.resume).to include('phase' => 'complete')
+      expect(store.persisted_paths.to_h { |path| [path, store.read(path)] }).to eq(files)
+    end
+  end
+
+  context 'with an indexable completed design' do
+    let(:draft) { File.binread(File.join(__dir__, 'fixtures/design_index/refund-design-draft.md')) }
+
+    it 'queries a completed structured draft without adding any files' do
+      prepare_plan
+      candidate = ready_candidate
+      verification = report(candidate, capture)
+      artifacts.write("#{base}/verification/1.json", verification)
+      artifacts.write('completion.json', completion(verification))
+
+      files = store.persisted_paths.to_h { |path| [path, store.read(path)] }
+      reader = described_class.new(@project, 'example')
+      expect(reader.design_index('v1.0', candidate.dig('design', 'sha256')).fetch('blocks').length).to eq(5)
+      expect(store.persisted_paths.to_h { |path| [path, store.read(path)] }).to eq(files)
+      expect(reader.resume).to include('phase' => 'complete')
+    end
   end
 
   it 'binds an explicit decision to the presented bytes and preserves the review on mismatch' do
@@ -158,10 +207,10 @@ RSpec.describe ComprehensionWorkflow::Artifacts do
                       'recorded_at' => time
                     })
     expect(artifacts.status).to include('action' => 'decide', 'version' => 'v1.0')
-    expect { artifacts.decision('v1.0', reviewed.dig('design', 'sha256'), 'reject', { 'human_response' => 'Reject' }) }
+    expect { artifacts.decision('v1.0', reviewed.dig('design', 'sha256'), 'reject', response(reviewed, 'Reject')) }
       .to raise_error(error, /reason/)
     artifacts.decision('v1.0', reviewed.dig('design', 'sha256'), 'reject',
-                       { 'human_response' => 'Reject', 'reason' => 'Specify the formatted output.' })
+                       response(reviewed, 'Reject', reason: 'Specify the formatted output.'))
     expect(artifacts.status).to include('action' => 'revise')
     artifacts.draft('v2.0', "#{draft}\nShow the ID on one line.\n")
     expect(artifacts.review('v2.0')).to include('supersedes' => "#{base}/decision.json")
@@ -172,7 +221,7 @@ RSpec.describe ComprehensionWorkflow::Artifacts do
     present
     expect { artifacts.write("#{base}/requirements/1.json", {}) }.to raise_error(error, /preparation/)
     reviewed = artifacts.review('v1.0')
-    artifacts.decision('v1.0', reviewed.dig('design', 'sha256'), 'approve', { 'human_response' => 'Approve' })
+    artifacts.decision('v1.0', reviewed.dig('design', 'sha256'), 'approve', response(reviewed, 'Approve'))
     persist_requirements
     input = plan
     expect { artifacts.write("#{base}/test-plans/1.json", input.merge('prepared_at' => time)) }
@@ -254,7 +303,7 @@ RSpec.describe ComprehensionWorkflow::Artifacts do
     workers = %w[approve reject].map do |choice|
       Thread.new do
         isolated = described_class.new(@project, 'example')
-        isolated.decision('v1.0', digest, choice, { 'human_response' => choice, 'reason' => 'Decision reason' })
+        isolated.decision('v1.0', digest, choice, response(review, choice, reason: 'Decision reason'))
       rescue ComprehensionWorkflow::ArtifactError => e
         e.message
       end

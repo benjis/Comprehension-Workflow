@@ -108,7 +108,7 @@ Do not invent unnecessary fields or anticipate data structures belonging to futu
 
 **Design rationale is mandatory for significant design decisions.**
 
-Explain why the proposed architecture and behavior were chosen.
+Explain why the proposed architecture and behavior were chosen. Give each reason a heading such as `RATIONALE-001 · Cap refunds at the amount collected`. Use each Rationale ID once per design version so readers can find the reason from any Block that cites it.
 
 Prioritize decisions affecting:
 
@@ -335,6 +335,95 @@ File paths that are themselves part of a persistence or external interface contr
 The implementation may organize code differently from the pseudocode as long as the approved public structure, significant architectural decisions, data contracts, and observable behavior remain intact.
 
 **Behavioral equivalence is required. Line-by-line correspondence is not.**
+
+### 3.9 Logical Blocks
+
+Use one fenced Pseudocode block per method. Name the owning component or namespace and show the method signature at the start. Give each Logical Block a unique ID within this design version and a title that names its purpose.
+
+For the Design Index, put the official method fences before the first subheading of Structured Behavioral Pseudocode. Use an unlabelled fence or a `text` fence. Put explanatory examples under a subheading of that section. When translating the section titles, end the two level-two headings with `<!-- cw:design-rationale -->` and `<!-- cw:structured-pseudocode -->`, respectively. These comments identify the sections while keeping the visible headings in the reader's language.
+
+- Group consecutive steps that do one job. Keep routine checks with the responsibility they serve. A long method can contain several Logical Blocks of different sizes.
+- When behavior crosses components, show the call in the caller's Block and describe the callee's work in a Block under its own component.
+- Put the marker before the first step, at that step's indentation. The referenced text runs from that step to the next marker or the end of the method.
+- Use `Rationale —` for zero references, `Rationale RATIONALE-001` for one, and `Rationale RATIONALE-001, RATIONALE-002` for several. Refer to IDs in the Design Rationale section of the same draft. Several Blocks can refer to the same reason.
+
+Block markers label text for review. Keep the original execution order, indentation, branches, and returns in the complete method. An enclosing `if` / `else`, loop, lock, or transaction can span several Block markers.
+
+Before saving for Review, check that each kind of ID is unique in the draft, each reference resolves to a reason in that draft, and each Block has a clear owner and range. Read the main path and important branches in order. If an ID is repeated, a reference is missing, or a boundary makes control flow hard to follow, fix the draft and read it again.
+
+#### Example
+
+The Design Rationale section of this refund design contains these two entries.
+
+##### RATIONALE-001 · Cap refunds at the amount collected
+
+Subtract recorded refunds from the collected amount so a subsequent request can use only the remaining balance.
+
+##### RATIONALE-002 · Return the original result on retry
+
+Read and record refunds under the same payment lock so a retry can find the original result.
+
+The Structured Behavioral Pseudocode section uses four Logical Blocks in the refund method and a separate Block in the ledger.
+
+```text
+RefundService
+  refund(payment_id, amount, currency, request_id) -> RefundResult
+    BLOCK-001 | Check the request | Rationale —
+    if payment_id or request_id is missing
+      return missing identifier
+    if amount is not a positive integer
+      return invalid amount
+    if currency is missing
+      return missing currency
+
+    BLOCK-002 | Load payment and handle retries | Rationale RATIONALE-002
+    within the ledger's lock for this payment
+      payment = Load payment
+      if payment is missing
+        return payment not found
+      if payment.currency differs from currency
+        return currency mismatch
+      prior = Find the recorded refund by payment and request_id
+      if prior exists
+        if prior.amount differs from amount
+          return request ID conflict
+        else
+          return prior refund result
+
+      BLOCK-003 | Calculate the remaining balance | Rationale RATIONALE-001, RATIONALE-002
+      if payment has not been collected
+        return payment not collected
+      refunded = 0
+      for each recorded refund on the payment
+        refunded = refunded + refund amount
+      remaining = payment.collected_amount - refunded
+      if remaining <= 0
+        return balance exhausted
+      if amount > remaining
+        return amount exceeds balance
+
+      BLOCK-004 | Record the refund and return | Rationale RATIONALE-002
+      entry = RefundLedger.append_refund(
+        payment_id,
+        request_id,
+        amount,
+        currency,
+        remaining - amount
+      )
+      if recording failed
+        return refund not recorded
+      return entry.refund_result
+```
+
+```text
+RefundLedger
+  append_refund(payment_id, request_id, amount, currency, remaining_after) -> RefundEntry or failure
+    BLOCK-005 | Save the ledger entry | Rationale RATIONALE-002
+    Save the refund record and its result, including remaining_after, while the caller holds the lock
+    Return the new record on success or failure if saving fails
+```
+
+The lock in `BLOCK-002` covers the balance check in `BLOCK-003` and the call to record the refund in `BLOCK-004`. A payment of 100 with 30 already refunded leaves 70 available. A request for 80 returns from `BLOCK-003`, before the ledger call. A retry with the same request ID and amount returns from `BLOCK-002`.
 
 ---
 
