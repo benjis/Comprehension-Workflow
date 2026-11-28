@@ -65,6 +65,8 @@ Preparing a new review saves the snapshot under the slice lock before publishing
 
 Open the prepared typed review with `serve-review VERSION SHA --open` and wait for the committed result. The browser submission includes the exact Design Identity and decision. Only approval carries Focus and persists it before the existing approval transition. Clarification records the question before the agent answers it. Rejection records the supplied reason.
 
+If waiting is interrupted, use `resume` for the same project and slice. The saved artifacts govern the next action even if the command result was lost. While `status` and `resume` report `design_review / decide`, they include `unanswered_clarifications` when questions remain. The field lists checked artifact paths in recording order. Answer those records before reopening the pending review.
+
 Use `prepare-focus-review` and `import-focus` to publish numbered Focus records while the current design is pending a decision. Keep these records in the sequence index. The latest Basis is active. Each Basis stores the exact design, frozen Policy digest, B3 assessment input, and reconstructed basis digest. A Selection references its Basis and contains canonical typed overrides and the digest of the canonical exchange. Replacement appends a Selection after a locked comparison with the expected current Selection digest. Both record types have a schema version and a recording timestamp. Use `focus-selection` to query active and historical state. Focus writes do not record Design decisions or resolve clarifications.
 
 ## Requirements

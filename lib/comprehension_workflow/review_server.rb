@@ -7,10 +7,12 @@ module ComprehensionWorkflow
   # Serves the pending Design Review through the shared one-shot transport.
   class ReviewServer
     MESSAGES = {
-      'approved' => 'Design approved. The Coding Agent will continue.',
-      'clarification_required' => 'Clarification recorded. The Coding Agent will respond.',
-      'rejected' => 'Design rejected. The Coding Agent will revise it.'
+      'approved' => 'Design approval saved.',
+      'clarification_required' => 'Your clarification question was saved. The Coding Agent still needs to answer it.',
+      'rejected' => 'Design rejection saved. The Coding Agent must revise the design before proceeding.'
     }.freeze
+    RESUME_HINT = 'If the Coding Agent does not continue automatically, return to your conversation and say ' \
+                  '“Resume Comprehension Workflow”.'
 
     # @param artifacts [Artifacts] target slice
     # @param replace [String, nil] expected Focus Selection digest if replacement was explicitly authorized
@@ -29,7 +31,7 @@ module ComprehensionWorkflow
       OneShotReviewServer.new(@html, title: 'Design Review') do |input|
         verify_presentation(input)
         result = @submission.submit(input, replace: @replace)
-        [MESSAGES.fetch(result.fetch('action')), result]
+        ["#{MESSAGES.fetch(result.fetch('action'))} #{RESUME_HINT}", result]
       end.run(open_browser:)
     end
 

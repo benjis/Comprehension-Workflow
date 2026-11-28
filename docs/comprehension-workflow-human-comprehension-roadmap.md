@@ -1,6 +1,6 @@
 # Comprehension Workflow — Human Comprehension MVP 规划与 Codex 交接
 
-> **Core Feature Development Complete · Release Validation Pending · v0.2.0**
+> **Core Feature Development Complete · Release Validation Pending**
 >
 > **用途：** 记录 MVP 核心能力、产品边界和发布验收。首次 MVP 使用本地一次性 Ruby Browser Review，生成的 Workflow Artifacts 仅保存在本地。
 >
@@ -533,7 +533,7 @@ F. Design-to-Code Walkthrough + Comprehension Delivery
 
 ### Release Validation Pending
 
-在干净 checkout 中通过完整测试和打包验证后，使用安装后的 v0.2.0 在新项目中完成一次人工 Dogfooding。以下是发布验收标准。
+在干净 checkout 中通过完整测试和打包验证后，使用安装后的当前版本在新项目中完成一次人工 Dogfooding。版本见 [VERSION](../VERSION)，变更见 [Changelog](../CHANGELOG.md)。以下是发布验收标准。
 
 1. **完整 Core Loop**：人类自行选定任意合理大小的 Implementation Slice；Design、Approval、Requirements、Tests、Implementation、Verification、Completion 仍可正常运行。
 2. **人类控制理解范围**：Browser Design Review 提供 Policy 推荐，可独立调整 Logical Blocks 和 Design Rationales 的 Walkthrough / Summary / None，批准时随准确 Design Identity 保存。
@@ -550,7 +550,7 @@ F. Design-to-Code Walkthrough + Comprehension Delivery
 ### 安装与验证顺序
 
 1. 使用干净 checkout 和 Ruby 3.3，运行 `bundle install`、`bundle exec rspec` 和 `bundle exec rubocop`，再运行 `ruby bin/comprehension-artifacts --version` 确认包版本。
-2. 先用 `ruby bin/release --agent-home "$(mktemp -d)"` 安装到临时 Agent Home。用输出中 `cli` 的绝对路径运行 `--version`，再对 checkout 之外的空项目运行 `--project /path/to/new-project --slice smoke status`。预期版本为 `0.2.0`，状态为 `design / initialize`。
+2. 先用 `ruby bin/release --agent-home "$(mktemp -d)"` 安装到临时 Agent Home。用输出中 `cli` 的绝对路径运行 `--version`，再对 checkout 之外的空项目运行 `--project /path/to/new-project --slice smoke status`。预期版本与 `VERSION` 一致，状态为 `design / initialize`。
 3. 确认临时安装后，用同一份 checkout 运行 `ruby bin/release` 更新 `~/.agents/skills/comprehension-workflow`。保留安装器返回的备份。核对 `RELEASE.json` 和安装后 CLI 版本。在新 Agent 会话中，从安装后的 `SKILL.md` 和 CLI 开始。需要语法高亮时，CLI 所用 Ruby 应能加载 Gemfile 中的 Rouge。
 4. 选择一个涉及多个组件的真实 Slice，使用安装的运行时完成两次 Browser Review。核对设计决定与 Focus 持久化，暂停后恢复，修改已映射源码，登记一个兼容的 `IMPL-*`，并检查 Independent Verification 与 Completion 分别呈现功能结论、导读状态和每个 Target 的覆盖依据。验证提交后的一次性服务退出，也确认审查页在等待提交期间可打开。
 

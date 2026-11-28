@@ -8,7 +8,7 @@ The workflow starts with a selected Implementation Slice. The human reviews its 
 - Store the files defined in the [Artifact Contract](../../../../templates/artifact-contract.md) under `.comprehension-workflow/implementation-slices/<slice-id>/` in the target project. The contract defines the base for each relative path so later sessions can locate the same design, source, and evidence.
 - For a new slice, use `create` with the chosen ID and metadata before drafting. In a new session for an existing slice, use `resume` with the same target project and slice ID. Follow the [resume procedure](#resume-after-an-interruption) and load instructions for each phase as you enter it.
 
-The agent needs access to the project files, the ability to run the Ruby CLI, and a way to ask the human for decisions. Design Review supports native choices or a numbered text prompt. Independent Verification can use a subagent or a separate fresh session.
+The agent needs access to the project files and a runner for the Ruby CLI. The browser is the primary Design Review surface. The Design Review Skill documents the waiting and recovery procedure and the historical text-only path. Independent Verification can use a subagent or a separate fresh session.
 
 ## Artifact CLI
 
@@ -131,7 +131,7 @@ Keep schema keys, enum values, IDs, and paths as defined in the Artifact Contrac
 | Verification | [Verification Skill](../../comprehension-verification/SKILL.md) | The independent report and execution evidence are saved. Each requirement has enough evidence and all findings are resolved before the completion record is written. |
 | Complete | [Completion record](../../../../templates/artifact-contract.md#completion) | The completion record and its references pass the checks. Complete is terminal. |
 
-Before advancing, read back the phase's files and check the required content and references against the current design. Resume an unfinished step when its output has yet to be saved. An integrity error means persisted history is missing or inconsistent. Preserve the remaining files and restore the original missing or inconsistent record before resuming. Advance automatically until Design Review needs a human decision, a block prevents progress, or the workflow is complete.
+Before advancing, read back the phase's files and check the required content and references against the current design. Resume an unfinished step when its output has yet to be saved. An integrity error means persisted history is missing or inconsistent. Preserve the remaining files and restore the original missing or inconsistent record before resuming. At Design Review, wait for the human using the Design Review Skill's instructions and continue from the recorded decision.
 
 ## Implementation
 
@@ -188,7 +188,9 @@ If a report has several kinds of findings, address Design Defect or any Unresolv
 
 ## Resume after an interruption
 
+**Resume Comprehension Workflow** continues an existing project and slice. Run `resume` with that identity before relaunching or repeating any step. The saved records remain authoritative if a review process or its stdout is lost.
+
 1. Read `slice.json` to confirm the goal and scope. If `completion.json` exists, check that its references lead to the design as approved, the source actually verified, and the evidence.
-2. Find the latest design version by numeric order. Read the draft, review, decision, and any saved reason for a change. Address any open [block](../../../../templates/artifact-contract.md#design-defects-and-blocks) first. A rejection or recorded Design Defect leads to a new draft based on the saved reason. A pending decision leads to Design Review.
+2. Use the latest checked design reported by the controller. Address any open [block](../../../../templates/artifact-contract.md#design-defects-and-blocks) first. A rejection or recorded Design Defect leads to a new draft based on the saved reason. At `design_review / decide`, answer the saved records referenced by `unanswered_clarifications` first. Otherwise, continue an available review session or reopen the exact pending draft with its valid Focus Basis.
 3. If the current design has been approved and its hash matches, find the first unmet exit condition. Before initial implementation, use the latest requirements for the current design and the latest test plan based on those requirements. Resume any unfinished preparation. Once an implementation attempt exists, resume it if it is in progress. If the latest attempt is ready, look for the latest independent report that references it and matches its source identity. Verify if no report matches. Follow the outcome of a matching report.
 4. Each implementation and verification record references the exact requirements and test plan it used. Save revisions as new records so earlier reports retain their original references. If the source or tests in scope change, save a new candidate and source identity before verifying again.

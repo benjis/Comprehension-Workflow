@@ -197,7 +197,7 @@ const approval = await session(approved, 'approve', async ({ js, click, url, ide
   assert.equal(await js('document.querySelector("#focus-RATIONALE-001").value'), 'summary');
   assert.equal(selection(approved).state, 'no_selection');
   await click('#submit-review');
-  assert.match(await wait(() => status(js)), /Design approved/);
+  assert.match(await wait(() => status(js)), /Design approval saved.*Resume Comprehension Workflow/);
 });
 assert.equal(approval.action, 'approved');
 assert.equal(JSON.parse(run(approved, ['status'])).action, 'extract');
@@ -220,11 +220,13 @@ const clarification = await session(clarified, 'clarify', async ({ js, click }) 
   assert.equal(await js('document.querySelector("#review-question").validity.customError'), true);
   await fill(js, 'review-question', question);
   await click('#submit-review');
-  assert.match(await wait(() => status(js)), /Clarification recorded/);
+  assert.match(await wait(() => status(js)), /clarification question was saved.*Resume Comprehension Workflow/);
 });
 assert.equal(clarification.record.question, question);
 assert(!Object.hasOwn(clarification.record, 'answer'));
-assert.equal(JSON.parse(run(clarified, ['status'])).action, 'decide');
+const clarificationState = JSON.parse(run(clarified, ['resume']));
+assert.equal(clarificationState.action, 'decide');
+assert.deepEqual(clarificationState.unanswered_clarifications, [clarification.path]);
 assert.equal(selection(clarified).state, 'no_selection');
 const answered = { ...clarification.record, answer: 'Yes. NFD separates the accent and leaves the base letter.' };
 assert.deepEqual(JSON.parse(run(clarified, ['write', clarification.path], JSON.stringify(answered))), answered);
@@ -238,7 +240,7 @@ const rejection = await session(rejected, 'reject', async ({ js, click }) => {
   assert.equal(await js('document.querySelector("#review-reason").validity.valueMissing'), true);
   await fill(js, 'review-reason', reason);
   await click('#submit-review');
-  assert.match(await wait(() => status(js)), /Design rejected/);
+  assert.match(await wait(() => status(js)), /Design rejection saved.*Resume Comprehension Workflow/);
 });
 assert.equal(rejection.record.reason, reason);
 assert.equal(JSON.parse(run(rejected, ['status'])).phase, 'design');

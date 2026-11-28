@@ -77,10 +77,11 @@ module ComprehensionWorkflow
       end
 
       @checks.check(review)
-      validate_clarifications(base)
+      unanswered = unanswered_clarifications(base)
       unless store.exist?(decision)
-        return state('design_review', 'decide', version, 'design' => design,
-                                                         'review' => review)
+        fields = { 'design' => design, 'review' => review }
+        fields['unanswered_clarifications'] = unanswered unless unanswered.empty?
+        return state('design_review', 'decide', version, fields)
       end
 
       if @checks.check(decision)['decision'] == 'reject'
@@ -90,8 +91,8 @@ module ComprehensionWorkflow
       approved_status(version, base)
     end
 
-    def validate_clarifications(base)
-      store.numbered("#{base}/clarifications").each { |path| @checks.check(path) }
+    def unanswered_clarifications(base)
+      store.numbered("#{base}/clarifications").reject { |path| @checks.check(path).key?('answer') }
     end
 
     def approved_status(version, base)

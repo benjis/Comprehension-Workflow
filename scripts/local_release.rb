@@ -112,7 +112,8 @@ module ComprehensionWorkflow
         files_under(directory)
       end
       skills + files_under('lib/comprehension_workflow') + files_under('templates') +
-        %w[bin/comprehension-artifacts config/comprehension-policy.yml config/comprehension-policy-examples.yml VERSION]
+        %w[bin/comprehension-artifacts config/comprehension-policy.yml config/comprehension-policy-examples.yml
+           VERSION CHANGELOG.md]
     end
 
     def files_under(directory)

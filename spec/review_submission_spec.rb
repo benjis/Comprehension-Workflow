@@ -1,6 +1,9 @@
 # frozen_string_literal: true
 
 require 'tmpdir'
+require 'net/http'
+require 'open3'
+require 'timeout'
 require_relative '../lib/comprehension_workflow/review_submission'
 
 RSpec.describe ComprehensionWorkflow::ReviewSubmission do
@@ -33,6 +36,39 @@ RSpec.describe ComprehensionWorkflow::ReviewSubmission do
     @assessments = JSON.parse(File.read(File.join(fixture, 'assessments.json')))
     exchange.prepare(*draft_args, @assessments)
     exchange.render(*draft_args) { |identity| @identity = identity }
+  end
+
+  def cli(*args)
+    executable = File.expand_path('../bin/comprehension-artifacts', __dir__)
+    [RbConfig.ruby, executable, '--project', @project, '--slice', store.slice_id, *args]
+  end
+
+  def resume_in_new_process
+    output, status = Open3.capture2e(*cli('resume'))
+    expect(status).to be_success, output
+    JSON.parse(output)
+  end
+
+  def with_review
+    # The agent's next invocation never consumes the server's stdout.
+    Open3.popen3(*cli('serve-review', *draft_args)) do |input, _lost_stdout, stderr, server|
+      input.close
+      address = Timeout.timeout(10) { stderr.gets }.to_s[%r{http://\S+}]
+      expect(address).not_to be_nil
+      yield URI(address), server
+    ensure
+      Process.kill('INT', server.pid) if server.alive?
+    end
+  end
+
+  def submit_in_browser(input)
+    with_review do |uri, server|
+      headers = { 'Content-Type' => 'application/json', 'Origin' => "http://#{uri.host}:#{uri.port}" }
+      response = Net::HTTP.post(uri, JSON.generate(input), headers)
+      expect(response.code).to eq('200')
+      expect(Timeout.timeout(10) { server.value }).to be_success
+      JSON.parse(response.body).fetch('message')
+    end
   end
 
   it 'commits Focus and approval, and reuses an identical decision without another selection' do
@@ -108,6 +144,7 @@ RSpec.describe ComprehensionWorkflow::ReviewSubmission do
     expect { artifacts.write(result.fetch('path'), answered.merge('answer' => 'different')) }
       .to raise_error(error, /would be overwritten/)
     expect(artifacts.status).to include('phase' => 'design_review', 'action' => 'decide')
+    expect(artifacts.status).not_to have_key('unanswered_clarifications')
   end
 
   it 'records rejection without publishing or replacing Focus' do
@@ -117,5 +154,62 @@ RSpec.describe ComprehensionWorkflow::ReviewSubmission do
     expect(result.dig('record', 'reason')).to eq(rejection.fetch('reason'))
     expect(submission.submit(rejection)).to eq(result)
     expect(exchange.read(*draft_args)['selection']).to eq(focus)
+  end
+
+  it 'recovers a saved approval and later progress with no decision stdout' do
+    expect(submit_in_browser(approval)).to include('Design approval saved.', 'Resume Comprehension Workflow')
+    expect(resume_in_new_process).to include('phase' => 'requirement_extraction', 'action' => 'extract')
+    path = "#{base}/decision.json"
+    expect(store.record(path)).to include('decision' => 'approve', 'design' => @design)
+    expect(store.numbered("#{base}/focus-selections").size).to eq(1)
+    artifacts.write("#{base}/requirements/1.json", {
+                      'design' => @design, 'approval' => path, 'recorded_at' => Time.now.utc.iso8601,
+                      'requirements' => [{ 'id' => 'BR-001', 'description' => 'Normalize the input',
+                                           'design_location' => 'Purpose' }]
+                    })
+    expect(resume_in_new_process).to include('phase' => 'test_preparation', 'action' => 'prepare')
+  end
+
+  it 'recovers a saved rejection and its reason with no decision stdout' do
+    message = submit_in_browser(rejection)
+    expect(message).to include('Design rejection saved.', 'must revise the design', 'Resume Comprehension Workflow')
+    path = "#{base}/decision.json"
+    expect(resume_in_new_process).to include('phase' => 'design', 'action' => 'revise', 'rejection' => path)
+    expect(store.record(path)).to include('decision' => 'reject', 'reason' => rejection.fetch('reason'))
+    expect(store.numbered("#{base}/focus-selections")).to be_empty
+  end
+
+  it 'recovers unanswered questions in order without reopening or approving the review' do
+    message = submit_in_browser(clarification)
+    expect(message).to include('Your clarification question was saved.', 'still needs to answer it',
+                               'Resume Comprehension Workflow')
+    first = "#{base}/clarifications/1.json"
+    second = submission.submit(clarification.merge('question' => 'What happens to punctuation?')).fetch('path')
+    expect(resume_in_new_process).to include('action' => 'decide', 'unanswered_clarifications' => [first, second])
+    expect(store.record(first)).to include('question' => clarification.fetch('question'))
+    expect(store.exist?("#{base}/decision.json")).to be(false)
+    expect(store.numbered("#{base}/focus-selections")).to be_empty
+
+    artifacts.write(first, store.record(first).merge('answer' => 'Yes, normalization keeps the base letter.'))
+    expect(resume_in_new_process).to include('unanswered_clarifications' => [second])
+  end
+
+  it 'reopens the pending review after an interruption and preserves its Basis and approval guard' do
+    before = store.persisted_paths.to_h { |path| [path, store.read(path)] }
+    with_review do |uri, server|
+      expect(Net::HTTP.get_response(uri).code).to eq('200')
+      expect(server).to be_alive
+      Process.kill('INT', server.pid)
+      expect(Timeout.timeout(10) { server.value }.exitstatus).to eq(1)
+    end
+    expect(resume_in_new_process).to include('phase' => 'design_review', 'action' => 'decide', 'design' => @design)
+    expect do
+      artifacts.write("#{base}/implementation/1.json", { 'design' => @design, 'status' => 'in_progress' })
+    end.to raise_error(error, /implementation is not the next step/)
+
+    with_review do |uri, _server|
+      expect(Net::HTTP.get_response(uri).code).to eq('200')
+    end
+    expect(store.persisted_paths.to_h { |path| [path, store.read(path)] }).to eq(before)
   end
 end

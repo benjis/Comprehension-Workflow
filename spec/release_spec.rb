@@ -38,6 +38,20 @@ RSpec.describe 'Local Skill release' do
       expect(release['version']).to eq(version)
       expect(File.stat(File.dirname(release['skill'])).mode & 0o222).to be_zero
 
+      runtime = File.join(File.dirname(release.fetch('skill')), '.release')
+      %w[
+        CHANGELOG.md
+        .agents/skills/comprehension-design-review/SKILL.md
+        .agents/skills/comprehension-workflow/SKILL.md
+        .agents/skills/comprehension-workflow/references/implementation-workflow.md
+        lib/comprehension_workflow/review_server.rb
+        lib/comprehension_workflow/workflow_status.rb
+        templates/artifact-contract.md
+      ].each do |relative|
+        source_path = File.expand_path("../#{relative}", __dir__)
+        expect(File.binread(File.join(runtime, relative))).to eq(File.binread(source_path))
+      end
+
       %w[version --version].each do |argument|
         output, success = Open3.capture2e(RbConfig.ruby, release['cli'], argument, chdir: directory)
         expect(success).to be_success, output
