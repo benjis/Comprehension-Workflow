@@ -11,8 +11,6 @@ module ComprehensionWorkflow
       'clarification_required' => 'Your clarification question was saved. The Coding Agent still needs to answer it.',
       'rejected' => 'Design rejection saved. The Coding Agent must revise the design before proceeding.'
     }.freeze
-    RESUME_HINT = 'If the Coding Agent does not continue automatically, return to your conversation and say ' \
-                  '“Resume Comprehension Workflow”.'
 
     # @param artifacts [Artifacts] target slice
     # @param replace [String, nil] expected Focus Selection digest if replacement was explicitly authorized
@@ -31,7 +29,7 @@ module ComprehensionWorkflow
       OneShotReviewServer.new(@html, title: 'Design Review') do |input|
         verify_presentation(input)
         result = @submission.submit(input, replace: @replace)
-        ["#{MESSAGES.fetch(result.fetch('action'))} #{RESUME_HINT}", result]
+        ["#{MESSAGES.fetch(result.fetch('action'))} #{OneShotReviewServer::RESUME_HINT}", result]
       end.run(open_browser:)
     end
 

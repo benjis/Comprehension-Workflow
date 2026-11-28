@@ -44,6 +44,7 @@ RSpec.describe 'Local Skill release' do
         .agents/skills/comprehension-design-review/SKILL.md
         .agents/skills/comprehension-workflow/SKILL.md
         .agents/skills/comprehension-workflow/references/implementation-workflow.md
+        lib/comprehension_workflow/completion_review_state.rb
         lib/comprehension_workflow/review_server.rb
         lib/comprehension_workflow/workflow_status.rb
         templates/artifact-contract.md
@@ -51,6 +52,11 @@ RSpec.describe 'Local Skill release' do
         source_path = File.expand_path("../#{relative}", __dir__)
         expect(File.binread(File.join(runtime, relative))).to eq(File.binread(source_path))
       end
+
+      guide = '.agents/skills/comprehension-workflow/references/implementation-workflow.md'
+      expect(File.read(File.join(runtime, guide))).to include('Automatically open the live browser walkthrough',
+                                                              'serve-completion-review VERSION SHA --open',
+                                                              'Resume Comprehension Workflow')
 
       %w[version --version].each do |argument|
         output, success = Open3.capture2e(RbConfig.ruby, release['cli'], argument, chdir: directory)

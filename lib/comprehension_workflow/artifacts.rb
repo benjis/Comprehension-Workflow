@@ -13,6 +13,7 @@ require_relative 'recovery_checks'
 require_relative 'command_capture'
 require_relative 'workflow_status'
 require_relative 'comprehension_capture'
+require_relative 'completion_review_state'
 require_relative 'target_coverage'
 
 module ComprehensionWorkflow
@@ -52,7 +53,7 @@ module ComprehensionWorkflow
     def resume
       current = status
       assert(current['action'] != 'initialize', 'the slice does not exist; use create')
-      @comprehension.resume(current)
+      current['phase'] == 'complete' ? CompletionReviewState.new(self).resume(current) : @comprehension.resume(current)
     end
 
     # @param version [String] version of the new draft

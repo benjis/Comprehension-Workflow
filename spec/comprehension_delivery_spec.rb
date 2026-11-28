@@ -329,7 +329,7 @@ RSpec.describe ComprehensionWorkflow::ComprehensionDelivery do
     ComprehensionWorkflow::CompletionReview.new(artifacts)
   end
 
-  def with_feedback_session
+  def with_feedback_session(discard_stdout: false, interrupt: false)
     cli = File.expand_path('../bin/comprehension-artifacts', __dir__)
     Open3.popen3(RbConfig.ruby, cli, '--project', @project, '--slice', 'explanations',
                  'serve-completion-review', *design_args) do |input, output, error, process|
@@ -338,12 +338,18 @@ RSpec.describe ComprehensionWorkflow::ComprehensionDelivery do
         address = Timeout.timeout(10) { error.gets }.to_s[%r{http://\S+}]
         expect(address).not_to be_nil
         yield URI(address)
-        expect(Timeout.timeout(10) { process.value }).to be_success
-        JSON.parse(output.read)
+        finish_feedback_session(process, output, discard_stdout:, interrupt:)
       ensure
         Process.kill('TERM', process.pid) if process.alive?
       end
     end
+  end
+
+  def finish_feedback_session(process, output, discard_stdout:, interrupt:)
+    Process.kill('INT', process.pid) if interrupt
+    expected_exit = interrupt ? 1 : 0
+    expect(Timeout.timeout(10) { process.value }.exitstatus).to eq(expected_exit)
+    JSON.parse(output.read) unless interrupt || discard_stdout
   end
 
   def post_feedback(uri, input, origin: nil)
@@ -399,8 +405,8 @@ RSpec.describe ComprehensionWorkflow::ComprehensionDelivery do
       payload['text'] = 'Please inspect the boundary.' unless response == 'understood'
       result = with_feedback_session do |uri|
         html = Net::HTTP.get(uri)
-        expect(html).to include('I understand this implementation', 'I need further explanation',
-                                'I found a potential issue')
+        expect(html).to include('I understand this implementation / Sign off', 'Clarification required',
+                                'Not ready to sign off')
         expect(html).to include('href="#comprehension-review"', 'class="review-form"', 'class="review-decision-text"')
         expect(post_feedback(uri, payload, origin: 'https://other.invalid').code).to eq('403')
         stale = payload.merge('review' => identity.merge('explanation_sha256' => '0' * 64))
@@ -416,6 +422,85 @@ RSpec.describe ComprehensionWorkflow::ComprehensionDelivery do
     expect(artifacts.status).to include('phase' => 'complete')
     detached = ComprehensionWorkflow::CompletionReview.new(artifacts, explanation: JSON.pretty_generate(@payload))
     expect(detached.feedback(*design_args)).to include('status' => 'not_acknowledged')
+  end
+
+  def completion_cli(*args, input: '')
+    cli = File.expand_path('../bin/comprehension-artifacts', __dir__)
+    Open3.capture3(RbConfig.ruby, cli, '--project', @project, '--slice', 'explanations', *args, stdin_data: input)
+  end
+
+  def resume_completion
+    output, error, status = completion_cli('resume')
+    expect(status).to be_success, error
+    JSON.parse(output)
+  end
+
+  def save_completion_response(response, text: nil)
+    identity = resume_completion.dig('human_review', 'review')
+    with_feedback_session(discard_stdout: true) do |uri|
+      payload = { 'schema_version' => 1, 'review' => identity, 'response' => response }
+      payload['text'] = text if text
+      result = post_feedback(uri, payload)
+      expect(result.code).to eq('200')
+      message = JSON.parse(result.body).fetch('message')
+      expect(message).to include('Resume Comprehension Workflow')
+    end
+  end
+
+  it 'resumes a pending completion after interrupt and recovers a sign-off after losing stdout' do
+    completed_review
+    pending = resume_completion
+    expect(pending).to include('phase' => 'complete', 'action' => 'done',
+                               'human_review' => include('status' => 'pending', 'next_action' => 'present'))
+    with_feedback_session(interrupt: true) { |uri| expect(Net::HTTP.get(uri)).to include('id="comprehension-review"') }
+    expect(resume_completion).to eq(pending)
+    save_completion_response('understood')
+    expect(resume_completion.fetch('human_review')).to include('status' => 'signed_off', 'next_action' => 'none')
+    expect(artifacts.status).to eq(pending.except('human_review'))
+    expect(result).to include('functional_conformance' => 'conformant')
+  end
+
+  it 'records a durable answer and presents the same review again without rewriting the question' do
+    completed_review
+    save_completion_response('explanation_needed', text: 'Why is that the return value?')
+    pending = resume_completion.fetch('human_review')
+    expect(pending).to include('status' => 'clarification_required', 'next_action' => 'answer')
+    question = pending.dig('latest', 'path')
+    original = store.read(question)
+    answer = JSON.generate('answer' => 'The checked method returns the literal on line 2.')
+    output, error, status = completion_cli('completion-answer', question, '-', input: answer)
+    expect(status).to be_success, error
+    saved = JSON.parse(output)
+    expect(saved.dig('record', 'feedback')).to eq(question)
+    expect(completion_cli('completion-answer', question, '-', input: answer).first).to eq(output)
+    expect(completion_cli('completion-answer', question, '-', input: '{"answer":"Changed"}').last).not_to be_success
+    expect(store.read(question)).to eq(original)
+    expect(resume_completion.fetch('human_review')).to include('status' => 'pending', 'next_action' => 'present',
+                                                               'review' => pending.fetch('review'), 'answer' => saved)
+    save_completion_response('explanation_needed', text: 'Why is that the return value?')
+    expect(resume_completion.dig('human_review', 'latest', 'path')).to end_with('/2.json')
+    expect(resume_completion.dig('human_review', 'next_action')).to eq('answer')
+  end
+
+  it 'accepts not-ready feedback for a valid walkthrough with gaps and preserves functional completion' do
+    start_capture
+    source = source_for(1)
+    candidate = artifacts.write(attempt_path, captured_candidate(source, result: 1), finalize_comprehension: true)
+    seal_capture(report(candidate, explain: false))
+    save_completion_response('potential_issue', text: 'I need evidence for the behaviour.')
+    expect(resume_completion.fetch('human_review')).to include('status' => 'pending_with_feedback',
+                                                               'next_action' => 'reconsider')
+    expect(result).to include('functional_conformance' => 'conformant')
+    expect(target('BLOCK-001')).to include('status' => 'missing')
+    expect(artifacts.status).to include('phase' => 'complete', 'action' => 'done')
+  end
+
+  it 'preserves a historical completion with no saved walkthrough' do
+    prepare_tests
+    seal_capture(report(ready, explain: false))
+    expect(resume_completion).to include('phase' => 'complete', 'action' => 'done',
+                                         'human_review' => include('status' => 'unavailable', 'next_action' => 'none'))
+    expect(store.numbered('comprehension-acknowledgements')).to be_empty
   end
   def capture
     ComprehensionWorkflow::ComprehensionCapture.new(artifacts)

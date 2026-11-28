@@ -36,6 +36,7 @@ module ComprehensionWorkflow
         completion-html VERSION EXPECTED_SHA256 [--explanation FILE]
         serve-completion-review VERSION EXPECTED_SHA256 [--explanation FILE] [--open]
         completion-feedback VERSION EXPECTED_SHA256 [--explanation FILE]
+        completion-answer ACKNOWLEDGEMENT_PATH [JSON_FILE|-]
         policy-for-design VERSION EXPECTED_SHA256
         design-recommendations [JSON_FILE|-]
         focus-context [JSON_FILE|-]
@@ -165,6 +166,10 @@ module ComprehensionWorkflow
       when 'serve-review' then serve_review(artifacts, args)
       when 'completion-html', 'serve-completion-review', 'completion-feedback'
         completion_operation(artifacts, command, args)
+      when 'completion-answer'
+        with_count(args, 1..2) do
+          CompletionReviewState.new(artifacts).answer(args[0], json_input(args[1], object_class: UniqueJsonObject))
+        end
       when 'import-focus' then import_focus(exchange, args)
       else raise ArtifactError, 'Unknown command. Use --help to list commands.'
       end

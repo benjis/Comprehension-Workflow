@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.0
+
+- Open the interactive Completion Review by default after Technical Completion. The static walkthrough remains available for offline reading.
+- Track Human Comprehension sign-off separately from Functional Conformance and Comprehension Delivery. Resume from saved sign-off, pending feedback, or clarification even if the original command output was lost.
+- Save clarification answers and reopen the same review. Browser confirmations explain how to resume if the Agent's turn ended.
+- Accept feedback on valid walkthroughs with explicit explanation gaps. Preserve technical Completion for historical slices without a usable walkthrough.
+
 ## 0.2.1
 
 - Design Review waits for the human decision whenever the Agent's runner supports it. If the turn must end, the Agent checks the saved state and tells the human to say **Resume Comprehension Workflow**.

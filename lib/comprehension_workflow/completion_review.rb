@@ -24,6 +24,11 @@ module ComprehensionWorkflow
       'verified_another_way' => 'Verified another way',
       'uncovered' => 'Uncovered'
     }.freeze
+    MESSAGES = {
+      'understood' => 'Your Human Comprehension sign-off was saved.',
+      'explanation_needed' => 'Your clarification question was saved. The Coding Agent still needs to answer it.',
+      'potential_issue' => 'Your feedback was saved. Human Comprehension sign-off is still pending.'
+    }.freeze
 
     # @param artifacts [Artifacts] completed target slice
     # @param explanation [String, nil] exact bytes of a separate code-aligned artifact
@@ -61,21 +66,17 @@ module ComprehensionWorkflow
       review = read(version, sha)
       identity = review.fetch('identity')
       assert(identity['explanation_sha256'], 'A checked code-aligned explanation is required to start this review')
-      targets = review.fetch('targets')
-      has_discoveries = targets.any? { |target| target['target_type'] == ImplementationDiscoveries::TYPE }
-      assert(has_discoveries || targets.none? { |target| target.key?('gap') },
-             'Resolve code-aligned explanation gaps before starting this review')
       OneShotReviewServer.new(render(review, interactive: true), title: 'Implementation Review') do |input|
         assert(input.is_a?(Hash) && input['review'] == identity, 'This feedback does not match the presented review')
         result = @feedback.submit(input) { read(version, sha).fetch('identity') }
-        ['Feedback recorded. The Coding Agent will continue.', result]
+        ["#{MESSAGES.fetch(result.fetch('action'))} #{OneShotReviewServer::RESUME_HINT}", result]
       end.run(open_browser:)
     end
 
     private
 
     def read(version, sha)
-      @artifacts.resume
+      @artifacts.status
       completion = @checks.check('completion.json')
       design = completion.fetch('design')
       assert(design.values_at('version', 'sha256') == [version, sha], 'Review does not match the completed Design')
@@ -84,9 +85,7 @@ module ComprehensionWorkflow
       focus = FocusExchange.new(@artifacts).read(version, sha)
       focus = @discoveries.extend_focus(attempt, focus)
       detail = explanation(attempt, report_path, implementation, focus)
-      identity = { 'design' => design, 'implementation' => attempt,
-                   'source_sha256' => PolicySnapshot.digest(implementation.fetch('source')),
-                   'explanation_sha256' => detail['sha256'] }
+      identity = CompletionReviewState.identity(implementation, attempt, detail['sha256'])
       report = @checks.check(report_path)
       coverage = TargetCoverage.new(@store, report_path, report, implementation, focus).read
       {

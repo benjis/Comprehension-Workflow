@@ -41,15 +41,28 @@ module ComprehensionWorkflow
     # @yieldreturn [Hash] response to append, or the prior response on an exact retry
     # @return [Hash] path and persisted self-reported feedback
     def record_comprehension_feedback
-      raise ArtifactError, 'Completion is required for comprehension feedback' unless exist?('completion.json')
-
-      with_slice_lock do
+      with_completed_review do
         directory = 'comprehension-acknowledgements'
         paths = numbered(directory)
         record = yield paths
         return record if record.key?('record')
 
         relative = "#{directory}/#{paths.length + 1}.json"
+        save_bytes(relative, "#{JSON.pretty_generate(record)}\n", replace: false)
+        { 'path' => relative, 'record' => record }
+      end
+    end
+
+    # @param relative [String] answer path derived from its checked acknowledgement
+    # @yieldreturn [Hash] answer to save, or the same answer on an exact retry
+    # @return [Hash] path and persisted answer
+    def record_comprehension_answer(relative)
+      unless %r{\Acomprehension-answers/[1-9]\d*\.json\z}.match?(relative)
+        raise ArtifactError, 'Expected a comprehension answer path'
+      end
+
+      with_completed_review do
+        record = yield
         save_bytes(relative, "#{JSON.pretty_generate(record)}\n", replace: false)
         { 'path' => relative, 'record' => record }
       end
@@ -162,6 +175,12 @@ module ComprehensionWorkflow
     end
 
     private
+
+    def with_completed_review(&)
+      raise ArtifactError, 'Completion is required for comprehension feedback' unless exist?('completion.json')
+
+      with_slice_lock(&)
+    end
 
     def save_bytes(relative, bytes, replace:)
       return relative if exist?(relative) && read(relative) == bytes.b

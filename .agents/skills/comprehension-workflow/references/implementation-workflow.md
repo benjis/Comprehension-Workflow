@@ -40,8 +40,9 @@ Keep that prefix and replace `status` with the operation you need. All artifact 
 | `comprehension-progress ATTEMPT` | Read saved Targets and identify missing captures or mapped files that changed. |
 | `finalize-comprehension ATTEMPT CANDIDATE_FILE` | Publish a ready candidate with code-aligned content and explicit gaps, including when no captures exist. |
 | `completion-html VERSION SHA` | Render the completed implementation and its code-aligned explanations as a standalone reading page. |
-| `serve-completion-review VERSION SHA --open` | Open the completed implementation review and wait for optional human feedback. |
+| `serve-completion-review VERSION SHA --open` | Open the interactive Human Completion Review and wait for the recorded response. |
 | `completion-feedback VERSION SHA` | Read the last response for this exact review, or report `not_acknowledged`. |
+| `completion-answer ACKNOWLEDGEMENT_PATH [JSON_FILE\|-]` | Save the answer to the latest clarification for the completed walkthrough. Supply a JSON object with an `answer` string. |
 | `policy-for-design VERSION EXPECTED_SHA256` | Read the effective Policy and its provenance for a saved review, including completed slices. |
 | `design-recommendations [JSON_FILE\|-]` | Validate assessments against the saved design and effective project Policy, then print levels, evidence, and questions as JSON. |
 | `focus-context [JSON_FILE\|-]` | Read B3 assessments for a design reviewed with a frozen Policy and print its typed Focus Targets and checked recommendation basis. This query does not save selections. |
@@ -129,7 +130,7 @@ Keep schema keys, enum values, IDs, and paths as defined in the Artifact Contrac
 | Test Preparation | [Test Preparation Skill](../../comprehension-test-preparation/SKILL.md) | Test intents and actual test references or explicit gaps are saved. The referenced tests are ready. |
 | Implementation | [Implementation instructions](#implementation) | Code, tests, and the implementation record are saved. A source revision or snapshot is ready for independent verification. |
 | Verification | [Verification Skill](../../comprehension-verification/SKILL.md) | The independent report and execution evidence are saved. Each requirement has enough evidence and all findings are resolved before the completion record is written. |
-| Complete | [Completion record](../../../../templates/artifact-contract.md#completion) | The completion record and its references pass the checks. Complete is terminal. |
+| Complete | [Completion record](../../../../templates/artifact-contract.md#completion) and [Interactive Completion Review](#interactive-completion-review) | The completion record and its references pass the checks. Technical Completion is terminal. Human review is tracked separately. |
 
 Before advancing, read back the phase's files and check the required content and references against the current design. Resume an unfinished step when its output has yet to be saved. An integrity error means persisted history is missing or inconsistent. Preserve the remaining files and restore the original missing or inconsistent record before resuming. At Design Review, wait for the human using the Design Review Skill's instructions and continue from the recorded decision.
 
@@ -146,7 +147,21 @@ Before coding, read the Approved Design's `focus-selection` result. Implementati
 
 Before writing Ready for Verification, run the [Policy reconciliation](#implementation-escalation). Then use `finalize-comprehension` with the ready candidate to freeze the [code-aligned content](../../../../templates/artifact-contract.md#code-aligned-explanations) and identify remaining gaps. The renderer retrieves the actual source from the verified commit or retained snapshot. Have the independent verifier check the exact JSON digest alongside the Markdown mapping. After verification, use `comprehension-delivery` to check the final result and link the final attempt's explanations at Completion.
 
-After Completion, offer the human the reading page or the optional one-shot browser session. When the browser session exits, read its committed result. Answer an explanation request using final implementation evidence. Investigate a potential issue before treating it as a finding. Use the existing verification and defect workflows when investigation supports that classification. The workflow remains complete if no feedback has been submitted.
+### Interactive Completion Review
+
+After saving and checking technical Completion, run `resume` and use its `human_review` fields. Automatically open the live browser walkthrough with `serve-completion-review VERSION SHA --open` when the next action is `present`. Take the exact version and SHA from `human_review.review.design`. Give the human the browser submission instructions and the loopback URL if the opener fails. Use `completion-html` for an optional offline reading copy.
+
+Keep the one-shot command running and wait using the runner's supported mechanism. If the runner yields a session handle, wait on that same session within the runner's actual limits. After a submission or interruption, check `resume` before continuing. Reuse a live pending browser session where possible. Reopen the same checked walkthrough if the session stopped before a submission was saved.
+
+| Saved human-review state | What to do |
+| --- | --- |
+| `pending` | Present the browser review. If an answer is already saved, share it with the human when needed and reopen the review. |
+| `signed_off` | Report the saved sign-off and finish. |
+| `clarification_required` | Read the saved question at `human_review.latest`. Answer using final verified implementation evidence, save the actual answer with `completion-answer` using the acknowledgement path, share the explanation, and reopen the same review. |
+| `pending_with_feedback` | Preserve and address the human's concern. Keep sign-off pending and reopen when the human wants to reconsider. Use the existing verification and defect procedures for any separately confirmed issue. |
+| `unavailable` | Explain why a checked walkthrough cannot be presented. Preserve technical Completion and any existing records. A usable historical sidecar may be reviewed explicitly with `--explanation`. |
+
+If the turn must end before the human review is resolved, check `resume` first. Tell the human whether their response was saved. If the page is live, they can submit there and then say **“Resume Comprehension Workflow”** in the Agent conversation if it does not continue automatically. If the page stopped, the same instruction can reopen the pending review. If a response is already saved, use it on resume without asking for another submission. Functional Conformance, Comprehension Delivery, and Human Comprehension sign-off remain separate.
 
 ### Implementation escalation
 
@@ -190,7 +205,7 @@ If a report has several kinds of findings, address Design Defect or any Unresolv
 
 **Resume Comprehension Workflow** continues an existing project and slice. Run `resume` with that identity before relaunching or repeating any step. The saved records remain authoritative if a review process or its stdout is lost.
 
-1. Read `slice.json` to confirm the goal and scope. If `completion.json` exists, check that its references lead to the design as approved, the source actually verified, and the evidence.
+1. Read `slice.json` to confirm the goal and scope. If `completion.json` exists, check that its references lead to the design as approved, the source actually verified, and the evidence. Use the saved `human_review` action to continue [Interactive Completion Review](#interactive-completion-review).
 2. Use the latest checked design reported by the controller. Address any open [block](../../../../templates/artifact-contract.md#design-defects-and-blocks) first. A rejection or recorded Design Defect leads to a new draft based on the saved reason. At `design_review / decide`, answer the saved records referenced by `unanswered_clarifications` first. Otherwise, continue an available review session or reopen the exact pending draft with its valid Focus Basis.
 3. If the current design has been approved and its hash matches, find the first unmet exit condition. Before initial implementation, use the latest requirements for the current design and the latest test plan based on those requirements. Resume any unfinished preparation. Once an implementation attempt exists, resume it if it is in progress. If the latest attempt is ready, look for the latest independent report that references it and matches its source identity. Verify if no report matches. Follow the outcome of a matching report.
 4. Each implementation and verification record references the exact requirements and test plan it used. Save revisions as new records so earlier reports retain their original references. If the source or tests in scope change, save a new candidate and source identity before verifying again.
