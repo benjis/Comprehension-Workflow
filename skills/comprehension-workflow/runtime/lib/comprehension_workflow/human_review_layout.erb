@@ -1,0 +1,16 @@
+<div class="reader">
+  <div class="review-page">
+    <header class="review-header">
+      <strong><%= escape(title) %></strong> <span><%= escape(subtitle) %></span>
+    </header>
+    <div class="review-layout">
+      <nav class="review-outline" aria-label="<%= escape(title) %> outline">
+        <details id="review-outline" open>
+          <summary>Outline</summary>
+          <%= outline_items(outline) %>
+        </details>
+      </nav>
+      <main><%= content %></main>
+    </div>
+  </div>
+</div>

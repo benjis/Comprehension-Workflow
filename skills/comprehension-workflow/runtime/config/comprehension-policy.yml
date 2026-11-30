@@ -1,0 +1,81 @@
+# Comprehension Policy defaults shipped with the workflow.
+# Levels are ordered from the least to the most detailed explanation.
+version: 1
+levels: [agent_managed, summary, walkthrough]
+
+profiles:
+  agent_managed:
+    design: []
+    implementation: []
+    verification: [verify_contract]
+    completion: []
+  summary:
+    design: [describe_behavior]
+    implementation: [capture_implementation_approach, capture_impact]
+    verification: [verify_contract, check_important_claims]
+    completion: [summarize_behavior]
+  walkthrough:
+    design: [explain_design_choice, show_behavior_example]
+    implementation: [capture_code_mapping, capture_implementation_choice, capture_rationale]
+    verification: [verify_contract, check_code_mapping, reconcile_test_coverage]
+    completion:
+      - show_pseudocode_and_code
+      - explain_how_and_why
+      - show_behavior_example
+      - report_verification_status
+
+categories:
+  business_logic:
+    description: Domain rules that determine outcomes such as prices, refunds, or eligibility.
+    level: walkthrough
+  domain_state_transition:
+    description: Rules for when and how a domain entity changes state.
+    level: walkthrough
+  data_transformation:
+    description: Mappings or conversions that affect the meaning of data.
+    level: walkthrough
+  public_interface:
+    description: Inputs, outputs, and behavior exposed to callers.
+    level: summary
+  schema_change:
+    description: Changes to the structure of stored data, such as adding a column.
+    level: summary
+  schema_constraints:
+    description: Rules on which data can be saved, enforced by a model or data store.
+    level: summary
+  data_migration:
+    description: Backfills, bulk recalculations, or other changes to existing stored data.
+    level: walkthrough
+  data_access:
+    description: Routine queries and writes that retrieve or store data.
+    level: agent_managed
+  security_authorization:
+    description: Identity, authentication, permissions, and other security boundaries.
+    level: walkthrough
+  concurrency_reliability:
+    description: Transactions, locking, idempotency, and consistency under concurrent operations or retries.
+    level: walkthrough
+  error_recovery:
+    description: How an operation reports errors, retries, or recovers from failure.
+    level: summary
+  architecture_boundary:
+    description: Important component responsibilities and how components collaborate.
+    level: walkthrough
+  external_integration:
+    description: How the code uses a dependency or communicates with an external service.
+    level: summary
+  complex_implementation:
+    description: Non-obvious mechanisms whose behavior depends on an advanced language feature or algorithm.
+    level: walkthrough
+  runtime_deployment:
+    description: Runtime configuration, execution environments, and deployment behavior.
+    level: summary
+  defensive_programming:
+    description: Routine input type checks, preconditions, and protective guards.
+    level: agent_managed
+  internal_refactoring:
+    description: Internal organization and cleanup that preserve observable behavior.
+    level: agent_managed
+  observability_testing:
+    description: Routine logs, diagnostics, and test support code.
+    level: agent_managed

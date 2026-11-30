@@ -7,9 +7,12 @@ require_relative '../scripts/local_release'
 
 source = File.realpath(File.join(__dir__, '..'))
 agent_home = File.join(Dir.home, '.agents')
+package_mode = nil
 parser = OptionParser.new do |options|
-  options.banner = 'Usage: bin/release [--agent-home DIR]'
+  options.banner = 'Usage: bin/release [--build | --check | --agent-home DIR]'
   options.on('--agent-home DIR', 'Install in DIR/skills instead of ~/.agents/skills') { |value| agent_home = value }
+  options.on('--build', 'Rebuild the public Skill package') { package_mode = :build }
+  options.on('--check', 'Check that the public Skill package matches its sources') { package_mode = :check }
   options.on('--version', 'Print the release version') do
     puts ComprehensionWorkflow::LocalRelease.version(source)
     exit
@@ -24,9 +27,13 @@ begin
   parser.parse!
   raise ArgumentError, 'Unexpected positional arguments' unless ARGV.empty?
 
-  release = ComprehensionWorkflow::LocalRelease.new(source, agent_home)
-  puts JSON.pretty_generate(release.install)
-rescue ArgumentError, OptionParser::ParseError, JSON::ParserError, SystemCallError => e
+  if package_mode
+    puts ComprehensionWorkflow::SkillPackage.new(source).publish(check: package_mode == :check)
+  else
+    release = ComprehensionWorkflow::LocalRelease.new(source, agent_home)
+    puts JSON.pretty_generate(release.install)
+  end
+rescue ArgumentError, OptionParser::ParseError, JSON::ParserError, KeyError, SystemCallError => e
   warn e.message
   exit 1
 end

@@ -1,0 +1,287 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+require 'optparse'
+require_relative '../lib/comprehension_workflow/package_version'
+require_relative '../lib/comprehension_workflow/artifacts'
+require_relative '../lib/comprehension_workflow/unique_json_object'
+require_relative '../lib/comprehension_workflow/focus_exchange'
+require_relative '../lib/comprehension_workflow/comprehension_delivery'
+require_relative '../lib/comprehension_workflow/review_server'
+require_relative '../lib/comprehension_workflow/completion_review'
+
+module ComprehensionWorkflow
+  # Reads CLI arguments and writes artifact results to standard output.
+  class CLI
+    HELP = <<~TEXT
+      Commands:
+        version
+        status
+        create [JSON_FILE|-]
+        resume
+        check PHASE [ACTION]
+        draft VERSION [FILE|-]
+        review VERSION
+        design-index VERSION EXPECTED_SHA256
+        review-html VERSION EXPECTED_SHA256 [ASSESSMENTS_FILE|-]
+        focus-review-html VERSION EXPECTED_SHA256 [ASSESSMENTS_FILE|-]
+        prepare-focus-review VERSION EXPECTED_SHA256 ASSESSMENTS_FILE|-
+        serve-review VERSION EXPECTED_SHA256 [--open] [--replace EXPECTED_SELECTION_SHA256]
+        import-focus EXCHANGE_FILE [--replace EXPECTED_SELECTION_SHA256]
+        focus-selection VERSION EXPECTED_SHA256
+        comprehension-delivery VERSION EXPECTED_SHA256
+        capture-comprehension ATTEMPT [FILE|-]
+        comprehension-progress ATTEMPT
+        finalize-comprehension ATTEMPT [CANDIDATE_FILE|-]
+        completion-html VERSION EXPECTED_SHA256 [--explanation FILE]
+        serve-completion-review VERSION EXPECTED_SHA256 [--explanation FILE] [--open]
+        completion-feedback VERSION EXPECTED_SHA256 [--explanation FILE]
+        completion-answer ACKNOWLEDGEMENT_PATH [JSON_FILE|-]
+        policy-for-design VERSION EXPECTED_SHA256
+        design-recommendations [JSON_FILE|-]
+        focus-context [JSON_FILE|-]
+        implementation-escalations [JSON_FILE|-]
+        record-implementation-discovery [JSON_FILE|-]
+        decision VERSION PRESENTED_SHA approve|reject [JSON_FILE|-]
+        write ARTIFACT_PATH [JSON_FILE|-]
+        evidence ARTIFACT_PATH [FILE|-]
+        capture OUTPUT_PATH EVIDENCE_ID PROJECT_RELATIVE_CWD [--source JSON_FILE] -- EXECUTABLE [ARGS]
+    TEXT
+
+    # @param argv [Array<String>] command-line arguments
+    # @return [Integer] process exit status
+    def run(argv)
+      args = argv.dup
+      options = { project: Dir.pwd }
+      parser = option_parser(options)
+      parser.order!(args)
+      return 0 if options[:help]
+      return print_version if options[:version] || args == ['version']
+
+      raise ArtifactError, '--slice is required' unless options[:slice]
+
+      artifacts = Artifacts.new(options.fetch(:project), options.fetch(:slice))
+      html_output = %w[review-html focus-review-html prepare-focus-review completion-html].include?(args.first)
+      value = dispatch(artifacts, args)
+      if html_output
+        $stdout.binmode.write(value)
+      else
+        puts JSON.pretty_generate(value)
+      end
+      0
+    rescue ArtifactError, OptionParser::ParseError, JSON::ParserError, SystemCallError => e
+      warn e.message
+      1
+    end
+
+    private
+
+    def print_version
+      puts PackageVersion.read
+      0
+    rescue ArgumentError => e
+      raise ArtifactError, e.message
+    end
+
+    def option_parser(options)
+      OptionParser.new do |parser|
+        parser.banner = 'Usage: comprehension-artifacts --project DIR --slice ID COMMAND [ARGS]'
+        parser.on('--project DIR', 'Target project directory') { |project| options[:project] = project }
+        parser.on('--slice ID', 'Slice identifier') { |slice| options[:slice] = slice }
+        parser.on('--version', 'Print the version from VERSION') { options[:version] = true }
+        parser.on('-h', '--help', 'Show commands') do
+          puts parser, HELP
+          options[:help] = true
+        end
+      end
+    end
+
+    def dispatch(artifacts, args)
+      command = args.shift
+      case command
+      when 'status' then with_count(args, 0) { artifacts.status }
+      when 'create' then with_count(args, 0..1) { artifacts.create(json_input(args[0])) }
+      when 'resume' then with_count(args, 0) { artifacts.resume }
+      when 'check' then with_count(args, 1..2) { check(artifacts, *args) }
+      when 'draft', 'evidence' then with_count(args, 1..2) { save_bytes(artifacts, command, *args) }
+      when 'review', 'design-index', 'review-html', 'focus-review-html', 'policy-for-design',
+           'design-recommendations', 'focus-context', 'decision'
+        design_operation(artifacts, command, args)
+      when 'implementation-escalations', 'record-implementation-discovery'
+        discovery_operation(artifacts, command, args)
+      when 'write' then with_count(args, 1..2) { artifacts.write(args[0], json_input(args[1])) }
+      when 'capture' then capture(artifacts, args)
+      else focus_operation(artifacts, command, args)
+      end
+    end
+
+    def discovery_operation(artifacts, command, args)
+      with_count(args, 0..1) do
+        input = json_input(args[0], object_class: UniqueJsonObject)
+        return artifacts.implementation_escalations(input) if command == 'implementation-escalations'
+
+        ImplementationDiscoveries.new(artifacts).register(input)
+      end
+    end
+
+    def design_operation(artifacts, command, args)
+      case command
+      when 'review' then with_count(args, 1) { artifacts.review(args[0]) }
+      when 'design-index' then with_count(args, 2) { artifacts.design_index(*args) }
+      when 'review-html' then with_count(args, 2..3) { review_html(artifacts, *args) }
+      when 'focus-review-html' then with_count(args, 2..3) { focus_review_html(artifacts, *args) }
+      when 'policy-for-design' then with_count(args, 2) { artifacts.policy_for_design(*args) }
+      when 'design-recommendations'
+        with_count(args, 0..1) { artifacts.design_recommendations(json_input(args[0], object_class: UniqueJsonObject)) }
+      when 'focus-context'
+        with_count(args, 0..1) { artifacts.focus_context(json_input(args[0], object_class: UniqueJsonObject)).to_h }
+      when 'decision' then with_count(args, 3..4) { artifacts.decision(*args.first(3), json_input(args[3])) }
+      end
+    end
+
+    def review_html(artifacts, version, digest, filename = nil)
+      assessments = json_input(filename, object_class: UniqueJsonObject) if filename
+      artifacts.review_html(version, digest, assessments)
+    end
+
+    def focus_review_html(artifacts, version, digest, filename = nil)
+      return FocusExchange.new(artifacts).render(version, digest) unless filename
+
+      assessments = json_input(filename, object_class: UniqueJsonObject)
+      artifacts.focus_review_html(version, digest, assessments)
+    end
+
+    def focus_operation(artifacts, command, args)
+      exchange = FocusExchange.new(artifacts)
+      case command
+      when 'prepare-focus-review'
+        with_count(args, 3) do
+          version, digest, filename = args
+          exchange.prepare(version, digest, json_input(filename, object_class: UniqueJsonObject))
+        end
+      when 'focus-selection' then with_count(args, 2) { exchange.read(*args) }
+      when 'comprehension-delivery' then with_count(args, 2) { ComprehensionDelivery.new(artifacts).read(*args) }
+      when 'capture-comprehension', 'comprehension-progress', 'finalize-comprehension'
+        comprehension_operation(artifacts, command, args)
+      when 'serve-review' then serve_review(artifacts, args)
+      when 'completion-html', 'serve-completion-review', 'completion-feedback'
+        completion_operation(artifacts, command, args)
+      when 'completion-answer'
+        with_count(args, 1..2) do
+          CompletionReviewState.new(artifacts).answer(args[0], json_input(args[1], object_class: UniqueJsonObject))
+        end
+      when 'import-focus' then import_focus(exchange, args)
+      else raise ArtifactError, 'Unknown command. Use --help to list commands.'
+      end
+    end
+
+    def comprehension_operation(artifacts, command, args)
+      capture = ComprehensionCapture.new(artifacts)
+      return with_count(args, 1) { capture.progress(args.fetch(0)) } if command == 'comprehension-progress'
+
+      with_count(args, 1..2) do
+        path, file = args
+        content = json_input(file, object_class: UniqueJsonObject)
+        return capture.save(path, content) if command == 'capture-comprehension'
+
+        if !ComprehensionCapture::ATTEMPT_PATH.match?(path) ||
+           content['status'] != 'ready_for_verification'
+          raise ArtifactError, 'Finalization needs an Attempt path and a ready_for_verification candidate'
+        end
+
+        artifacts.write(path, content, finalize_comprehension: true)
+      end
+    end
+
+    def completion_operation(artifacts, command, args)
+      serve = command == 'serve-completion-review'
+      open_browser = false
+      explanation = nil
+      OptionParser.new do |parser|
+        parser.on('--explanation FILE') { |file| explanation = File.binread(file) }
+        parser.on('--open') { open_browser = true } if serve
+      end.parse!(args)
+      with_count(args, 2) do
+        review = CompletionReview.new(artifacts, explanation:)
+        case command
+        when 'completion-html' then review.html(*args)
+        when 'completion-feedback' then review.feedback(*args)
+        else review.serve(*args, open_browser:)
+        end
+      end
+    rescue Interrupt
+      raise ArtifactError, 'Implementation Review session interrupted.'
+    end
+
+    def serve_review(artifacts, args)
+      options = {}
+      OptionParser.new do |parser|
+        parser.on('--open') { options[:open_browser] = true }
+        parser.on('--replace SHA256') { |digest| options[:replace] = digest }
+      end.parse!(args)
+      replace = options.delete(:replace)
+      if replace && !ArtifactStore::DIGEST.match?(replace)
+        raise ArtifactError, '--replace requires the current Focus Selection SHA-256'
+      end
+
+      with_count(args, 2) { ReviewServer.new(artifacts, replace:).run(*args, **options) }
+    rescue Interrupt
+      raise ArtifactError, 'Design Review session interrupted.'
+    end
+
+    def import_focus(exchange, args)
+      file, flag, digest = args
+      unless args.length == 1 || (args.length == 3 && flag == '--replace' && /\A[0-9a-f]{64}\z/.match?(digest))
+        raise ArtifactError, 'Use import-focus EXCHANGE_FILE [--replace EXPECTED_SELECTION_SHA256]'
+      end
+      raise ArtifactError, 'import-focus requires a file so rejected exchanges can be retained' if file == '-'
+
+      exchange.import(json_input(file, object_class: UniqueJsonObject), replace: digest)
+    end
+
+    def save_bytes(artifacts, command, target, filename = nil)
+      bytes = input(filename)
+      command == 'draft' ? artifacts.draft(target, bytes) : artifacts.evidence(target, bytes)
+    end
+
+    def with_count(args, count)
+      valid = count.is_a?(Range) ? count.cover?(args.length) : count == args.length
+      raise ArtifactError, 'Incorrect number of arguments. See --help.' unless valid
+
+      yield
+    end
+
+    def check(artifacts, phase, action = nil)
+      actual = artifacts.status
+      return actual if actual['phase'] == phase && (!action || actual['action'] == action)
+
+      raise ArtifactError,
+            "Expected #{[phase, action].compact.join('/')}, found #{actual.values_at('phase', 'action').join('/')}"
+    end
+
+    def capture(artifacts, args)
+      output, id, cwd = args.shift(3)
+      source = json_input(args[1]) if args.first == '--source' && args[1]
+      args.shift(2) if source
+      unless output && id && cwd && args.shift == '--' && args.any?
+        raise ArtifactError,
+              'Use capture OUTPUT_PATH EVIDENCE_ID CWD [--source JSON_FILE] -- EXECUTABLE [ARGS]'
+      end
+
+      CommandCapture.new(artifacts.store).run(output, id, cwd, args, source: source)
+    end
+
+    def input(filename)
+      filename.nil? || filename == '-' ? $stdin.binmode.read : File.binread(filename)
+    end
+
+    def json_input(filename, **)
+      value = JSON.parse(input(filename), **)
+      raise ArtifactError, 'Expected a JSON object' unless value.is_a?(Hash)
+
+      value
+    end
+  end
+end
+
+exit ComprehensionWorkflow::CLI.new.run(ARGV)

@@ -324,51 +324,39 @@ The workflow is language- and framework-agnostic with respect to the target proj
 
 ## Quick start
 
-Comprehension Workflow can be used with projects written in different languages and frameworks. Its current controller requires **Ruby 3.3 and Bundler** to run.
+You'll need Node.js 22.20 or later for [Skills CLI](https://github.com/vercel-labs/skills), Git, Ruby 3.3, and a coding agent that can run local commands in the target project.
 
-You'll also need Git, a browser, and a coding agent that can execute local commands and access the target project.
-
-The browser must be able to reach the controller's local review URL. Running the agent and browser on the same machine is the simplest setup.
-
-Clone the repository and check its version:
+If you already have a `comprehension-workflow` Skill in the destination scope, read the [migration steps](#migrate-a-legacy-03x-installation) first. Run this from the target project root and select your agent when prompted:
 
 ```bash
-git clone https://github.com/benjis/Comprehension-Workflow.git
-cd Comprehension-Workflow
-ruby bin/release --version
+npx skills add benjis/Comprehension-Workflow
 ```
 
-These installation instructions target **0.3.0**. Make sure the checkout reports `0.3.0` before continuing:
+For a user-wide install, add `--global`. To target specific agents, repeat `--agent` with `codex`, `claude-code`, `opencode`, `cursor`, or `gemini-cli`. The default linking mode shares one package in each scope. Use `--copy` for independent copies where symlinks are unavailable.
 
-```bash
-bundle install
-ruby bin/release
-ruby "$HOME/.agents/skills/comprehension-workflow/.release/bin/comprehension-artifacts" --version
-```
-
-By default, the Skill and controller are installed to:
-
-`~/.agents/skills/comprehension-workflow`
-
-The final command should report `0.3.0`.
-
-Once installed, start a new coding agent session in the project you actually want to work on, outside the Comprehension Workflow source checkout.
-
-For example:
+Start a new agent session in the target project and invoke the Skill. For example:
 
 > Use the Comprehension Workflow skill to implement idempotent refunds. Before I approve the design, help me understand how concurrent retries preserve the result of the first request.
 
-If your agent doesn't discover the Skill automatically, point it to the installed `SKILL.md`. If the browser doesn't open, use the local review URL printed by the controller.
+If your agent needs help finding the Skill, give it the installed `SKILL.md` path. The browser must be able to reach the controller's loopback review URL. A local agent and browser are the simplest setup. If the browser does not open automatically, use the URL the controller prints.
 
-### Upgrade, roll back, or uninstall
+The package is tested with Skills CLI 1.9.1 in project and global scopes, using both link and copy modes. These tests verify installation and controller execution. End-to-end workflow behavior in each agent host has yet to be verified.
 
-To upgrade or roll back, run the installer from the checkout of the version you want.
+### Migrate a legacy 0.3.x installation
 
-The installer backs up recognized existing installations and reports their locations. It won't silently overwrite an unrecognized directory with the same name. You can inspect that directory first or use `--agent-home` to select a separate installation location.
+The previous `bin/release` installer created a `comprehension-workflow` directory containing `.release/` and a `RELEASE.json` with a `development_source` field. Check `~/.agents/skills/comprehension-workflow` and any custom `--agent-home` used previously.
 
-To uninstall, move the installed Skill directory outside your agent's discovery paths.
+1. Finish any active review and inspect the destination for a same-named directory or link. Skills CLI may replace a same-named installation.
+2. To switch a scope to Skills CLI, move the legacy Skill directory to a backup location outside all agent discovery paths. Inspect any aliases that point to it and move those aside as well. Keep any unrecognized same-named Skill and resolve its ownership before installing.
+3. Install through Skills CLI, start a fresh agent session, and use `status` on a target project to confirm the new controller path. Use Skills CLI to manage this installation going forward.
+
+You can also try a project-level install in a separate project while preserving an existing user-level installation. Check which entry your agent loads when both scopes have the same Skill name.
 
 Workflow records created under `.comprehension-workflow/` in your target project should remain local and be excluded from Git. These records can contain implementation details that you may not want to commit or share.
+
+### Build and check the package
+
+`ruby bin/release --build` regenerates `skills/comprehension-workflow/` from the development Skills and Ruby sources. Include the generated files with source changes. CI runs `ruby bin/release --check` to detect differences. With the development bundle and Node installed, run `CW_SKILLS_CLI_TEST=1 bundle exec rspec spec/skill_package_spec.rb` to verify installation in isolated temporary directories.
 
 ## Feedback and support
 

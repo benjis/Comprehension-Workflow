@@ -1,6 +1,8 @@
 ---
 name: comprehension-design
 description: Draft or revise an Implementation Slice Design for the Comprehension Workflow. Use when that workflow enters Design for a selected slice, including after rejection or a recorded design defect.
+metadata:
+  internal: "true"
 ---
 
 # Design

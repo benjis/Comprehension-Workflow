@@ -1,6 +1,8 @@
 ---
 name: comprehension-requirements
 description: Extract Behavioral Requirements from an Approved Design in the Comprehension Workflow and save their source references before test preparation.
+metadata:
+  internal: "true"
 ---
 
 # Requirement Extraction

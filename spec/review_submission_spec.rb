@@ -38,8 +38,7 @@ RSpec.describe ComprehensionWorkflow::ReviewSubmission do
     exchange.render(*draft_args) { |identity| @identity = identity }
   end
 
-  def cli(*args)
-    executable = File.expand_path('../bin/comprehension-artifacts', __dir__)
+  def cli(*args, executable: File.expand_path('../bin/comprehension-artifacts', __dir__))
     [RbConfig.ruby, executable, '--project', @project, '--slice', store.slice_id, *args]
   end
 
@@ -49,9 +48,9 @@ RSpec.describe ComprehensionWorkflow::ReviewSubmission do
     JSON.parse(output)
   end
 
-  def with_review
+  def with_review(**options)
     # The agent's next invocation never consumes the server's stdout.
-    Open3.popen3(*cli('serve-review', *draft_args)) do |input, _lost_stdout, stderr, server|
+    Open3.popen3(*cli('serve-review', *draft_args, **options), chdir: @project) do |input, _lost_stdout, stderr, server|
       input.close
       address = Timeout.timeout(10) { stderr.gets }.to_s[%r{http://\S+}]
       expect(address).not_to be_nil
@@ -211,5 +210,14 @@ RSpec.describe ComprehensionWorkflow::ReviewSubmission do
       expect(Net::HTTP.get_response(uri).code).to eq('200')
     end
     expect(store.persisted_paths.to_h { |path| [path, store.read(path)] }).to eq(before)
+  end
+
+  it 'serves the Design Review with all assets from the packaged controller' do
+    cli = File.expand_path('../skills/comprehension-workflow/runtime/bin/comprehension-artifacts', __dir__)
+    with_review(executable: cli) do |uri, _server|
+      response = Net::HTTP.get_response(uri)
+      expect(response.code).to eq('200')
+      expect(response.body).to include('<style>', 'id="review-submission"', '<script>')
+    end
   end
 end

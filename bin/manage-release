@@ -1,0 +1,40 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+require 'optparse'
+require_relative '../scripts/release_management'
+
+options = {}
+parser = OptionParser.new do |flags|
+  flags.banner = <<~USAGE
+    Usage:
+      ruby bin/manage-release prepare VERSION [--notes FILE]
+      ruby bin/manage-release publish VERSION --remote NAME --repo OWNER/REPO
+  USAGE
+  flags.on('--notes FILE', 'Markdown notes for preparation') { |file| options[:notes] = file }
+  flags.on('--remote NAME', 'Git remote for publication') { |name| options[:remote] = name }
+  flags.on('--repo OWNER/REPO', 'GitHub repository for publication') { |repo| options[:repo] = repo }
+end
+
+begin
+  parser.parse!
+  command, version = ARGV
+  raise ArgumentError, parser.to_s unless ARGV.length == 2
+
+  release = ComprehensionWorkflow::ReleaseManagement.new(File.realpath('..', __dir__))
+  case command
+  when 'prepare'
+    raise ArgumentError, parser.to_s unless (options.keys - [:notes]).empty?
+
+    puts release.prepare(version, **options)
+  when 'publish'
+    raise ArgumentError, parser.to_s unless options.keys.sort == %i[remote repo]
+
+    puts release.publish(version, **options)
+  else
+    raise ArgumentError, parser.to_s
+  end
+rescue ArgumentError, OptionParser::ParseError, JSON::ParserError, SystemCallError => e
+  warn e.message
+  exit 1
+end

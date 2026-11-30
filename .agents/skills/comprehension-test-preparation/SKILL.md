@@ -1,6 +1,8 @@
 ---
 name: comprehension-test-preparation
 description: Prepare Acceptance Test intent and executable tests from saved Behavioral Requirements in the Comprehension Workflow, before implementing the selected slice.
+metadata:
+  internal: "true"
 ---
 
 # Test Preparation

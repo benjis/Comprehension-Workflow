@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-<%= @typed_focus.script_digest %>'; base-uri 'none'; form-action 'none'<%= "; connect-src 'self'" if @typed_focus.submission_enabled %>">
+  <title><%= escape(@headings.values.find { |heading| heading[:level] == 1 }&.fetch(:title) || 'Design review') %></title>
+  <style><%= @typed_focus.style %></style>
+</head>
+<body data-focus-identity="<%= @typed_focus.storage_identity %>" data-initial-focus="<%= @typed_focus.initial_focus %>">
+  <%= HumanReviewLayout.wrap(title: 'Design Review', subtitle: "#{@design.fetch('version')} · Pending decision",
+                             outline: @typed_focus.outline(@headings), content: HumanReviewLayout.template('typed_review_body').result(binding)) %>
+  <aside id="focus-evidence" aria-labelledby="focus-evidence-title" hidden>
+    <header><h2 id="focus-evidence-title"></h2><button type="button" id="close-focus-evidence">Close</button></header>
+    <div id="focus-evidence-content"></div>
+  </aside>
+  <% @typed_focus.targets.each do |target| -%>
+    <% id = target.fetch('target_id'); recommendation = target['recommendation'] -%>
+    <template id="evidence-<%= escape(id) %>" data-title="<%= escape(id) %> · <%= @typed_focus.title(id) %>">
+      <% if recommendation -%>
+        <p>Policy recommendation <strong><%= @typed_focus.label(recommendation.fetch('level')) %></strong>
+          <%= ' · Partial coverage' if recommendation['coverage'] == 'partial' %></p>
+        <% if recommendation.key?('assessments') -%>
+          <ul>
+            <% recommendation.fetch('assessments').each do |assessment| -%>
+              <li><strong><%= escape(assessment.fetch('category')) %></strong> · Line <%= assessment.fetch('line') %><br><%= escape(assessment.fetch('reason')) %></li>
+            <% end -%>
+          </ul>
+        <% end -%>
+      <% else -%>
+        <p>No recommendation. <%= @typed_focus.unavailable(target) %></p>
+      <% end -%>
+      <% if target.key?('linked_block_levels') && !target.fetch('linked_block_levels').empty? -%>
+        <h3>Linked Logical Blocks</h3>
+        <ul>
+          <% target.fetch('linked_block_levels').each do |block| -%>
+            <li><a href="#<%= escape(block.fetch('block_id')) %>"><%= escape(block.fetch('block_id')) %></a> · <%= @typed_focus.label(block['level']) %></li>
+          <% end -%>
+        </ul>
+        <% unless target.fetch('unresolved_block_ids').empty? -%>
+          <p>Blocks without a recommendation: <%= escape(target.fetch('unresolved_block_ids').join(', ')) %></p>
+        <% end -%>
+      <% end -%>
+      <% unless target.fetch('needs_context').empty? -%>
+        <h3>Open questions</h3>
+        <ul>
+          <% target.fetch('needs_context').each do |question| -%>
+            <li><%= "#{escape(question.fetch('block_id'))} · " if question.key?('block_id') %>Line <%= question.fetch('line') %> · <%= escape(question.fetch('reason')) %></li>
+          <% end -%>
+        </ul>
+      <% end -%>
+    </template>
+  <% end -%>
+  <script><%= @typed_focus.script %></script>
+</body>
+</html>

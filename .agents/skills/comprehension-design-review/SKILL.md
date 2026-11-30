@@ -1,6 +1,8 @@
 ---
 name: comprehension-design-review
 description: Present and record the human design decision in the Comprehension Workflow. Use when a saved Implementation Slice Design needs review, clarification, approval, or rejection.
+metadata:
+  internal: "true"
 ---
 
 # Design Review

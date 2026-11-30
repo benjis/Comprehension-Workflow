@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.1
+
+- Install the self-contained Comprehension Workflow Skill directly with `npx skills add benjis/Comprehension-Workflow`. The package includes the Ruby Controller, templates, policies, and both review pages.
+- Use project-level or global installation with Skills CLI. Link and copy modes are covered by installation tests. Individual agents' full workflow compatibility has yet to be verified.
+- If you installed 0.3.0 with `bin/release`, follow the README migration steps before installing into the same scope.
+- Maintainers can prepare and publish releases with `bin/manage-release`. The release guide covers validation, manual publication, and recovery.
+
 ## 0.3.0
 
 - Open the interactive Completion Review by default after Technical Completion. The static walkthrough remains available for offline reading.

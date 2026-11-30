@@ -1,0 +1,134 @@
+  <% identity = review.fetch('identity'); design = identity.fetch('design'); targets = review.fetch('targets') -%>
+  <header id="review-overview" class="completion-overview">
+    <h1><%= escape(review.fetch('title')) %></h1>
+    <% if review.fetch('functional') == 'conformant' -%>
+      <p class="verified-status">Implementation Verified</p>
+    <% end -%>
+    <% if targets.empty? && !review.fetch('coverage_recorded') -%>
+      <p class="target-coverage">Coverage not recorded</p>
+    <% end -%>
+    <details class="integrity">
+      <summary>Review details</summary>
+      <dl>
+        <dt>Design</dt><dd><%= escape(design.fetch('path')) %> · <%= escape(design.fetch('sha256')) %></dd>
+        <dt>Implementation</dt><dd><%= escape(identity.fetch('implementation')) %> · <%= escape(identity.fetch('source_sha256')) %></dd>
+        <% if identity['explanation_sha256'] -%>
+          <dt>Explanation</dt><dd><%= escape(identity.fetch('explanation_sha256')) %></dd>
+        <% end -%>
+      </dl>
+    </details>
+  </header>
+  <% targets.each do |target| -%>
+    <% id = target.fetch('target_id'); rationale = target['target_type'] == 'design_rationale'; walkthrough = target['level'] == 'walkthrough' -%>
+    <% discovery = target['target_type'] == ImplementationDiscoveries::TYPE -%>
+    <article id="<%= escape(id) %>">
+      <header>
+        <h2><%= escape(id) %><%= " · #{escape(target.fetch('title'))}" if target['title'] %></h2>
+        <span class="depth"><%= 'Implementation Discovery · ' if discovery %><%= walkthrough ? 'Walkthrough' : 'Summary' %></span>
+      </header>
+      <% coverage = review.fetch('coverage')[target.values_at('target_type', 'target_id')] -%>
+      <% if coverage && !coverage.fetch('recorded') -%>
+        <p class="target-coverage">Coverage not recorded</p>
+      <% elsif coverage -%>
+        <details class="target-coverage">
+          <summary>Coverage · <%= escape(COVERAGE_LABELS.fetch(coverage.fetch('status'))) %></summary>
+          <p><%= escape(coverage.fetch('note')) %></p>
+          <% if (evidence = coverage['evidence']) -%>
+            <% if (test_case = evidence['test_case']) -%>
+              <p><%= escape(test_case.fetch('name')) %> · <code><%= escape(test_case.fetch('path')) %></code></p>
+            <% else -%>
+              <p><%= escape(evidence.fetch('description')) %></p>
+            <% end -%>
+            <p><code><%= escape(evidence.fetch('report')) %> · <%= escape(evidence.fetch('id')) %></code>
+              <% if (location = evidence['source_location']) -%>
+                <code><%= escape(location.fetch('path')) %>:<%= escape(location.fetch('line')) %></code>
+              <% end -%>
+              <% if (output = evidence['output'] || evidence['evidence']) -%>
+                <code><%= escape(output) %></code>
+              <% end -%>
+            </p>
+          <% end -%>
+        </details>
+      <% end -%>
+      <% if target['gap'] -%>
+        <p class="gap"><%= escape(target.fetch('gap')) %></p>
+      <% else -%>
+        <% if discovery -%>
+          <h3>Relationship to the Approved Design</h3>
+          <p class="design"><%= design_prose(target.fetch('comparison')) %></p>
+        <% elsif rationale || walkthrough -%>
+          <h3><%= rationale ? 'Design decision' : 'Corresponding Approved Design' %></h3>
+          <% if rationale -%>
+            <p class="design"><%= design_prose(target.fetch('design_text').strip) %></p>
+          <% else -%>
+            <pre class="design review-code"><code><%= escape(target.fetch('design_text')) %></code></pre>
+          <% end -%>
+        <% end -%>
+        <h3>Annotated Implementation</h3>
+        <% target.fetch('excerpts').each_with_index do |excerpt, index| -%>
+          <% notes = excerpt_notes(target, excerpt); previous = related_excerpt(excerpt, target, rendered) -%>
+          <% if previous -%>
+            <p class="code-reference"><a href="#<%= escape(previous) %>"><code><%= escape(reference(excerpt)) %></code></a></p>
+            <% notes.each_value do |entries| -%>
+              <% entries.each do |entry| -%>
+                <p class="reference-note"><code>L<%= entry.fetch('line') %></code> <%= escape(entry.fetch('text')) %></p>
+              <% end -%>
+            <% end -%>
+          <% else -%>
+            <% (rendered[id] ||= []) << [excerpt, index] -%>
+            <figure>
+              <figcaption><%= escape(reference(excerpt)) %></figcaption>
+              <div class="source review-code" tabindex="0" role="region" aria-label="<%= escape(reference(excerpt)) %> annotated source">
+                <% CompletionSource.lines(excerpt).each_with_index do |html_line, offset| -%>
+                  <% line = excerpt.fetch('start_line') + offset -%>
+                  <div class="source-line" id="<%= escape(source_anchor(id, line, index)) %>"><span class="line-number" aria-hidden="true"><%= line %></span><pre><code><%= html_line %></code></pre></div>
+                  <% notes.fetch(line, []).each do |entry| -%>
+                    <p class="annotation" role="note" aria-label="Teaching note for line <%= line %>"><%= escape(entry.fetch('text')) %></p>
+                  <% end -%>
+                <% end -%>
+              </div>
+              <details class="verbatim">
+                <summary>View or copy verbatim source</summary>
+                <textarea readonly rows="<%= (excerpt.fetch('end_line') - excerpt.fetch('start_line') + 1).clamp(2, 12) %>" aria-label="<%= escape(reference(excerpt)) %> verbatim source">
+<%= escape(excerpt.fetch('code')) %></textarea>
+              </details>
+            </figure>
+          <% end -%>
+        <% end -%>
+        <h3><%= rationale ? 'Why this approach' : 'Implemented behavior' %></h3>
+        <p><%= escape(target.fetch('overview')) %></p>
+        <% if target['example'] -%>
+          <h3>Example · <%= target.dig('example', 'kind') == 'executed' ? 'Executed trace' : 'Illustrative trace' %></h3>
+          <ol class="example">
+            <% target.dig('example', 'steps').each do |step| -%>
+              <li><%= escape(step) %></li>
+            <% end -%>
+          </ol>
+        <% end -%>
+      <% end -%>
+      <% related = target.fetch('related', []); visible = targets.select { |other| related.include?(other.fetch('target_id')) } -%>
+      <% if visible.any? || (discovery && related.any?) -%>
+        <p class="related">Related
+          <% visible.each do |other| -%>
+            <a href="#<%= escape(other.fetch('target_id')) %>"><%= escape(other.fetch('title', other.fetch('target_id'))) %></a>
+          <% end -%>
+          <% if discovery -%>
+            <% (related - visible.map { |other| other.fetch('target_id') }).each do |reference| -%>
+              <span><%= escape(reference) %></span>
+            <% end -%>
+          <% end -%>
+        </p>
+      <% end -%>
+    </article>
+  <% end -%>
+  <% if interactive -%>
+    <%= HumanReviewLayout.decision_form(completion_form(identity)) %>
+  <% else -%>
+    <section id="human-understanding" class="reading-copy">
+      <h2>Human Understanding Review</h2>
+      <p>Read-only offline copy. Run <code>serve-completion-review <%= escape(design.fetch('version')) %> EXPECTED_SHA256 --open</code> for the same project and slice to submit feedback. Find the Design SHA-256 in Review details.</p>
+      <% if @explanation -%>
+        <p>Pass the same <code>--explanation FILE</code> used to generate this copy.</p>
+      <% end -%>
+    </section>
+  <% end -%>

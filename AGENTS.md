@@ -7,6 +7,13 @@
 - Prefer plain, idiomatic Ruby. Choose clear names and straightforward control flow. Prioritize readability over cleverness.
 - Avoid introducing metaprogramming or design patterns. If either appears necessary, explain why and get approval before using it.
 
+## Releases
+
+- Read `docs/RELEASING.md` if the local guide is available. Use `ruby bin/manage-release --help` to find the release commands. Inspect `VERSION`, the current branch and working tree, local and destination tags, and GitHub release state as applicable.
+- Determine whether the user wants preparation or publication. Ask a concise question if that intent, the target version, or the publication destination cannot be determined. An explicit request to publish authorizes the documented publication steps.
+- Use the documented release commands. Stop on failed validation, preserve existing tags and releases, and avoid destructive Git operations.
+- Report the final state, including any remaining recovery step and the verified tag and release URLs when available.
+
 # Comprehension Workflow
 
 - Load the [Comprehension Workflow Skill](.agents/skills/comprehension-workflow/SKILL.md) to start or resume a selected Implementation Slice.

@@ -329,10 +329,10 @@ RSpec.describe ComprehensionWorkflow::ComprehensionDelivery do
     ComprehensionWorkflow::CompletionReview.new(artifacts)
   end
 
-  def with_feedback_session(discard_stdout: false, interrupt: false)
-    cli = File.expand_path('../bin/comprehension-artifacts', __dir__)
+  def with_feedback_session(discard_stdout: false, interrupt: false,
+                            cli: File.expand_path('../bin/comprehension-artifacts', __dir__))
     Open3.popen3(RbConfig.ruby, cli, '--project', @project, '--slice', 'explanations',
-                 'serve-completion-review', *design_args) do |input, output, error, process|
+                 'serve-completion-review', *design_args, chdir: @project) do |input, output, error, process|
       input.close
       begin
         address = Timeout.timeout(10) { error.gets }.to_s[%r{http://\S+}]
@@ -458,6 +458,16 @@ RSpec.describe ComprehensionWorkflow::ComprehensionDelivery do
     expect(resume_completion.fetch('human_review')).to include('status' => 'signed_off', 'next_action' => 'none')
     expect(artifacts.status).to eq(pending.except('human_review'))
     expect(result).to include('functional_conformance' => 'conformant')
+  end
+
+  it 'serves the Completion Review with all assets from the packaged controller' do
+    completed_review
+    cli = File.expand_path('../skills/comprehension-workflow/runtime/bin/comprehension-artifacts', __dir__)
+    with_feedback_session(cli:, interrupt: true) do |uri|
+      response = Net::HTTP.get_response(uri)
+      expect(response.code).to eq('200')
+      expect(response.body).to include('<style>', 'id="comprehension-review"', '<script>')
+    end
   end
 
   it 'records a durable answer and presents the same review again without rewriting the question' do

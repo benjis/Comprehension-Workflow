@@ -1,6 +1,8 @@
 ---
 name: comprehension-workflow
 description: Start or resume the Comprehension Workflow for a selected Implementation Slice. Use when the user asks to run this workflow, continue a saved slice, or decide on its pending design.
+metadata:
+  internal: "true"
 ---
 
 # Implementation Workflow

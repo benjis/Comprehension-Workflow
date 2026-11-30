@@ -241,45 +241,39 @@ Comprehension Workflow 不要求你放弃现有的需求分析、头脑风暴、
 
 ## 快速开始
 
-Comprehension Workflow 不限制目标项目使用的编程语言。不过，当前版本的控制器需要 Ruby 3.3 和 Bundler。安装时还需要 Git、浏览器，以及能够执行本地命令并访问目标项目的 Coding Agent。
+安装需要 Node.js 22.20 或更高版本、Git、Ruby 3.3，以及能在目标项目运行本地命令的 Coding Agent。
 
-浏览器要能访问控制器提供的本地审核地址。Agent 和浏览器跑在同一台机器上通常最省事。
-
-先克隆仓库并检查版本：
+如果目标范围已有同名 Skill，先按下文检查旧安装。在目标项目根目录运行以下命令，按提示选择 Agent。
 
 ```bash
-git clone https://github.com/benjis/Comprehension-Workflow.git
-cd Comprehension-Workflow
-ruby bin/release --version
+npx skills add benjis/Comprehension-Workflow
 ```
 
-下面的安装步骤适用于 **0.3.0**。先确认当前源码报告的版本是 `0.3.0`：
+命令默认安装到当前项目。加 `--global` 可以安装到用户级。重复使用 `--agent` 可以指定多个 Agent，可选值包括 `codex`、`claude-code`、`opencode`、`cursor` 和 `gemini-cli`。默认链接模式会在每个安装范围内共享一份包。无法使用软链接时可加 `--copy`。
 
-```bash
-bundle install
-ruby bin/release
-ruby "$HOME/.agents/skills/comprehension-workflow/.release/bin/comprehension-artifacts" --version
-```
-
-默认安装位置为：
-
-`~/.agents/skills/comprehension-workflow`
-
-安装目录包含 Skill 和控制器。最后一条命令应输出 `0.3.0`。
-
-安装完成后，在**另一个准备开发的项目**中开启新的 Agent 会话。例如：
+安装完成后，在目标项目开启新会话并调用 Skill。例如：
 
 > 使用 Comprehension Workflow Skill 实现幂等退款。在批准设计之前，请先让我理解并发重试如何保留第一次请求的处理结果。
 
-如果 Agent 没有自动发现 Skill，可以把安装后的 `SKILL.md` 路径提供给 Agent；如果浏览器没有自动打开，就使用控制器输出的本地审核地址。
+如果 Agent 没有自动发现 Skill，可以把安装后的 `SKILL.md` 路径提供给它。浏览器需要能访问控制器所在环境的本地审核地址。浏览器未自动打开时，可以使用控制器输出的地址。
 
-### 升级、回退与卸载
+已使用 Skills CLI 1.9.1 验证项目级和用户级安装、链接和复制模式，以及控制器调用。各 Agent 内完整工作流的端到端行为仍待验证。
 
-升级或回退时，从目标版本的源码目录重新运行安装器。安装器会备份能识别的已有安装，并报告备份位置。遇到无法识别的同名目录，它不会直接覆盖；你可以先检查现有内容，或者用 `--agent-home` 指定独立安装位置。
+### 迁移旧版 0.3.x 安装
 
-卸载时，将安装的 Skill 目录移出 Agent 的发现路径即可。
+旧版 `bin/release` 生成的 Skill 目录包含 `.release/` 和带有 `development_source` 字段的 `RELEASE.json`。检查默认位置 `~/.agents/skills/comprehension-workflow`，以及以前通过 `--agent-home` 指定的位置。
+
+1. 先结束正在运行的审核，检查目标安装范围内的同名目录或软链接。Skills CLI 可能替换同名安装。
+2. 切换到 Skills CLI 前，手动将旧 Skill 移到 Agent 扫描范围之外，保留备份。检查并移开指向旧包的链接。遇到来源不明的同名 Skill 时，保留原目录并先确认归属。
+3. 通过 Skills CLI 安装，开启新会话，在目标项目运行 `status` 验证新控制器。之后用 Skills CLI 管理这份安装。
+
+也可以在单独项目试用项目级安装，并保留已有的用户级安装。如果两个范围都有同名 Skill，检查 Agent 实际加载的入口。
 
 工作流在目标项目里生成的 `.comprehension-workflow/` 记录应留在本地，并在项目的 Git 配置里忽略，免得把包含实现细节的工作记录误提交上去。
+
+### 构建和检查安装包
+
+用 `ruby bin/release --build` 从开发用 Skill 和 Ruby 源码重新生成 `skills/comprehension-workflow/`。源码更新时一并提交生成结果。CI 运行 `ruby bin/release --check` 检查一致性。安装开发依赖和 Node 后，可以运行 `CW_SKILLS_CLI_TEST=1 bundle exec rspec spec/skill_package_spec.rb`，在临时目录验证安装。
 
 ## 反馈与技术支持
 

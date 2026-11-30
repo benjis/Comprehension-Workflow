@@ -1,6 +1,8 @@
 ---
 name: comprehension-verification
 description: Independently verify an implemented Comprehension Workflow slice against its original Approved Design, check requirements and tests, and save evidence and findings for completion or repair.
+metadata:
+  internal: "true"
 ---
 
 # Independent Verification

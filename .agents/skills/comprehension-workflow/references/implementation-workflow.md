@@ -4,7 +4,7 @@ The workflow starts with a selected Implementation Slice. The human reviews its 
 
 ## Start or resume
 
-- Give your coding agent access to this workflow repository and the target project. Load the `comprehension-workflow` Skill using your agent's skill discovery, or ask the agent to read its [entry file](../SKILL.md) directly. Supply the target project and the slice's goal and scope. Write code, tests, and workflow artifacts in the target project.
+- Give your coding agent access to the target project. Load the `comprehension-workflow` Skill using your agent's skill discovery, or ask the agent to read its [entry file](../SKILL.md) directly. Supply the target project and the slice's goal and scope. Write code, tests, and workflow artifacts in the target project.
 - Store the files defined in the [Artifact Contract](../../../../templates/artifact-contract.md) under `.comprehension-workflow/implementation-slices/<slice-id>/` in the target project. The contract defines the base for each relative path so later sessions can locate the same design, source, and evidence.
 - For a new slice, use `create` with the chosen ID and metadata before drafting. In a new session for an existing slice, use `resume` with the same target project and slice ID. Follow the [resume procedure](#resume-after-an-interruption) and load instructions for each phase as you enter it.
 
@@ -12,7 +12,7 @@ The agent needs access to the project files and a runner for the Ruby CLI. The b
 
 ## Artifact CLI
 
-Run this command with Ruby from any directory. Use the absolute path to this repository's executable when working in another project.
+Run this command with Ruby from any directory. Use the absolute path to the Artifact CLI for your copy of the Workflow.
 
 ```sh
 ruby /path/to/comprehension-workflow/bin/comprehension-artifacts \

@@ -38,23 +38,19 @@ RSpec.describe 'Local Skill release' do
       expect(release['version']).to eq(version)
       expect(File.stat(File.dirname(release['skill'])).mode & 0o222).to be_zero
 
-      runtime = File.join(File.dirname(release.fetch('skill')), '.release')
+      package = File.dirname(release.fetch('skill'))
       %w[
-        CHANGELOG.md
-        .agents/skills/comprehension-design-review/SKILL.md
-        .agents/skills/comprehension-workflow/SKILL.md
-        .agents/skills/comprehension-workflow/references/implementation-workflow.md
+        config/comprehension-policy.yml
         lib/comprehension_workflow/completion_review_state.rb
         lib/comprehension_workflow/review_server.rb
         lib/comprehension_workflow/workflow_status.rb
-        templates/artifact-contract.md
       ].each do |relative|
         source_path = File.expand_path("../#{relative}", __dir__)
-        expect(File.binread(File.join(runtime, relative))).to eq(File.binread(source_path))
+        expect(File.binread(File.join(package, 'runtime', relative))).to eq(File.binread(source_path))
       end
 
-      guide = '.agents/skills/comprehension-workflow/references/implementation-workflow.md'
-      expect(File.read(File.join(runtime, guide))).to include('Automatically open the live browser walkthrough',
+      guide = 'references/comprehension-workflow/references/implementation-workflow.md'
+      expect(File.read(File.join(package, guide))).to include('Automatically open the live browser walkthrough',
                                                               'serve-completion-review VERSION SHA --open',
                                                               'Resume Comprehension Workflow')
 
@@ -69,7 +65,7 @@ RSpec.describe 'Local Skill release' do
       expect(success).to be_success, status
       expect(JSON.parse(status)).to include('action' => 'initialize')
 
-      policy_library = File.join(File.dirname(release['skill']), '.release/lib/comprehension_workflow/policy')
+      policy_library = File.join(package, 'runtime/lib/comprehension_workflow/policy')
       action = 'puts ComprehensionWorkflow::Policy.load.dig("categories", "business_logic", "level")'
       level, loaded = Open3.capture2e(RbConfig.ruby, '-r', policy_library, '-e', action, chdir: project)
       expect(loaded).to be_success, level
@@ -94,8 +90,8 @@ RSpec.describe 'Local Skill release' do
       configured, status = run_release(File.join(directory, 'agent'))
       expect(status).to be_success, configured
       installation = File.dirname(JSON.parse(configured).fetch('skill'))
-      library = File.join(installation, '.release/lib')
-      guide = File.join(installation, '.release/.agents/skills/comprehension-workflow/references',
+      library = File.join(installation, 'runtime/lib')
+      guide = File.join(installation, 'references/comprehension-workflow/references',
                         'implementation-workflow.md')
       yaml = File.read(guide).lines.drop_while { |line| line.strip != '## Project Policy' }
       yaml = yaml.drop_while { |line| line.strip != '```yaml' }.drop(1).take_while { |line| line.strip != '```' }
@@ -129,6 +125,24 @@ RSpec.describe 'Local Skill release' do
       expect(status).not_to be_success
       expect(output).to include('Refusing to replace an unrecognized installation')
       expect(File.read(marker)).to eq('Existing content')
+    end
+  end
+
+  it 'recognizes a legacy 0.3.0 install and leaves it in place' do
+    Dir.mktmpdir('workflow-legacy-release') do |home|
+      destination = File.join(home, 'skills/comprehension-workflow')
+      FileUtils.mkdir_p(File.join(destination, '.release/bin'))
+      manifest = JSON.generate('skill' => 'comprehension-workflow', 'version' => '0.3.0',
+                               'development_source' => '/old/workflow-checkout')
+      File.write(File.join(destination, 'RELEASE.json'), manifest)
+      File.write(File.join(destination, 'SKILL.md'), 'Legacy entry')
+
+      output, status = run_release(home)
+      expect(status).not_to be_success
+      expect(output).to include('Legacy installation', 'README migration steps')
+      expect(File.read(File.join(destination, 'RELEASE.json'))).to eq(manifest)
+      expect(File.read(File.join(destination, 'SKILL.md'))).to eq('Legacy entry')
+      expect(Dir.children(home)).to match_array(%w[skills .comprehension-workflow-release.lock])
     end
   end
 end

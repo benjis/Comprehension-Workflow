@@ -1,12 +1,12 @@
 #!/usr/bin/env ruby
 # frozen_string_literal: true
 
-require 'json'
 require 'optparse'
 require 'pathname'
 require 'rbconfig'
 
-core = File.join(__dir__, 'comprehension-artifacts-core')
+bin = __dir__
+core = File.join(bin, 'comprehension-artifacts-core')
 arguments = ARGV.dup
 projects = []
 slice = nil
@@ -25,15 +25,13 @@ begin
   raise ArgumentError, '--slice is required' unless slice
 
   target = File.realpath(projects.first)
-  installation = File.realpath(File.join(__dir__, '..', '..'))
-  release = JSON.parse(File.read(File.join(installation, 'RELEASE.json')))
-  roots = [installation, release.fetch('development_source')]
-  if Pathname.new(target).ascend.any? { |path| roots.any? { |root| File.identical?(path, root) } }
-    raise ArgumentError, 'The target must be outside the installed Skill and development source'
+  installation = File.expand_path('../..', bin)
+  if Pathname.new(target).ascend.any? { |path| path.to_s == installation }
+    raise ArgumentError, 'The target must be outside the installed Skill'
   end
 
   exec(RbConfig.ruby, core, '--project', target, '--slice', slice, '--', *arguments)
-rescue ArgumentError, OptionParser::ParseError, JSON::ParserError, KeyError, SystemCallError => e
+rescue ArgumentError, OptionParser::ParseError, SystemCallError => e
   warn e.message
   exit 1
 end
