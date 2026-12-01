@@ -6,6 +6,7 @@ require_relative 'artifacts'
 require_relative 'code_aligned_explanation'
 require_relative 'comprehension_delivery'
 require_relative 'comprehension_feedback'
+require_relative 'completion_markdown'
 require_relative 'completion_source'
 require_relative 'human_review_layout'
 require_relative 'focus_exchange'
@@ -50,6 +51,20 @@ module ComprehensionWorkflow
 
     # @param version [String] completed Design version
     # @param sha [String] expected digest of that Design
+    # @return [Hash] path of the refreshed walkthrough
+    def export_markdown(version, sha)
+      path = @store.save_completion_walkthrough do
+        review = read(version, sha, include_gap_context: true)
+        report_path = review.fetch('report_path')
+        earlier_reports = @store.numbered(File.dirname(report_path)).take_while { |path| path != report_path }
+        history = earlier_reports.to_h { |path| [path, @checks.check(path)] }
+        CompletionMarkdown.new(review, history).render
+      end
+      { 'path' => @store.path(path) }
+    end
+
+    # @param version [String] completed Design version
+    # @param sha [String] expected digest of that Design
     # @return [Hash] acknowledgement status for the exact review
     def feedback(version, sha)
       identity = read(version, sha).fetch('identity')
@@ -75,7 +90,7 @@ module ComprehensionWorkflow
 
     private
 
-    def read(version, sha)
+    def read(version, sha, include_gap_context: false)
       @artifacts.status
       completion = @checks.check('completion.json')
       design = completion.fetch('design')
@@ -84,19 +99,34 @@ module ComprehensionWorkflow
       implementation = @checks.check(attempt)
       focus = FocusExchange.new(@artifacts).read(version, sha)
       focus = @discoveries.extend_focus(attempt, focus)
-      detail = explanation(attempt, report_path, implementation, focus)
+      model = CodeAlignedExplanation.new(@store, attempt, implementation, focus, report_path)
+      detail = explanation(model, implementation, focus)
       identity = CompletionReviewState.identity(implementation, attempt, detail['sha256'])
       report = @checks.check(report_path)
       coverage = TargetCoverage.new(@store, report_path, report, implementation, focus).read
-      {
+      review = {
         'identity' => identity, 'title' => @store.record('slice.json').fetch('title'),
         'functional' => report.fetch('result'), 'targets' => detail.fetch('targets'), 'coverage' => coverage,
-        'coverage_recorded' => report.key?('target_coverage')
+        'coverage_recorded' => report.key?('target_coverage'), 'source' => implementation.fetch('source'),
+        'report_path' => report_path, 'report' => report, 'explanation_gap' => detail['gap']
       }
+      add_gap_context(review, model, focus) if include_gap_context
+      review
     end
 
-    def explanation(attempt, report, implementation, focus)
-      model = CodeAlignedExplanation.new(@store, attempt, implementation, focus, report)
+    def add_gap_context(review, model, focus)
+      fields = CodeAlignedExplanation::FIELDS
+      goals = Array(focus['effective_focus']).to_h { |goal| [goal.values_at(*fields), goal] }
+      review['targets'] = review.fetch('targets').map do |target|
+        next target unless target.key?('gap')
+
+        model.design_context(goals.fetch(target.values_at(*fields))).merge(target)
+      rescue ArtifactError => e
+        target.merge('design_gap' => e.message)
+      end
+    end
+
+    def explanation(model, implementation, focus)
       return captured_explanation(model, implementation) if implementation.dig('comprehension', 'capture')
       return model.read(@explanation) if @explanation
 
@@ -139,7 +169,7 @@ module ComprehensionWorkflow
 
         target.slice('target_type', 'target_id', 'level', 'title', 'related').merge('gap' => message)
       end
-      { 'targets' => targets }
+      { 'targets' => targets, 'gap' => message }
     end
 
     def render(review, interactive:)

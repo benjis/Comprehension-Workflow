@@ -12,7 +12,13 @@ module ComprehensionWorkflow
     FIELDS = {
       'approve' => %w[policy_sha256 basis_sha256 overrides],
       'clarify' => ['question'],
+      'feedback' => [],
       'reject' => ['reason']
+    }.freeze
+    ACTIONS = { 'approve' => 'approved', 'feedback' => 'feedback_submitted', 'reject' => 'rejected' }.freeze
+    OPTIONAL = {
+      'feedback' => %w[annotations overall_feedback],
+      'reject' => %w[annotations]
     }.freeze
 
     # @param artifacts [Artifacts] target project and slice
@@ -24,16 +30,17 @@ module ComprehensionWorkflow
 
     # @param input [Hash] human's submitted review
     # @param replace [String, nil] expected current Focus Selection digest for explicit replacement
-    # @return [Hash] recorded decision or clarification action
+    # @return [Hash] recorded decision and next action
     def submit(input, replace: nil)
       decision = validate(input)
       @store.synchronize do
         design = checked_design(input)
+        # Older clients can still send a question. It now requests a draft revision.
         if decision == 'clarify'
-          clarify(design, input.fetch('question'))
-        else
-          decide(design, decision, input, replace)
+          input = input.merge('decision' => 'feedback',
+                              'overall_feedback' => input.fetch('question')).except('question')
         end
+        decide(design, input, replace)
       end
     end
 
@@ -44,10 +51,10 @@ module ComprehensionWorkflow
       assert(input['schema_version'].eql?(1), 'Unsupported review submission schema_version')
       decision = enum(input, 'decision', FIELDS.keys)
       required = COMMON + FIELDS.fetch(decision)
-      assert(input.keys.size == required.size && (required - input.keys).empty?,
-             "Expected review submission fields: #{required.join(', ')}")
+      allowed = required + OPTIONAL.fetch(decision, [])
+      assert((required - input.keys).empty? && (input.keys - allowed).empty?,
+             "Expected review submission fields: #{allowed.join(', ')}")
       text(input, 'question') if decision == 'clarify'
-      text(input, 'reason') if decision == 'reject'
       decision
     end
 
@@ -60,37 +67,22 @@ module ComprehensionWorkflow
       actual
     end
 
-    def decide(design, decision, input, replace)
+    def decide(design, input, replace)
       version, sha = design.values_at('version', 'sha256')
-      response = { 'human_response' => PolicySnapshot.canonical_json(input) }
+      decision = input.fetch('decision')
+      response = input.slice('reason', 'annotations', 'overall_feedback')
+      response['human_response'] = PolicySnapshot.canonical_json(input)
       if decision == 'approve'
         response['policy_sha256'] = input['policy_sha256']
-        record = @artifacts.decision(version, sha, 'approve', response) do
+        record = @artifacts.decision(version, sha, decision, response) do
           FocusExchange.new(@artifacts).import(input.except('decision'), replace: replace)
         end
       else
         review = @checks.check("versions/#{version}/review.json")
         response['policy_sha256'] = review.dig('policy_snapshot', 'sha256') if review.key?('policy_snapshot')
-        response['reason'] = input.fetch('reason')
-        record = @artifacts.decision(version, sha, 'reject', response)
+        record = @artifacts.decision(version, sha, decision, response)
       end
-      { 'action' => decision == 'approve' ? 'approved' : 'rejected', 'record' => record }
+      { 'action' => ACTIONS.fetch(decision), 'record' => record }
     end
-
-    def clarify(design, question)
-      version = design.fetch('version')
-      assert(@artifacts.status.values_at('phase', 'action', 'version') == ['design_review', 'decide', version],
-             'The design is not pending a decision')
-      directory = "versions/#{version}/clarifications"
-      fields = { 'design' => design, 'question' => question }
-      paths = @store.numbered(directory)
-      path = paths.find { |relative| @checks.check(relative).except('recorded_at') == fields }
-      path ||= "#{directory}/#{paths.length + 1}.json"
-      record = @store.exist?(path) ? @checks.check(path) : fields.merge('recorded_at' => now)
-      record = @artifacts.write(path, record)
-      { 'action' => 'clarification_required', 'path' => path, 'record' => record }
-    end
-
-    def now = Time.now.utc.iso8601
   end
 end

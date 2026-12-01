@@ -230,12 +230,19 @@ RSpec.describe ComprehensionWorkflow::ComprehensionDelivery do
     git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.test',
         '-c', 'commit.gpgsign=false', 'commit', '-qm', 'Candidate')
     source = { 'kind' => 'git_commit', 'commit' => git('rev-parse', 'HEAD').strip, 'scope' => [source_path] }
-    candidate = ready(explain: true, source: source) { |identity| explanation(identity) }
-    report(candidate)
+    candidate = ready(explain: true, source: source) do |identity|
+      mapping = explanation(identity)
+      bytes = JSON.generate(aligned_payload(mapping))
+      mapping.merge('code_aligned' => artifacts.evidence("#{base}/implementation/1/code-aligned.json", bytes))
+    end
+    complete(report(candidate))
     File.write(File.join(@project, source_path), "unrelated workspace change\n")
     expect(explanation_status).to eq('delivered')
     range = candidate.dig('comprehension', 'targets', 0, 'source_ranges', 0)
     expect(ComprehensionWorkflow::AttemptSource.new(store, source).excerpt(range)).to eq("def subject\n  1\nend\n")
+    html = ComprehensionWorkflow::CompletionReview.new(artifacts).html(*design_args)
+    expect(html).to include('subject', 'Return the literal value.')
+    expect(html).not_to include('unrelated workspace change')
   end
 
   it 'reports None-only Focus separately from missing Focus and still verifies all requirements' do
@@ -312,21 +319,24 @@ RSpec.describe ComprehensionWorkflow::ComprehensionDelivery do
                                                            'targets' => targets)
   end
 
-  def completed_review
+  def completed_review(source: nil)
     select_focus([pick('BLOCK-002', 'agent_managed')])
     prepare_tests
-    candidate = ready(explain: true, source: archive_source) do |source|
+    candidate = ready(explain: true, source: source || archive_source) do |source|
       mapping = explanation(source)
       @payload = aligned_payload(mapping)
       bytes = JSON.generate(@payload)
       mapping.merge('code_aligned' => artifacts.evidence("#{base}/implementation/1/code-aligned.json", bytes))
     end
-    final = report(candidate)
+    complete(report(candidate))
+    ComprehensionWorkflow::CompletionReview.new(artifacts)
+  end
+
+  def complete(final)
     completion = final.slice('design', 'approval', 'requirements', 'test_plan', 'implementation').merge(
       'status' => 'complete', 'completed_at' => time, 'verification' => "#{base}/verification/1.json"
     )
     artifacts.write('completion.json', completion)
-    ComprehensionWorkflow::CompletionReview.new(artifacts)
   end
 
   def with_feedback_session(discard_stdout: false, interrupt: false,
@@ -374,6 +384,100 @@ RSpec.describe ComprehensionWorkflow::ComprehensionDelivery do
     expect(html).not_to include('WORKTREE CHANGE', 'id="BLOCK-002"', '>Evidence<', 'CHECK-001', 'verification/1.json')
     expect(explanation_status).to eq('delivered')
     expect(target('BLOCK-001').fetch('coverage')).to include('recorded' => false, 'note' => 'Coverage not recorded')
+  end
+
+  it 'exports the saved walkthrough offline with exact snapshot bytes, design context and linked evidence' do
+    completed_review
+    saved = store.persisted_paths.to_h { |path| [path, store.read(path)] }
+    pending = resume_completion
+    File.write(File.join(@project, source_path), "WORKTREE CHANGE\n")
+    path, markdown = export_walkthrough
+    expect(path).to eq(store.path('completion-walkthrough.md'))
+    expect(markdown).to include('[v1.0](versions/v1.0/draft.md)', @design.fetch('sha256'),
+                                'File manifest with retained snapshot', 'snapshot.tar.gz',
+                                '[Conformant](versions/v1.0/verification/1.json)')
+    expect(markdown).to include('### BLOCK-001 · Check design reference', 'Return the selected design path.',
+                                '` subject.rb:1–3 `', "```ruby\ndef subject\n  1\nend\n```",
+                                '` subject.rb:2 ` · Return the literal value.',
+                                "#### Illustrative trace\n\n1. Call subject.\n2. Returns 1.")
+    expect(markdown).to include('### RATIONALE-003 · Validate the current reference',
+                                'The recommendation can come from several related blocks.',
+                                '](#target-block-001-excerpt-1)', 'Inspect observed result',
+                                '[` versions/v1.0/verification/1.json `](versions/v1.0/verification/1.json)')
+    expect(markdown).not_to include('WORKTREE CHANGE', '<script>', '<form', 'http://127.0.0.1')
+    expect(export_walkthrough).to eq([path, markdown])
+    expect(resume_completion).to eq(pending)
+    expect(store.persisted_paths.sort).to eq((saved.keys + ['completion-walkthrough.md']).sort)
+    saved.each { |artifact, bytes| expect(store.read(artifact)).to eq(bytes) }
+  end
+
+  it 'exports the pinned Git candidate with safe fencing and preserves a saved sign-off during refresh' do
+    source_for(1)
+    bytes = "def subject\n  1 # ```\nend"
+    File.binwrite(File.join(@project, source_path), bytes)
+    git('init', '-q')
+    git('add', source_path)
+    git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.test',
+        '-c', 'commit.gpgsign=false', 'commit', '-qm', 'Candidate')
+    commit = git('rev-parse', 'HEAD').strip
+    source = { 'kind' => 'git_commit', 'commit' => commit, 'scope' => [source_path] }
+    completed_review(source:)
+    save_completion_response('understood')
+    signed_off = resume_completion
+    expect(signed_off.dig('human_review', 'status')).to eq('signed_off')
+    File.unlink(File.join(@project, source_path))
+
+    cli = File.expand_path('../skills/comprehension-workflow/runtime/bin/comprehension-artifacts', __dir__)
+    path, markdown = export_walkthrough(executable: cli)
+    expect(markdown).to include("Git commit \x60 #{commit} \x60", "\x60\x60\x60\x60ruby\n#{bytes}\n\x60\x60\x60\x60")
+    File.open(path, 'a') { |file| file.write('Stale render') }
+    expect(export_walkthrough).to eq([path, markdown])
+    expect(resume_completion).to eq(signed_off)
+  end
+
+  it 'rejects missing or mismatched completion data and protects files during export failures' do
+    output, error, status = completion_cli('completion-markdown', *design_args)
+    expect(status).not_to be_success
+    expect([output, error]).to eq(['', "Completion is required to export a walkthrough\n"])
+    expect(store.exist?('completion-walkthrough.md')).to be(false)
+    completed_review
+    output, error, status = completion_cli('completion-markdown', 'v1.0', '0' * 64)
+    expect(status).not_to be_success
+    expect([output, error]).to eq(['', "Review does not match the completed Design\n"])
+    path = store.path('completion-walkthrough.md')
+    File.write(path, "# My notes\n")
+    _, error, status = completion_cli('completion-markdown', *design_args)
+    expect(status).not_to be_success
+    expect(error).to include('existing file is not a generated walkthrough for this slice')
+    expect(File.read(path)).to eq("# My notes\n")
+    File.unlink(path)
+    _, original = export_walkthrough
+    File.binwrite(File.join(@project, 'snapshot.tar.gz'), 'TAMPERED')
+    output, error, status = completion_cli('completion-markdown', *design_args)
+    expect(status).not_to be_success
+    expect(output).to be_empty
+    expect(error).to include("Integrity error: #{attempt_path}: source: snapshot is missing or its SHA-256 changed")
+    expect(File.binread(path)).to eq(original.b)
+  end
+
+  it 'explains missing teaching material alongside historical findings and their verified repair' do
+    select_focus([pick('BLOCK-002', 'agent_managed')])
+    prepare_tests
+    failed = ready
+    report(failed, failed: true, explain: false)
+    prior = "#{base}/verification/1.json"
+    repaired = ready(2, prior:)
+    final = report(repaired, number: 2, explain: false, prior:)
+    seal_capture(final, number: 2)
+
+    _, markdown = export_walkthrough
+    expect(markdown).to include('0 of', '**Explanation gap:** This attempt has no code-aligned explanation.',
+                                '#### Approved behavioral pseudocode', 'Return the selected design path.',
+                                'F-001 ` · Implementation drift · Unexpected result · ` BR-001',
+                                "F-001 \x60 · Resolved · [\x60 #{prior} \x60](#{prior})",
+                                "Repair [\x60 #{attempt_path(2)} \x60](#{attempt_path(2)}) " \
+                                '· Evidence ` CHECK-001 `')
+    expect(markdown).not_to include('#### Verified source excerpts', '```ruby')
   end
 
   it 'presents gaps for incorrect attempt identity, source digest and unverifiable executed examples' do
@@ -424,9 +528,16 @@ RSpec.describe ComprehensionWorkflow::ComprehensionDelivery do
     expect(detached.feedback(*design_args)).to include('status' => 'not_acknowledged')
   end
 
-  def completion_cli(*args, input: '')
-    cli = File.expand_path('../bin/comprehension-artifacts', __dir__)
-    Open3.capture3(RbConfig.ruby, cli, '--project', @project, '--slice', 'explanations', *args, stdin_data: input)
+  def completion_cli(*args, input: '', executable: File.expand_path('../bin/comprehension-artifacts', __dir__))
+    arguments = ['--project', @project, '--slice', 'explanations', *args]
+    Open3.capture3(RbConfig.ruby, executable, *arguments, stdin_data: input)
+  end
+
+  def export_walkthrough(**options)
+    output, error, status = completion_cli('completion-markdown', *design_args, **options)
+    expect(status).to be_success, error
+    path = JSON.parse(output).fetch('path')
+    [path, File.read(path, encoding: 'UTF-8')]
   end
 
   def resume_completion
@@ -554,10 +665,10 @@ RSpec.describe ComprehensionWorkflow::ComprehensionDelivery do
     )
   end
 
-  def seal_capture(verification)
+  def seal_capture(verification, number: 1)
     fields = verification.slice('design', 'approval', 'requirements', 'test_plan', 'implementation')
     artifacts.write('completion.json', fields.merge('status' => 'complete', 'completed_at' => time,
-                                                    'verification' => "#{base}/verification/1.json"))
+                                                    'verification' => "#{base}/verification/#{number}.json"))
   end
 
   it 'captures in sequence, restores entries on resume, reconciles edits and verifies the final captured walkthrough' do
@@ -783,6 +894,12 @@ RSpec.describe ComprehensionWorkflow::ComprehensionDelivery do
                             'The lock preserves the agreed review result.', 'href="#IMPL-001"', 'href="#BLOCK-002"')
     expect(html).to include('REVIEW_LOCK', 'The mutex serializes access to the review result.')
     expect(html).not_to include('Earlier explanation.')
+    _, markdown = export_walkthrough
+    discovery = markdown.split('## Implementation Discoveries').last
+    expect(discovery).to include('### IMPL-001', '**Detail level:** Walkthrough', 'Explain the final decision.',
+                                 'The lock preserves the agreed review result.', '](#target-block-002)',
+                                 'The mutex serializes access to the review result.')
+    expect(discovery).not_to include('Earlier explanation.')
 
     path = registered.fetch('path')
     tampered = store.record(path)
@@ -821,6 +938,10 @@ RSpec.describe ComprehensionWorkflow::ComprehensionDelivery do
     expect(html).to include('Implementation Verified', 'Source digest', 'No capture saved',
                             'No matching independent explanation check')
     expect(html).not_to include('Stale discovery teaching text.', 'Unchecked discovery teaching text.')
+    _, markdown = export_walkthrough
+    expect(markdown).to include('**Explanation gap (Stale):**', '**Explanation gap (Missing):** No capture saved',
+                                '**Explanation gap:** Explanation not independently verified.')
+    expect(markdown).not_to include('Stale discovery teaching text.', 'Unchecked discovery teaching text.')
 
     review = ComprehensionWorkflow::CompletionReview.new(artifacts).feedback(*design_args).fetch('review')
     with_feedback_session do |uri|
@@ -935,6 +1056,12 @@ RSpec.describe ComprehensionWorkflow::ComprehensionDelivery do
     expect(html).to include('Coverage · Directly tested', 'Coverage · Verified another way', 'Coverage · Uncovered',
                             test_case.fetch('name'), 'RUN-BEHAVIOR', 'subject.rb:3', 'No capture saved')
     expect(html).not_to include(run.fetch('command'))
+    _, markdown = export_walkthrough
+    expect(markdown).to include('**Coverage · Directly tested:** Asserts false for a stale reference',
+                                'rejects a stale evidence reference (` evidence_test.rb `)', 'RUN-BEHAVIOR',
+                                '**Coverage · Verified another way:** Inspected how the mutex guards the review result',
+                                'subject.rb:3', '**Coverage · Uncovered:** No target-specific verification evidence',
+                                '**Explanation gap (Missing):** No capture saved')
     File.write(File.join(@project, source_path), "def subject; 2; end\n")
     expect(target('BLOCK-002').dig('coverage', 'status')).to eq('directly_tested')
   end

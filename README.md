@@ -167,13 +167,11 @@ This lets you spend more attention on unfamiliar, complex, or important areas wi
 
 ### Human Design Review
 
-You have three ways to respond:
+Open an annotation beside a concept, responsibility, data structure, data flow, rationale, or pseudocode block. Choose a feedback category and save a comment. Review, edit, or remove your draft annotations before submitting.
 
-- **Approve** — Accept the current design and allow implementation to proceed.
-- **Clarification Required** — Ask a question. The design remains pending until you explicitly approve it.
-- **Reject with Reason** — Request changes and review a revised design.
-
-A clarification isn't treated as approval, and rejection never means implicit consent.
+- **Approve Design** accepts the exact draft on screen. Submit or explicitly discard any draft annotations before approving.
+- **Submit Feedback** asks for clarifications or localized changes. The agent incorporates the feedback into the next minor draft, for example `v1.0 → v1.1`.
+- **Reject with Reason** asks the agent to rethink the design. Give the overall reason and review the next major draft, for example `v1.1 → v2.0`.
 
 Only the exact design version you approve becomes the basis for subsequent requirements, implementation, and verification.
 
@@ -295,6 +293,19 @@ The workflow keeps **Functional Conformance**, **Comprehension Delivery**, and *
 Passing tests doesn't mean you understand the code. And signing off on your understanding doesn't mean the code is guaranteed to be defect-free.
 
 ![Completion Walkthrough showing annotated Ruby source, coverage, and human sign-off](images/completion-review-en.png)
+
+### Export the Completion Walkthrough
+
+Once technical Completion is recorded, export the walkthrough using the version and SHA-256 of the Approved Design.
+
+```sh
+comprehension-artifacts --project /path/to/project --slice SLICE_ID completion-markdown VERSION EXPECTED_SHA256
+```
+
+The command prints the path to `completion-walkthrough.md` under
+`.comprehension-workflow/implementation-slices/SLICE_ID/`. Run it again to refresh the generated file.
+The document includes verified source excerpts, saved explanations, and verification evidence and gaps.
+You can read it offline. Links to supporting artifacts are relative to the document's original location.
 
 ### Pick up where you left off
 

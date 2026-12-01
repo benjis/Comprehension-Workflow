@@ -47,9 +47,39 @@ module ComprehensionWorkflow
       [requirements, plan]
     end
 
+    # @param version [String] requested new Design Draft version
+    # @param bytes [String] exact Markdown to save
+    # @return [void] whether the new draft follows the saved review decision
+    def authorize_draft(version, bytes)
+      current = status
+      assert(!%w[complete blocked].include?(current['phase']), 'cannot draft a new version in this phase')
+      assert(current['action'] != 'initialize', 'save slice.json before creating a draft')
+      prior = current['version']
+      return assert(version == 'v1.0', 'the initial version must be v1.0') unless prior
+
+      assert(%w[draft revise present decide].include?(current['action']),
+             'a new draft requires a pending design, feedback, rejection, or recorded defect')
+      check_revision(version, bytes, current)
+    end
+
     private
 
     attr_reader :store
+
+    def check_revision(version, bytes, current)
+      prior = current.fetch('version')
+      major, minor = prior.delete_prefix('v').split('.').map(&:to_i)
+      next_minor = "v#{major}.#{minor + 1}"
+      next_major = "v#{major + 1}.0"
+      if current.key?('feedback')
+        assert(version == next_minor, 'invalid next design version: submitted feedback requires a minor revision')
+        assert(Digest::SHA256.hexdigest(bytes) != store.design(prior).fetch('sha256'),
+               'revise the Design Draft to address the saved feedback')
+      else
+        assert(version == next_major || (version == next_minor && current['action'] != 'revise'),
+               'invalid next design version')
+      end
+    end
 
     def state(phase, action, version = nil, fields = {})
       { 'slice_id' => store.slice_id, 'phase' => phase, 'action' => action, 'version' => version }.merge(fields)
@@ -84,11 +114,11 @@ module ComprehensionWorkflow
         return state('design_review', 'decide', version, fields)
       end
 
-      if @checks.check(decision)['decision'] == 'reject'
-        return state('design', 'revise', version, 'rejection' => decision)
+      case @checks.check(decision)['decision']
+      when 'feedback' then state('design', 'revise', version, 'feedback' => decision)
+      when 'reject' then state('design', 'revise', version, 'rejection' => decision)
+      else approved_status(version, base)
       end
-
-      approved_status(version, base)
     end
 
     def unanswered_clarifications(base)

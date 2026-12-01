@@ -2,6 +2,7 @@
 
 require_relative 'artifact_error'
 require_relative 'design_index_document'
+require_relative 'design_annotation_targets'
 
 module ComprehensionWorkflow
   # Validates the design's markers and locates their content in the original document.
@@ -38,7 +39,8 @@ module ComprehensionWorkflow
       rationales = read_rationales(rationale_section)
       blocks = methods.flat_map { |fence| read_method(fence) }
       check_references(blocks, rationales)
-      { 'design' => @design, 'blocks' => blocks, 'rationales' => rationales }
+      targets = DesignAnnotationTargets.new(@document, @design.fetch('path')).build(blocks, rationales)
+      { 'design' => @design, 'blocks' => blocks, 'rationales' => rationales, 'annotation_targets' => targets }
     end
 
     private

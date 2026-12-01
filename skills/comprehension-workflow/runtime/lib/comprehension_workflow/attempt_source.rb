@@ -61,14 +61,11 @@ module ComprehensionWorkflow
     end
 
     def git_bytes(path)
-      absolute = @store.project_path(path)
-      covered = @source.fetch('scope').any? do |entry|
-        base = @store.project_path(entry)
-        absolute == base || absolute.start_with?("#{base}/")
-      end
+      covered = SourceIdentity.new(@store).covers_path?(@source.fetch('scope'), path)
       assert(covered, "Source is outside candidate scope: #{path}")
-      object = "#{@source.fetch('commit')}:#{path}"
-      bytes, _, status = Open3.capture3('git', '-C', @store.project, 'cat-file', 'blob', object, binmode: true)
+      object = "#{@source.fetch('commit')}:./#{path}"
+      bytes, _, status = Open3.capture3(SourceIdentity::GIT_ENV, 'git', '-C', @store.project,
+                                        'cat-file', 'blob', object, binmode: true)
       assert(status.success?, "Source does not exist in the verified commit: #{path}")
       bytes
     end

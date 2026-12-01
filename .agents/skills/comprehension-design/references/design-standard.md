@@ -7,7 +7,7 @@ Write for an experienced developer reading the design for the first time. Use pl
 - Use short, direct sentences. Say who does what, under which conditions, and what happens next.
 - Describe concrete behavior before introducing a technical term. Explain unfamiliar mechanisms in everyday language.
 - Keep familiar technical terms and follow the project's terminology. Use a second-language label when it helps the reader identify the term.
-- Use code-like structures for branches, loops and returns in behavioral pseudocode.
+- Use Behavior-Oriented Natural Language for behavioral pseudocode. Use structured control flow where it helps readers follow the behavior.
 - Give consequential ideas enough room to be understood. Split a dense sentence when two simpler sentences are easier to read.
 - Keep a professional, conversational tone.
 
@@ -141,7 +141,7 @@ Do not narrate trivial programming decisions or provide exhaustive alternative a
 
 Describe the proposed public interfaces and their execution behavior.
 
-Follow the detailed pseudocode authoring rules in Section 3.
+Use the [Structured Behavioral Pseudocode specification](behavioral-pseudocode-specification.md) for the default presentation and examples. Section 3 describes how to organize the material in a Design Draft.
 
 ### 2.6 Critical Invariants
 
@@ -179,9 +179,7 @@ Do not treat unresolved design decisions as approved behavior.
 
 ### 3.1 Purpose
 
-Structured Behavioral Pseudocode is a **human-readable behavioral and structural contract**, not incomplete production code and not a condensed natural-language implementation summary.
-
-It must provide enough precision for a Coding Agent to implement the approved behavior without unnecessarily restricting internal implementation choices.
+Structured Behavioral Pseudocode is a **human-readable behavioral and structural contract**. It records the required behavior and the significant architecture the reviewer is asked to approve. The coding agent can choose how to organize production code within that contract.
 
 Optimize simultaneously for:
 
@@ -209,47 +207,9 @@ Do not implement complete executable method bodies.
 
 Do not enumerate private helper methods unless their responsibilities represent important design decisions.
 
-### 3.3 Use Code-Like Control Flow
+### 3.3 Use Behavior-Oriented Natural Language
 
-**Use familiar programming constructs to organize natural-language behavior.**
-
-Preferred constructs include:
-
-- `if / else if / else`
-- `for each`
-- `while`
-- `return`
-- `raise` / `error`
-- Indentation to express nesting and scope.
-- Numbered steps when they clarify major sequential operations.
-
-Use natural language to describe actions inside these constructs.
-
-Do not force program logic into dense paragraphs.
-
-Example:
-
-```text
-class SelectionManager
-
-    select(id) -> SelectionRecord
-
-        Validate the input ID
-
-        existing = Read the current selection
-
-        if existing exists:
-            if existing.id == id:
-                return existing
-            else:
-                error "Selection conflict"
-
-        else:
-            Create and save a new selection
-            return the new record
-```
-
-The example illustrates presentation style only. Do not reuse its domain-specific behavior in unrelated designs.
+Describe conditions, actions, and results in the reader's working language. Indent nested paths and use language-independent keywords when they help readers follow the flow. See the [specification's examples](behavioral-pseudocode-specification.md#examples) for guidance on the level of detail.
 
 ### 3.4 Control-Flow Readability
 
@@ -311,6 +271,7 @@ When behavior depends on concurrency, atomicity, consistency, persistence, retri
 - Distinguish meaningfully different outcomes when they require different handling.
 - Make important failure paths explicit.
 - Preserve the required guarantee without unnecessarily prescribing a particular API or algorithm.
+- Name any approved mechanism or responsibility essential to the guarantee and explain the outcome it preserves.
 
 Do not merge distinct correctness requirements under broad terminology.
 
@@ -334,7 +295,7 @@ File paths that are themselves part of a persistence or external interface contr
 
 The implementation may organize code differently from the pseudocode as long as the approved public structure, significant architectural decisions, data contracts, and observable behavior remain intact.
 
-**Behavioral equivalence is required. Line-by-line correspondence is not.**
+**The approved behavior and architecture define conformance. The coding agent chooses the source structure within those constraints.**
 
 ### 3.9 Logical Blocks
 
@@ -369,58 +330,51 @@ The Structured Behavioral Pseudocode section uses four Logical Blocks in the ref
 RefundService
   refund(payment_id, amount, currency, request_id) -> RefundResult
     BLOCK-001 | Check the request | Rationale —
-    if payment_id or request_id is missing
-      return missing identifier
-    if amount is not a positive integer
-      return invalid amount
-    if currency is missing
-      return missing currency
+    IF either the payment ID or the request ID is missing
+      RETURN a missing identifier result.
+    IF the amount is not a positive integer
+      RETURN an invalid amount result.
+    IF the currency is missing
+      RETURN a missing currency result.
 
     BLOCK-002 | Load payment and handle retries | Rationale RATIONALE-002
-    within the ledger's lock for this payment
-      payment = Load payment
-      if payment is missing
-        return payment not found
-      if payment.currency differs from currency
-        return currency mismatch
-      prior = Find the recorded refund by payment and request_id
-      if prior exists
-        if prior.amount differs from amount
-          return request ID conflict
-        else
-          return prior refund result
+    Hold the ledger's lock for this payment while reading, deciding, and recording.
+      Look up the payment.
+      IF it does not exist
+        RETURN a payment not found result.
+      IF the payment currency differs from the request currency
+        RETURN a currency mismatch result.
+      Look for a recorded refund for this payment and request ID.
+      IF a refund was already recorded for that request ID
+        IF its amount differs from the requested amount
+          RETURN a request ID conflict.
+        RETURN the original refund result.
 
       BLOCK-003 | Calculate the remaining balance | Rationale RATIONALE-001, RATIONALE-002
-      if payment has not been collected
-        return payment not collected
-      refunded = 0
-      for each recorded refund on the payment
-        refunded = refunded + refund amount
-      remaining = payment.collected_amount - refunded
-      if remaining <= 0
-        return balance exhausted
-      if amount > remaining
-        return amount exceeds balance
+      IF the payment has not been collected
+        RETURN a payment not collected result.
+      Subtract the total of recorded refunds from the collected amount.
+      IF the remaining balance is zero or less
+        RETURN a balance exhausted result.
+      IF the requested amount exceeds the remaining balance
+        RETURN an amount exceeds balance result.
 
       BLOCK-004 | Record the refund and return | Rationale RATIONALE-002
-      entry = RefundLedger.append_refund(
-        payment_id,
-        request_id,
-        amount,
-        currency,
-        remaining - amount
-      )
-      if recording failed
-        return refund not recorded
-      return entry.refund_result
+      Ask RefundLedger to record the refund for this payment and request ID,
+        including the amount, currency, and balance after this refund.
+      IF recording fails
+        RETURN a refund not recorded result.
+      RETURN the recorded refund result.
 ```
 
 ```text
 RefundLedger
   append_refund(payment_id, request_id, amount, currency, remaining_after) -> RefundEntry or failure
     BLOCK-005 | Save the ledger entry | Rationale RATIONALE-002
-    Save the refund record and its result, including remaining_after, while the caller holds the lock
-    Return the new record on success or failure if saving fails
+    Save the refund and its result, including the balance after the refund, while the caller holds the lock.
+    IF saving fails
+      RETURN failure.
+    RETURN the new record.
 ```
 
 The lock in `BLOCK-002` covers the balance check in `BLOCK-003` and the call to record the refund in `BLOCK-004`. A payment of 100 with 30 already refunded leaves 70 available. A request for 80 returns from `BLOCK-003`, before the ledger call. A retry with the same request ID and amount returns from `BLOCK-002`.
@@ -440,7 +394,7 @@ Prefer:
 | Component relationships | Simple diagram when useful |
 | Data structures | Compact schema or table |
 | Design decisions | Problem → Decision → Rationale |
-| Execution flow | Indented, code-like pseudocode |
+| Execution flow | Indented behavior descriptions with optional control-flow keywords |
 | Complex branching | Explicit conditional structure |
 | State transitions | Transition table when useful |
 | Critical invariants | Short, precise statements |
@@ -493,10 +447,10 @@ Check:
 2. **Concepts:** Are the significant new concepts and responsibilities understandable?
 3. **Rationale:** Is it clear why important design decisions were made?
 4. **Mental Model:** Can the reader reasonably predict the structure and behavior of the eventual implementation?
-5. **Control Flow:** Can each major execution path be followed without reconstructing hidden branches?
+5. **Control Flow:** Can the reader follow each major path and its outcome in the domain language?
 6. **Correctness:** Are critical guarantees and failure conditions expressed precisely?
 7. **Information Density:** Have routine details been compressed while important reasoning and behavior remain visible?
-8. **Implementation Freedom:** Does the design avoid unnecessarily prescribing internal code?
+8. **Implementation Freedom:** Are significant architecture and required behavior clear enough that the agent can choose the remaining implementation details?
 9. **Verifiability:** Can behavioral requirements and acceptance test scenarios be derived from the design without guessing significant missing requirements?
 
 Revise the presentation when necessary.
@@ -520,3 +474,7 @@ An Implementation Slice Design is ready for human approval when:
 The human should be able to understand **what will be built, why it will be built that way, and how its principal behavior will work**, without needing to read production implementation code.
 
 **The design document is an interface for human understanding and approval, not merely an intermediate artifact for code generation.**
+
+## Stable targets for Design Review
+
+Use level-three headings with the ID, middle dot, and title for individually reviewable elements. Use `CONCEPT-001` and `RESPONSIBILITY-001` under New Concepts & Responsibilities and `DATA-STRUCTURE-001` and `DATA-FLOW-001` where you discuss data structures or flows. Use the existing `RATIONALE-001` headings and `BLOCK-001` markers for rationales and Logical Blocks. Give each element its own ID. Keep IDs when the same element moves or is renamed. Retire IDs when an element is removed and assign fresh IDs to replacements. Leave out template entries that do not apply.

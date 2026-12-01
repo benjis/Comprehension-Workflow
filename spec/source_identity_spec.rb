@@ -64,4 +64,24 @@ RSpec.describe ComprehensionWorkflow::SourceIdentity do
     File.write(File.join(@project, snapshot), 'Altered snapshot')
     expect { identity.current?(source) }.to raise_error(ComprehensionWorkflow::ArtifactError, /snapshot.*SHA-256/)
   end
+
+  it 'uses the recorded commit tree for membership and requires the pinned HEAD for live checks' do
+    git('init', '-q')
+    File.write(File.join(@project, 'source.rb'), "value = 42\n")
+    git('add', 'source.rb')
+    author = ['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.test', '-c', 'commit.gpgsign=false',
+              '-c', 'core.hooksPath=/dev/null']
+    git(*author, 'commit', '-qm', 'Candidate')
+    source = { 'kind' => 'git_commit', 'commit' => git('rev-parse', 'HEAD'), 'scope' => ['.'] }
+    store.synchronize { store.save('slice.json', '{}') }
+    expect(identity.current?(source)).to be true
+
+    git(*author, 'commit', '--allow-empty', '-qm', 'Another candidate with the same tree')
+    expect(identity.current?(source)).to be false
+    git('rm', 'source.rb')
+    File.write(File.join(@project, 'new.rb'), 'new file')
+    git('add', 'new.rb')
+    expect(identity.includes_file?(source, 'source.rb')).to be true
+    expect(identity.includes_file?(source, 'new.rb')).to be false
+  end
 end

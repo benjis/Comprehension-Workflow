@@ -54,8 +54,8 @@ module ComprehensionWorkflow
       assert(entry['level'] == goal['level'], 'Explanation does not match the requested Focus depth')
       excerpts = items(entry, 'source_ranges').map { |range| object(range).merge('code' => @source.excerpt(range)) }
       assert(!excerpts.empty?, 'At least one verified code excerpt is required')
-      lookup_design(goal).merge('excerpts' => excerpts, 'overview' => text(entry, 'overview'),
-                                'notes' => notes(entry, excerpts), 'example' => example(entry))
+      design_context(goal).merge('excerpts' => excerpts, 'overview' => text(entry, 'overview'),
+                                 'notes' => notes(entry, excerpts), 'example' => example(entry))
     end
 
     # @param reference [Hash] artifact path under the attempt and its exact SHA-256
@@ -69,6 +69,25 @@ module ComprehensionWorkflow
       assert(Digest::SHA256.hexdigest(bytes) == reference['sha256'],
              'Code-aligned explanation artifact digest does not match')
       read(bytes)
+    end
+
+    # @param goal [Hash] checked Focus Target for this attempt
+    # @return [Hash] Approved Design content or the registered discovery comparison
+    def design_context(goal)
+      return goal.slice('title', 'related', 'comparison') if goal['target_type'] == ImplementationDiscoveries::TYPE
+
+      unless @index
+        design, @markdown = @store.read_design(@implementation.dig('design', 'version'))
+        assert(design == @implementation['design'], 'Approved Design bytes changed')
+        @index = DesignBlockIndex.build(design, @markdown)
+      end
+      group = goal['target_type'] == 'logical_block' ? 'blocks' : 'rationales'
+      node = @index.fetch(group).find { |item| item['id'] == goal['target_id'] }
+      assert(node, 'Focus Target does not exist in the Approved Design')
+      first, last = node.fetch('range').values_at('start_line', 'end_line')
+      first += 1 if group == 'rationales'
+      { 'title' => node.fetch('title'), 'design_text' => @markdown.lines[(first - 1)...last].join,
+        'related' => group == 'blocks' ? node.fetch('rationale_ids', []) : linked_blocks(node.fetch('id')) }
     end
 
     private
@@ -112,23 +131,6 @@ module ComprehensionWorkflow
       result.merge(content, 'evidence' => evidence(entry))
     rescue ArtifactError => e
       result.merge('gap' => e.message)
-    end
-
-    def lookup_design(goal)
-      return goal.slice('title', 'related', 'comparison') if goal['target_type'] == ImplementationDiscoveries::TYPE
-
-      unless @index
-        design, @markdown = @store.read_design(@implementation.dig('design', 'version'))
-        assert(design == @implementation['design'], 'Approved Design bytes changed')
-        @index = DesignBlockIndex.build(design, @markdown)
-      end
-      group = goal['target_type'] == 'logical_block' ? 'blocks' : 'rationales'
-      node = @index.fetch(group).find { |item| item['id'] == goal['target_id'] }
-      assert(node, 'Focus Target does not exist in the Approved Design')
-      first, last = node.fetch('range').values_at('start_line', 'end_line')
-      first += 1 if group == 'rationales'
-      { 'title' => node.fetch('title'), 'design_text' => @markdown.lines[(first - 1)...last].join,
-        'related' => group == 'blocks' ? node.fetch('rationale_ids', []) : linked_blocks(node.fetch('id')) }
     end
 
     def linked_blocks(id)

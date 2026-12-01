@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
@@ -10,8 +11,15 @@ import { setTimeout as pause } from 'node:timers/promises';
 const output = await mkdtemp(join(process.argv[2] || tmpdir(), 'slugifier-review-'));
 const cli = fileURLToPath(new URL('../../bin/comprehension-artifacts', import.meta.url));
 const fixture = fileURLToPath(new URL('../fixtures/slugifier_review/', import.meta.url));
-const assessments = await readFile(join(fixture, 'assessments.json'), 'utf8');
-const { design } = JSON.parse(assessments);
+const input = JSON.parse(await readFile(join(fixture, 'assessments.json'), 'utf8'));
+const draft = await readFile(join(fixture, 'draft.md'), 'utf8') + [
+  '', '## Reviewable concepts', '', '### CONCEPT-001 · Accent normalization', '',
+  'Separate combining marks from the base letter.', '', '### CONCEPT-002 · Slug separator', '',
+  'A hyphen separates words.', ''
+].join('\n');
+const { design } = input;
+design.sha256 = createHash('sha256').update(draft).digest('hex');
+const assessments = JSON.stringify(input);
 const ruby = process.env.CW_RUBY || 'ruby';
 const chrome = process.env.CW_CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const opener = join(output, process.platform === 'darwin' ? 'open' : 'xdg-open');
@@ -48,7 +56,7 @@ async function setup(name) {
     slice_id: design.slice_id, title: 'Slugifier', goal: 'Normalize input',
     scope: 'One-shot browser review test', created_at: new Date().toISOString()
   }));
-  run(project, ['draft', design.version, join(fixture, 'draft.md')]);
+  run(project, ['draft', design.version, '-'], draft);
   run(project, ['review', design.version]);
   const preview = run(project, ['prepare-focus-review', design.version, design.sha256, '-'], assessments);
   assert(!preview.includes('id="submit-review"'));
@@ -83,6 +91,7 @@ async function browser(profile) {
     return result.result.value;
   };
   const click = async selector => {
+    await wait(() => js('!document.getAnimations().some(animation => animation.playState === "running")'));
     const point = await js(`(() => {
       const element = document.querySelector(${JSON.stringify(selector)});
       element.scrollIntoView({block:'center'});
@@ -92,7 +101,7 @@ async function browser(profile) {
     await cdp('Input.dispatchMouseEvent', { type: 'mousePressed', ...point, button: 'left', clickCount: 1 });
     await cdp('Input.dispatchMouseEvent', { type: 'mouseReleased', ...point, button: 'left', clickCount: 1 });
   };
-  return { ws, js, click };
+  return { ws, js, click, cdp };
 }
 
 async function session(project, name, exercise) {
@@ -112,7 +121,7 @@ async function session(project, name, exercise) {
     tab = await browser(profile);
     const { js, click } = tab;
     await wait(() => js(`location.href === ${JSON.stringify(url)} && !!document.querySelector('#submit-review')`));
-    assert.equal(await js('document.querySelector("#review-submission").previousElementSibling.className'), 'integrity');
+    assert.equal(await js('document.querySelector("#review-submission").previousElementSibling.id'), 'annotation-overview');
     assert.equal(await js('document.querySelectorAll("input[name=decision]:checked").length'), 0);
     assert.equal(await js('!!document.querySelector("[download], #copy-review, #export-focus")'), false);
     assert.equal(await js('document.querySelector("article").innerText.includes("raise ArgumentError")'), true);
@@ -179,6 +188,15 @@ const approval = await session(approved, 'approve', async ({ js, click, url, ide
   assert.equal(selection(approved).state, 'no_selection');
   assert.equal(await choose(js, 'BLOCK-001', 'walkthrough'), 'walkthrough');
   assert.equal(await choose(js, 'RATIONALE-001', 'summary'), 'summary');
+  await click('[data-annotate="CONCEPT-001"]');
+  await fill(js, 'annotation-comment', 'Consider handling accents in the existing conversion.');
+  await click('#annotation-editor button[type=submit]');
+  await click('input[value=approve]');
+  await click('#submit-review');
+  assert.match(await status(js), /explicitly discard the draft annotations/);
+  assert.equal(JSON.parse(run(approved, ['status'])).action, 'decide');
+  await click('#discard-annotations');
+  assert.match(await status(js), /Draft annotations discarded/);
   const switchOnce = `(() => {
     const realFetch = window.fetch;
     window.fetch = (url, options) => {
@@ -206,35 +224,97 @@ assert.deepEqual(selection(approved).selection.record.overrides, [
   { target_type: 'design_rationale', target_id: 'RATIONALE-001', level: 'summary' }
 ]);
 
-const clarified = await setup('clarify');
+const feedbackProject = await setup('feedback');
 const question = 'Does “Café” preserve its final letter?';
-const clarification = await session(clarified, 'clarify', async ({ js, click }) => {
-  await choose(js, 'RATIONALE-001', 'agent_managed');
-  await click('input[value=reject]');
-  await click('input[value=clarify]');
-  assert.equal(await js('document.querySelectorAll("input[name=decision]:checked").length'), 1);
+const feedback = await session(feedbackProject, 'feedback', async ({ js, click, cdp }) => {
+  const viewport = (width, height) => cdp('Emulation.setDeviceMetricsOverride', {
+    width, height, deviceScaleFactor: 1, mobile: false
+  });
+  await viewport(1280, 840);
+  assert.equal(await js('document.querySelector("#annotation-panel").hidden'), true);
+  const readerWidth = await js('document.querySelector(".reader").clientWidth');
+  await click('[data-annotate="CONCEPT-001"]');
+  assert.match(await js('document.querySelector("#annotation-target").textContent'), /New Concept · CONCEPT-001/);
+  assert.match(await js('document.querySelector("#annotation-context").textContent'), /Separate combining marks/);
+  assert.equal(await js('document.querySelector("#CONCEPT-001").classList.contains("annotation-selected")'), true);
+  await wait(() => js('document.querySelector("#annotation-panel").clientWidth >= innerWidth * .35'));
+  assert.ok(await js('document.querySelector(".reader").clientWidth') < readerWidth * .66);
+  await fill(js, 'annotation-comment', 'Use the existing normalization function.');
+  await click('#close-annotation');
+  assert.equal(await js('document.querySelector("#annotation-panel").hidden'), true);
+  assert.equal(await js('document.querySelector("#annotation-list").children.length'), 0);
+  await click('[data-annotate="CONCEPT-001"]');
+  await fill(js, 'annotation-comment', 'Use the existing normalization function.');
+  await click('#annotation-editor button[type=submit]');
+  await click('[data-annotate="CONCEPT-001"]');
+  assert.equal(await js('document.querySelector("#annotation-comment").value'), 'Use the existing normalization function.');
+  await fill(js, 'annotation-comment', 'Keep accent handling in the existing conversion.');
+  await click('#annotation-editor button[type=submit]');
+
+  await click('[data-annotate="CONCEPT-002"]');
+  await fill(js, 'annotation-comment', 'Temporary comment.');
+  await click('#annotation-editor button[type=submit]');
+  await click('[data-annotate="CONCEPT-002"]');
+  await click('#remove-annotation');
+  assert.equal(await js('document.querySelector("[data-annotate=CONCEPT-002]").hasAttribute("data-saved")'), false);
+
+  await click('#review-outline a[href="#RATIONALE-001"]');
+  assert.equal(await js('location.hash'), '#RATIONALE-001');
+  await click('[data-annotate="RATIONALE-001"]');
+  await fill(js, 'annotation-category', 'clarify');
+  await fill(js, 'annotation-comment', question);
+  await wait(() => js('document.querySelector("#annotation-panel").clientWidth >= innerWidth * .37'));
+  const { data } = await cdp('Page.captureScreenshot', { format: 'png' });
+  await writeFile(join(output, 'annotation-panel.png'), Buffer.from(data, 'base64'));
+  await click('#annotation-editor button[type=submit]');
+  assert.equal(await js('document.querySelector("#annotation-list").children.length'), 2);
+
+  await viewport(390, 750);
+  await js('document.querySelector("#BLOCK-001").closest("pre").scrollLeft = 100');
+  assert.ok(await js('document.querySelector("#BLOCK-001").closest("pre").scrollLeft > 0'));
+  await click('[data-annotate="BLOCK-001"]');
+  assert.equal(await js('document.querySelector("#BLOCK-001").closest("pre").scrollLeft'), 0);
+  assert.match(await js('document.querySelector("#annotation-target").textContent'), /Logical Block · BLOCK-001/);
+  assert.match(await js('document.querySelector("#annotation-context").textContent'), /BLOCK-001/);
+  assert.equal(await js('document.querySelector("#annotation-panel").getBoundingClientRect().right'), 390);
+  assert.equal(await js('document.querySelector(".reader").getBoundingClientRect().width'), 390);
+  assert.ok(await js('document.querySelector("#annotation-panel").getBoundingClientRect().top') > 0);
+  await fill(js, 'annotation-category', 'correct');
+  await fill(js, 'annotation-comment', 'Keep valid base letters when filtering marks.');
+  await click('#annotation-editor button[type=submit]');
+  assert.equal(await js('document.querySelector("#annotation-list").children.length'), 3);
+  assert.equal(await js('document.querySelector("#annotation-panel").hidden'), true);
+  await viewport(1280, 840);
+  assert.notEqual(await js('getComputedStyle(document.body).transitionDuration'), '0s');
+  await cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+  assert.equal(await js('getComputedStyle(document.body).transitionDuration'), '0s');
+  assert.equal(JSON.parse(run(feedbackProject, ['resume'])).action, 'decide');
+  assert.equal(selection(feedbackProject).state, 'no_selection');
+
+  await click('input[value=feedback]');
+  await fill(js, 'overall-feedback', 'Keep the normalization approach.');
   await click('#submit-review');
-  assert.equal(await js('document.querySelector("#review-question").validity.valueMissing'), true);
-  await fill(js, 'review-question', '  ');
-  await click('#submit-review');
-  assert.equal(await js('document.querySelector("#review-question").validity.customError'), true);
-  await fill(js, 'review-question', question);
-  await click('#submit-review');
-  assert.match(await wait(() => status(js)), /clarification question was saved.*Resume Comprehension Workflow/);
+  assert.match(await wait(() => status(js)), /Design feedback saved.*next minor revision.*Resume Comprehension Workflow/);
 });
-assert.equal(clarification.record.question, question);
-assert(!Object.hasOwn(clarification.record, 'answer'));
-const clarificationState = JSON.parse(run(clarified, ['resume']));
-assert.equal(clarificationState.action, 'decide');
-assert.deepEqual(clarificationState.unanswered_clarifications, [clarification.path]);
-assert.equal(selection(clarified).state, 'no_selection');
-const answered = { ...clarification.record, answer: 'Yes. NFD separates the accent and leaves the base letter.' };
-assert.deepEqual(JSON.parse(run(clarified, ['write', clarification.path], JSON.stringify(answered))), answered);
+assert.equal(feedback.record.overall_feedback, 'Keep the normalization approach.');
+assert.deepEqual(feedback.record.annotations, [
+  { target_type: 'new_concept', target_id: 'CONCEPT-001', category: 'simplify',
+    comment: 'Keep accent handling in the existing conversion.' },
+  { target_type: 'design_rationale', target_id: 'RATIONALE-001', category: 'clarify', comment: question },
+  { target_type: 'logical_block', target_id: 'BLOCK-001', category: 'correct', comment: 'Keep valid base letters when filtering marks.' }
+]);
+const feedbackState = JSON.parse(run(feedbackProject, ['resume']));
+assert.equal(feedbackState.action, 'revise');
+assert.equal(feedbackState.feedback, 'versions/v1.0/decision.json');
+assert.equal(selection(feedbackProject).state, 'no_selection');
 
 const rejected = await setup('reject');
 const reason = 'The design should preserve non-Latin input.';
 const rejection = await session(rejected, 'reject', async ({ js, click }) => {
   await choose(js, 'BLOCK-001', 'agent_managed');
+  await click('input[value=feedback]');
+  await click('#submit-review');
+  assert.match(await status(js), /Enter an annotation or overall feedback/);
   await click('input[value=reject]');
   await click('#submit-review');
   assert.equal(await js('document.querySelector("#review-reason").validity.valueMissing'), true);
@@ -267,5 +347,5 @@ try {
   await interruptedExit;
 }
 
-console.log('PASS: real Ruby CLI + Chrome: browser launch, validation and retry, independent Focus, all three outcomes and one-shot process exit.');
+console.log('PASS: real Ruby CLI + Chrome: browser launch, validation and retry, independent Focus, all three outcomes, responsive annotations and one-shot process exit.');
 console.log(output);

@@ -4,6 +4,7 @@ require 'cgi'
 require 'digest'
 require 'json'
 require_relative 'human_review_layout'
+require_relative 'review_annotations'
 
 module ComprehensionWorkflow
   # Presents a checked Focus Context beside the original offline review text.
@@ -16,10 +17,10 @@ module ComprehensionWorkflow
       id: 'review-submission', legend: 'Design Review Decision', name: 'decision',
       submit_id: 'submit-review', status_id: 'review-submission-status',
       options: [
-        { value: 'approve', label: 'Approve this design' },
-        { value: 'clarify', label: 'Clarification required',
-          field: { container: 'clarification-fields', id: 'review-question', label: 'Question or explanation' } },
-        { value: 'reject', label: 'Reject this design',
+        { value: 'approve', label: 'Approve Design' },
+        { value: 'feedback', label: 'Submit Feedback',
+          field: { container: 'feedback-fields', id: 'overall-feedback', label: 'Overall feedback (optional)' } },
+        { value: 'reject', label: 'Reject with Reason',
           field: { container: 'rejection-fields', id: 'review-reason', label: 'Rejection reason' } }
       ]
     }.freeze
@@ -82,7 +83,9 @@ module ComprehensionWorkflow
     end
 
     # @return [String] trusted stylesheet for the standalone page
-    def style = HumanReviewLayout.style(File.read(STYLE, encoding: 'UTF-8'))
+    def style
+      HumanReviewLayout.style(File.read(STYLE, encoding: 'UTF-8') + (submission_enabled ? ReviewAnnotations.style : ''))
+    end
 
     # @param headings [Hash] checked headings keyed by Design source line
     # @return [Array<Hash>] outline and nested Focus Targets in document order
@@ -99,7 +102,9 @@ module ComprehensionWorkflow
     end
 
     # @return [String] trusted script for local overrides and evidence disclosure
-    def script = (@script ||= File.read(SCRIPT, encoding: 'UTF-8'))
+    def script
+      @script ||= (submission_enabled ? ReviewAnnotations.script : '') + File.read(SCRIPT, encoding: 'UTF-8')
+    end
 
     # @return [String] CSP digest of the exact inline script
     def script_digest = Digest::SHA256.base64digest(script)
@@ -125,6 +130,7 @@ module ComprehensionWorkflow
       <<~HTML.strip
         <div class="focus-control" data-target-id="#{escape(id)}" data-target-type="#{target.fetch('target_type')}"
           data-target-order="#{@order.fetch(id)}"#{grid_row}>
+          #{ReviewAnnotations.button(id) if submission_enabled}
           #{evidence_button(target, id)}
           <select id="focus-#{escape(id)}" data-recommendation="#{escape(level.to_s)}" aria-label="Focus for #{escape(id)}">
             #{level_options(level)}

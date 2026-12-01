@@ -4,6 +4,7 @@ require 'cgi'
 require 'erb'
 require_relative 'design_index_document'
 require_relative 'review_focus'
+require_relative 'review_annotations'
 
 module ComprehensionWorkflow
   # Lays out the checked design for offline reading using its original line positions.
@@ -30,6 +31,10 @@ module ComprehensionWorkflow
       @design = index.fetch('design')
       @focus = focus
       @typed_focus = typed_focus
+      @annotations = ReviewAnnotations.new(index, @lines) if typed_focus&.submission_enabled
+      @target_ids_by_line = index.fetch('annotation_targets').to_h do |target|
+        [target.dig('range', 'start_line'), target.fetch('id')]
+      end
       @blocks = index.fetch('blocks')
       @markers = @blocks.to_h { |block| [block.fetch('marker_line'), block] }
       @rationales = index.fetch('rationales').to_h { |reason| [reason.dig('range', 'start_line'), reason] }
@@ -75,9 +80,16 @@ module ComprehensionWorkflow
       level = heading.fetch(:level)
       attributes = heading_attributes(reason, level, line)
       html = "<h#{level}#{attributes}>#{inline(text)}</h#{level}>"
-      html = @typed_focus.rationale(html, reason.fetch('id')) if reason && @typed_focus
+      html = decorate_heading(html, reason, @target_ids_by_line[line])
       html += rationale_backlinks(reason) if reason
       [html, last + 1]
+    end
+
+    def decorate_heading(html, reason, annotation_id)
+      return @typed_focus.rationale(html, reason.fetch('id')) if reason && @typed_focus
+      return html unless @annotations && annotation_id
+
+      %(<div class="annotation-heading">#{html}#{ReviewAnnotations.button(annotation_id)}</div>)
     end
 
     def code_element(fence)
@@ -94,6 +106,7 @@ module ComprehensionWorkflow
 
     def heading_attributes(reason, level, line)
       return %( id="#{escape(reason.fetch('id'))}") if reason
+      return %( id="#{@target_ids_by_line.fetch(line)}") if @target_ids_by_line.key?(line)
       return %( id="section-#{line}") if @typed_focus && level == 2
 
       ''

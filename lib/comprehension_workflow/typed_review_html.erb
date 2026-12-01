@@ -10,6 +10,7 @@
 <body data-focus-identity="<%= @typed_focus.storage_identity %>" data-initial-focus="<%= @typed_focus.initial_focus %>">
   <%= HumanReviewLayout.wrap(title: 'Design Review', subtitle: "#{@design.fetch('version')} · Pending decision",
                              outline: @typed_focus.outline(@headings), content: HumanReviewLayout.template('typed_review_body').result(binding)) %>
+  <%= HumanReviewLayout.template('review_annotation_panel').result(binding) if @annotations %>
   <aside id="focus-evidence" aria-labelledby="focus-evidence-title" hidden>
     <header><h2 id="focus-evidence-title"></h2><button type="button" id="close-focus-evidence">Close</button></header>
     <div id="focus-evidence-content"></div>

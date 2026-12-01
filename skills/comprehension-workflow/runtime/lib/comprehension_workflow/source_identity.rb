@@ -6,6 +6,12 @@ require 'find'
 module ComprehensionWorkflow
   # Verifies commit and manifest references, and detects changes to the candidate.
   class SourceIdentity
+    # Ignore only untracked workflow records when a Git scope covers the whole project.
+    ARTIFACT_PREFIX = '.comprehension-workflow/'
+    GIT_ENV = %w[GIT_DIR GIT_WORK_TREE GIT_COMMON_DIR GIT_INDEX_FILE GIT_OBJECT_DIRECTORY
+                 GIT_ALTERNATE_OBJECT_DIRECTORIES GIT_NAMESPACE GIT_QUARANTINE_PATH GIT_PREFIX]
+              .to_h { |key| [key, nil] }.merge('GIT_NO_REPLACE_OBJECTS' => '1').freeze
+
     # @param store [ArtifactStore] paths for the target project and slice
     def initialize(store)
       @store = store
@@ -50,11 +56,21 @@ module ComprehensionWorkflow
         return source.fetch('files').any? { |entry| @store.project_path(entry.fetch('path')) == path }
       end
 
-      scope = source.fetch('scope').map { |entry| @store.project_path(entry) }
-      return false unless scope.any? { |entry| entry == path || path.start_with?("#{entry}/") }
+      return false unless covers_path?(source.fetch('scope'), relative)
 
-      tracked, status = git('ls-files', '-z', '--', relative)
-      status.success? && !tracked.empty?
+      type, status = git('cat-file', '-t', "#{source.fetch('commit')}:./#{relative}")
+      status.success? && type.strip == 'blob'
+    end
+
+    # @param scope [Array<String>] project-relative files and directories
+    # @param relative [String] project-relative path to check
+    # @return [Boolean] whether the path falls in the declared scope
+    def covers_path?(scope, relative)
+      path = @store.project_path(relative)
+      scope.any? do |entry|
+        base = @store.project_path(entry)
+        base == path || path.start_with?("#{base}/")
+      end
     end
 
     private
@@ -62,8 +78,9 @@ module ComprehensionWorkflow
     def validate_commit(commit)
       assert(commit.is_a?(String) && /\A(?:[0-9a-f]{40}|[0-9a-f]{64})\z/.match?(commit),
              'commit must be a full object ID')
-      type, status = git('cat-file', '-t', commit)
-      assert(status.success? && type.strip == 'commit', 'commit does not resolve in the target project')
+      resolved, status = git('rev-parse', '--verify', "#{commit}^{commit}")
+      assert(status.success? && resolved.chomp == commit,
+             'commit does not resolve as a full commit ID in the target project')
     end
 
     def validate_manifest(source)
@@ -77,12 +94,7 @@ module ComprehensionWorkflow
     def validate_manifest_entry(entry, scope)
       assert(entry.is_a?(Hash) && entry['path'].is_a?(String) && digest?(entry['sha256']),
              'manifest entries require a path and SHA-256')
-      filename = @store.project_path(entry['path'])
-      in_scope = scope.any? do |relative|
-        base = @store.project_path(relative)
-        filename == base || filename.start_with?("#{base}/")
-      end
-      assert(in_scope, "manifest file is outside of scope: #{entry['path']}")
+      assert(covers_path?(scope, entry['path']), "manifest file is outside of scope: #{entry['path']}")
       entry['path']
     end
 
@@ -114,17 +126,23 @@ module ComprehensionWorkflow
     end
 
     def git_current?(source)
+      head, status = git('rev-parse', '--verify', 'HEAD')
+      return false unless status.success? && head.chomp == source.fetch('commit')
+
       scope = source.fetch('scope')
       flags, listed = git('ls-files', '-v', '-z', '--', *scope)
       assert(listed.success? && flags.split("\0").none? { |entry| /\A(?:S|[a-z]) /.match?(entry) },
              'Git index flags prevent checking the working source in scope')
-      _, diff = git('diff', '--quiet', source.fetch('commit'), '--', *scope)
+      commit = source.fetch('commit')
+      _, diff = git('diff', '--quiet', '--ignore-submodules=none', commit, '--', *scope)
+      _, staged = git('diff', '--cached', '--quiet', '--ignore-submodules=none', commit, '--', *scope)
       untracked, status = git('ls-files', '--others', '--exclude-standard', '-z', '--', *scope)
-      diff.success? && status.success? && untracked.empty?
+      diff.success? && staged.success? && status.success? &&
+        untracked.split("\0").all? { |path| path.start_with?(ARTIFACT_PREFIX) }
     end
 
     def git(*)
-      Open3.capture2e('git', '--literal-pathspecs', '-C', @store.project, *)
+      Open3.capture2e(GIT_ENV, 'git', '--literal-pathspecs', '-C', @store.project, *)
     end
 
     def digest?(value)

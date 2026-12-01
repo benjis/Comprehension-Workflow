@@ -1,0 +1,23 @@
+<aside id="annotation-panel" aria-labelledby="annotation-title" data-targets="<%= @annotations.data %>" hidden>
+  <header>
+    <h2 id="annotation-title"></h2>
+    <button type="button" id="close-annotation" aria-label="Close annotation">Close</button>
+  </header>
+  <p id="annotation-target"></p>
+  <pre id="annotation-context" tabindex="0" aria-label="Design excerpt"></pre>
+  <form id="annotation-editor">
+    <label for="annotation-category">Category</label>
+    <select id="annotation-category">
+      <% DesignFeedback::CATEGORIES.each do |value, label| -%>
+        <option value="<%= escape(value) %>"><%= escape(label) %></option>
+      <% end -%>
+    </select>
+    <label for="annotation-comment">Comment</label>
+    <textarea id="annotation-comment" rows="5" required></textarea>
+    <div class="annotation-actions">
+      <button type="submit" class="review-submit">Save annotation</button>
+      <button type="button" id="remove-annotation" hidden>Remove</button>
+    </div>
+    <p role="status"></p>
+  </form>
+</aside>

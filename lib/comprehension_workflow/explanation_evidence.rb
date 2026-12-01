@@ -124,8 +124,9 @@ module ComprehensionWorkflow
       absolute = @store.project_path(path)
       assert(source.fetch('scope').any? { |entry| in_scope?(absolute, entry) },
              "Source #{path} is outside the candidate scope")
-      object_name = "#{source.fetch('commit')}:#{path}"
-      bytes, _, status = Open3.capture3('git', '-C', @store.project, 'cat-file', 'blob', object_name, binmode: true)
+      object_name = "#{source.fetch('commit')}:./#{path}"
+      bytes, _, status = Open3.capture3(SourceIdentity::GIT_ENV, 'git', '-C', @store.project,
+                                        'cat-file', 'blob', object_name, binmode: true)
       assert(status.success?, "Source #{path} is unavailable in the candidate commit")
       bytes
     end

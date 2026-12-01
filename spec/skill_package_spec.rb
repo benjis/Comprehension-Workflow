@@ -26,6 +26,19 @@ RSpec.describe ComprehensionWorkflow::SkillPackage do
     expect(JSON.parse(output)).to include('action' => 'initialize')
   end
 
+  def check_implementation_guidance(skill)
+    entry = File.read(File.join(skill, 'SKILL.md'))
+    guide_path = entry[/\[workflow guide\]\(([^)]+)\)/, 1]
+    guide = File.read(File.join(skill, guide_path))
+    phase_link = guide[/^\| Implementation \| \[[^\]]+\]\(#([^)]+)\)/, 1]
+    implementation = guide.split(/^## /).find { |section| section.lines.first.chomp.downcase == phase_link }
+    expect(implementation).not_to be_nil
+
+    cycle = implementation.split(/^### /).find { |section| section.start_with?("Test-driven development\n") }
+    expect(cycle).not_to be_nil, 'The Implementation phase must include the test-driven development cycle'
+    expect(cycle.scan(/^\d+\. \*\*(RED|GREEN|REFACTOR)\./).flatten).to eq(%w[RED GREEN REFACTOR])
+  end
+
   it 'ships exactly the generated package and resolves instructions within it' do
     expect(described_class.new(source).publish(check: true)).to eq(package)
     files = files_at(package)
@@ -46,13 +59,14 @@ RSpec.describe ComprehensionWorkflow::SkillPackage do
     end
   end
 
-  it 'runs read-only status after the Skill moves and through a launcher symlink' do
+  it 'exposes the Implementation cycle and runs read-only status after the Skill moves' do
     Dir.mktmpdir('cw-portable-skill') do |directory|
       project = FileUtils.mkdir_p(File.join(directory, 'target project')).first
       original = File.join(directory, 'original')
       FileUtils.cp_r(package, original)
       moved = File.join(directory, 'moved skill')
       File.rename(original, moved)
+      check_implementation_guidance(moved)
       moved_cli = File.join(moved, described_class::LAUNCHER)
       check_status(moved_cli, project, directory)
 
@@ -61,6 +75,31 @@ RSpec.describe ComprehensionWorkflow::SkillPackage do
       check_status(cli, project, directory)
       expect(Dir.children(project)).to be_empty
     end
+  end
+
+  it 'ships the pseudocode specification and links to it from each authoring entry' do
+    files = files_at(package)
+    reference = 'behavioral-pseudocode-specification.md'
+    design = 'references/comprehension-design'
+
+    expect(files).to have_key("#{design}/references/#{reference}")
+    expect(files.fetch("#{design}/phase.md")).to include("](references/#{reference})")
+    expect(files.fetch("#{design}/references/design-standard.md")).to include("](#{reference})")
+    expect(files.fetch('assets/design-draft.md')).to include("](../#{design}/references/#{reference})")
+  end
+
+  it 'ships the draft annotation markers and the Design Review revision contract' do
+    files = files_at(package)
+    draft = files.fetch('assets/design-draft.md').dup.force_encoding(Encoding::UTF_8)
+    guidance = files.fetch('references/comprehension-design/phase.md')
+    gate = files.fetch('references/comprehension-design-review/references/human-decision-gate.md')
+
+    expect(draft.scan(/^### ([A-Z-]+-001) ·/).flatten).to eq(
+      %w[CONCEPT-001 RESPONSIBILITY-001 DATA-STRUCTURE-001 DATA-FLOW-001 RATIONALE-001]
+    )
+    expect(guidance).to include('Incorporate each clarification into the new Markdown draft',
+                                'new review and Focus Basis')
+    expect(gate.scan(/^- \*\*([^*]+)\*\*/).flatten).to eq(['Approve Design', 'Submit Feedback', 'Reject with Reason'])
   end
 
   def skills(env, project, *args)

@@ -63,7 +63,10 @@ module ComprehensionWorkflow
       path = store.checked_draft_path(version, bytes)
       store.synchronize do
         @recovery.validate!
-        authorize_draft(version) unless store.exist?(path)
+        unless store.exist?(path)
+          @workflow.authorize_draft(version, bytes)
+          DesignAnnotationTargets.new(DesignIndexDocument.new(bytes.dup.force_encoding(Encoding::UTF_8)), path).headings
+        end
         store.save(path, bytes)
         store.design(version)
       end
@@ -125,8 +128,8 @@ module ComprehensionWorkflow
 
     # @param version [String] version actually presented
     # @param digest [String] SHA-256 from that presentation's review record
-    # @param choice [String] explicit approve or reject
-    # @param response [Hash] the actual human response and any rejection reason
+    # @param choice [String] explicit approve, feedback or reject
+    # @param response [Hash] the human response and any structured feedback or rejection reason
     # @return [Hash] the persisted decision
     def decision(version, digest, choice, response)
       store.synchronize do
@@ -185,22 +188,6 @@ module ComprehensionWorkflow
 
     private
 
-    def authorize_draft(version)
-      current = status
-      assert(!%w[complete blocked].include?(current['phase']), 'cannot draft a new version in this phase')
-      assert(current['action'] != 'initialize', 'save slice.json before creating a draft')
-      prior = current['version']
-      return assert(version == 'v1.0', 'the initial version must be v1.0') unless prior
-
-      assert(%w[draft revise present decide].include?(current['action']),
-             'a new draft requires a pending design, rejection, or recorded defect')
-      major, minor = version.delete_prefix('v').split('.').map(&:to_i)
-      previous_major, previous_minor = prior.delete_prefix('v').split('.').map(&:to_i)
-      next_major = major == previous_major + 1 && minor.zero?
-      editorial = major == previous_major && minor == previous_minor + 1
-      assert(next_major || (editorial && current['action'] != 'revise'), 'invalid next design version')
-    end
-
     def previous_design_record
       preceding = store.versions[-2]
       return unless preceding
@@ -216,7 +203,7 @@ module ComprehensionWorkflow
 
     def decision_record(review, review_path, choice, response)
       PolicySnapshot.check_decision(review, object(response))
-      details = response.slice('human_response', 'reason', 'policy_sha256')
+      details = response.slice('human_response', 'reason', 'policy_sha256', 'annotations', 'overall_feedback')
       details.merge('design' => review['design'], 'review' => review_path, 'decision' => choice, 'recorded_at' => now)
     end
 

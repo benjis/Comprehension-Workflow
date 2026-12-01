@@ -129,21 +129,16 @@ RSpec.describe ComprehensionWorkflow::ReviewSubmission do
     expect(store.numbered("#{base}/focus-selections").size).to eq(1)
   end
 
-  it 'records a clarification once and completes the same record with the actual answer' do
+  it 'interprets a question from an older client as new revision feedback' do
     result = submission.submit(clarification)
-    expect(result).to include('action' => 'clarification_required')
-    record = result.fetch('record')
-    expect(record).to include('question' => clarification.fetch('question'))
-    expect(record).not_to have_key('answer')
+    expect(result).to include('action' => 'feedback_submitted')
+    expect(result.fetch('record')).to include('decision' => 'feedback',
+                                              'overall_feedback' => clarification.fetch('question'))
     expect(submission.submit(clarification)).to eq(result)
+    expect(store.numbered("#{base}/clarifications")).to be_empty
     expect(store.numbered("#{base}/focus-selections")).to be_empty
-    answered = record.merge('answer' => 'Yes, the mark is removed after decomposition.')
-    artifacts.write(result.fetch('path'), answered)
-    expect(store.record(result.fetch('path'))).to eq(answered)
-    expect { artifacts.write(result.fetch('path'), answered.merge('answer' => 'different')) }
-      .to raise_error(error, /would be overwritten/)
-    expect(artifacts.status).to include('phase' => 'design_review', 'action' => 'decide')
-    expect(artifacts.status).not_to have_key('unanswered_clarifications')
+    expect(artifacts.status).to include('phase' => 'design', 'action' => 'revise',
+                                        'feedback' => "#{base}/decision.json")
   end
 
   it 'records rejection without publishing or replacing Focus' do
@@ -178,19 +173,33 @@ RSpec.describe ComprehensionWorkflow::ReviewSubmission do
     expect(store.numbered("#{base}/focus-selections")).to be_empty
   end
 
-  it 'recovers unanswered questions in order without reopening or approving the review' do
-    message = submit_in_browser(clarification)
-    expect(message).to include('Your clarification question was saved.', 'still needs to answer it',
-                               'Resume Comprehension Workflow')
-    first = "#{base}/clarifications/1.json"
-    second = submission.submit(clarification.merge('question' => 'What happens to punctuation?')).fetch('path')
-    expect(resume_in_new_process).to include('action' => 'decide', 'unanswered_clarifications' => [first, second])
-    expect(store.record(first)).to include('question' => clarification.fetch('question'))
-    expect(store.exist?("#{base}/decision.json")).to be(false)
+  it 'recovers submitted feedback without the server result' do
+    annotation = { 'target_id' => 'BLOCK-001', 'target_type' => 'logical_block',
+                   'category' => 'correct', 'comment' => 'Keep the base letter when removing combining marks.' }
+    message = submit_in_browser(valid.merge('decision' => 'feedback', 'annotations' => [annotation],
+                                            'overall_feedback' => clarification.fetch('question')))
+    expect(message).to include('Design feedback saved.', 'next minor revision', 'Resume Comprehension Workflow')
+    path = "#{base}/decision.json"
+    expect(resume_in_new_process).to include('phase' => 'design', 'action' => 'revise', 'feedback' => path)
+    expect(store.record(path)).to include('annotations' => [annotation], 'design' => @design)
     expect(store.numbered("#{base}/focus-selections")).to be_empty
+  end
 
-    artifacts.write(first, store.record(first).merge('answer' => 'Yes, normalization keeps the base letter.'))
-    expect(resume_in_new_process).to include('unanswered_clarifications' => [second])
+  it 'recovers historical unanswered questions and saves answers without changing their original identity' do
+    paths = (1..2).map { |number| "#{base}/clarifications/#{number}.json" }
+    paths.zip([clarification.fetch('question'), 'What happens to punctuation?']).each do |path, question|
+      artifacts.write(path, { 'design' => @design, 'question' => question, 'recorded_at' => Time.now.utc.iso8601 })
+    end
+    expect(resume_in_new_process).to include('action' => 'decide', 'unanswered_clarifications' => paths)
+    first, second = paths
+    answered = store.record(first).merge('answer' => 'Yes, normalization keeps the base letter.')
+    artifacts.write(first, answered)
+    expect(store.record(first)).to eq(answered)
+    expect do
+      artifacts.write(first, answered.merge('answer' => 'different'))
+    end.to raise_error(error, /would be overwritten/)
+    expect(resume_in_new_process).to include('action' => 'decide', 'unanswered_clarifications' => [second])
+    expect(store.exist?("#{base}/decision.json")).to be(false)
   end
 
   it 'reopens the pending review after an interruption and preserves its Basis and approval guard' do

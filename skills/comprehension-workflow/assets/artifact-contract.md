@@ -37,7 +37,7 @@ Use `create` for a new ID and `resume` to open an existing slice. Missing metada
 
 ## Design and review
 
-Save the complete design in `draft.md` using the [Design Draft template](design-draft.md). Include the slice ID and design version. Omit the unresolved decisions section when it does not apply. Start with `v1.0`. An editorial revision to a pending draft can use `v1.1`. Increment the major version for a material revision, a new draft after rejection, or a new draft after a Design Defect. Keep the same file and version for clarification alone. Retain each presented version so its exact content stays available.
+Save the complete design in `draft.md` using the [Design Draft template](design-draft.md). Include the slice ID and design version. Omit the unresolved decisions section when it does not apply. Start with `v1.0`. Submitted feedback, including clarification, advances the minor number by one. Rejection and a recorded Design Defect advance the major number by one and reset the minor number to zero. A pending draft can still be revised before a decision. Retain each presented version so its exact content stays available.
 
 Use this `design` object to reference a design version. Compute SHA-256 from the actual file bytes using a tool such as `shasum -a 256 <draft-file>`. Save the full digest as 64 lowercase hexadecimal characters.
 
@@ -53,9 +53,9 @@ Use this `design` object to reference a design version. Compute SHA-256 from the
 | File | Fields |
 | --- | --- |
 | `policy-snapshot.json` | `schema_version` (integer `1`), `design`, `policy_sha256`, and the complete effective B2 `policy`. The digest covers compact UTF-8 JSON with object keys sorted recursively and array order preserved. |
-| `review.json` | `design` and `prepared_at`. For a new review add `policy_snapshot` with the version-relative-to-slice `path` and `sha256` of its effective Policy. For a revision, also save `supersedes` with a reference to the preceding review, rejection, or Design Defect. |
-| `clarifications/<n>.json` | `design`, `question`, and `recorded_at`. Add the actual `answer` to a pending request once. Leave the Design decision pending. |
-| `decision.json` | `design`, `review` (review path), `decision` (`approve` or `reject`), `human_response` (the option explicitly selected or the response verbatim), and `recorded_at`. A rejection also requires `reason`. For a snapshot-backed review, the input and saved decision require the presented `policy_sha256`. |
+| `review.json` | `design` and `prepared_at`. For a new review add `policy_snapshot` with the version-relative-to-slice `path` and `sha256` of its effective Policy. For a revision, also save `supersedes` with a reference to the preceding draft, review, decision, or Design Defect. |
+| `clarifications/<n>.json` | Historical records contain `design`, `question`, and `recorded_at`. Add the actual `answer` to a pending request once. Leave the Design decision pending. |
+| `decision.json` | `design`, `review` (review path), `decision` (`approve`, `feedback`, or `reject`), `human_response` (the option explicitly selected or the response verbatim), and `recorded_at`. Feedback requires `annotations` or `overall_feedback`. Rejection requires `reason` and may include `annotations`. For a snapshot-backed review, the input and saved decision require the presented `policy_sha256`. |
 
 When preparing a review for the first time, save the exact reference before presenting the full draft in the decision interface. For an existing review, check the saved hash against the draft. When a human responds, confirm which presentation they are answering, compute the hash again, and confirm the review is still pending for that version. Preserve recorded decisions. A valid `approve` record and its referenced draft together make up the Approved Design. Later artifacts reference both. If a check fails, stop advancing, preserve the existing files, and report the conflict.
 
@@ -63,9 +63,9 @@ Preparing a new review saves the snapshot under the slice lock before publishing
 
 ## Focus exchange
 
-Open the prepared typed review with `serve-review VERSION SHA --open` and wait for the committed result. The browser submission includes the exact Design Identity and decision. Only approval carries Focus and persists it before the existing approval transition. Clarification records the question before the agent answers it. Rejection records the supplied reason.
+Open the prepared typed review with `serve-review VERSION SHA --open` and wait for the committed result. The browser submission includes the exact Design Identity and decision. Only approval carries Focus and persists it before the existing approval transition. Feedback and rejection store the revision request in `decision.json`. Each annotation contains `target_type`, `target_id`, `category`, and `comment`. Use one annotation per target. The controller checks the ID and type against the exact saved draft in the decision and validates the category (`simplify`, `split`, `clarify`, `change`, `correct`, or `other`). `resume` returns `design / revise` with the path in `feedback` or `rejection`; the next review links back through `supersedes`.
 
-If waiting is interrupted, use `resume` for the same project and slice. The saved artifacts govern the next action even if the command result was lost. While `status` and `resume` report `design_review / decide`, they include `unanswered_clarifications` when questions remain. The field lists checked artifact paths in recording order. Answer those records before reopening the pending review.
+If waiting is interrupted, use `resume` for the same project and slice. The saved artifacts govern the next action even if the command result was lost. While `status` and `resume` report `design_review / decide`, they include `unanswered_clarifications` when historical questions remain. The field lists checked artifact paths in recording order. Answer those records before reopening the pending review.
 
 Use `prepare-focus-review` and `import-focus` to publish numbered Focus records while the current design is pending a decision. Keep these records in the sequence index. The latest Basis is active. Each Basis stores the exact design, frozen Policy digest, B3 assessment input, and reconstructed basis digest. A Selection references its Basis and contains canonical typed overrides and the digest of the canonical exchange. Replacement appends a Selection after a locked comparison with the expected current Selection digest. Both record types have a schema version and a recording timestamp. Use `focus-selection` to query active and historical state. Focus writes do not record Design decisions or resolve clarifications.
 
@@ -107,7 +107,7 @@ At `ready_for_verification`, add `recorded_at`, `changes` (an array of source or
 
 Use one of the following `source` formats to identify what was checked.
 
-- `{"kind":"git_commit","commit":"<full object ID>","scope":["lib/","spec/"]}`. Use the full commit ID. The checked source and tests must match that commit.
+- Prefer `{"kind":"git_commit","commit":"<full object ID>","scope":["lib/","spec/"]}` when the slice can be safely committed. The checked source, tests and other project inputs must match the recorded commit. Live checks require that commit at HEAD. Completion source excerpts read the recorded commit directly.
 - Use `file_manifest` for uncommitted material or a project without Git. Save `kind`, `scope`, `files` (each with a project-relative `path` and `sha256`), and `snapshot`. Scope individual files or directories and list all source, test, and configuration files in scope. For `snapshot`, save the project-relative `path`, `sha256`, and `restore` instructions for restoring the checked source. Reuse an existing stable snapshot or retain an archive or patch that reconstructs the checked scope. Store the snapshot outside the slice artifact directory.
 
 ### Attempt-bound explanations

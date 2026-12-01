@@ -9,6 +9,7 @@ require_relative '../lib/comprehension_workflow/focus_exchange'
 require_relative '../lib/comprehension_workflow/comprehension_delivery'
 require_relative '../lib/comprehension_workflow/review_server'
 require_relative '../lib/comprehension_workflow/completion_review'
+require_relative '../lib/comprehension_workflow/source_commit'
 
 module ComprehensionWorkflow
   # Reads CLI arguments and writes artifact results to standard output.
@@ -18,6 +19,7 @@ module ComprehensionWorkflow
         version
         status
         create [JSON_FILE|-]
+        prepare-source WORKTREE [BASE_BRANCH]
         resume
         check PHASE [ACTION]
         draft VERSION [FILE|-]
@@ -34,6 +36,7 @@ module ComprehensionWorkflow
         comprehension-progress ATTEMPT
         finalize-comprehension ATTEMPT [CANDIDATE_FILE|-]
         completion-html VERSION EXPECTED_SHA256 [--explanation FILE]
+        completion-markdown VERSION EXPECTED_SHA256
         serve-completion-review VERSION EXPECTED_SHA256 [--explanation FILE] [--open]
         completion-feedback VERSION EXPECTED_SHA256 [--explanation FILE]
         completion-answer ACKNOWLEDGEMENT_PATH [JSON_FILE|-]
@@ -42,8 +45,9 @@ module ComprehensionWorkflow
         focus-context [JSON_FILE|-]
         implementation-escalations [JSON_FILE|-]
         record-implementation-discovery [JSON_FILE|-]
-        decision VERSION PRESENTED_SHA approve|reject [JSON_FILE|-]
+        decision VERSION PRESENTED_SHA approve|feedback|reject [JSON_FILE|-]
         write ARTIFACT_PATH [JSON_FILE|-]
+        commit-source [JSON_FILE|-]
         evidence ARTIFACT_PATH [FILE|-]
         capture OUTPUT_PATH EVIDENCE_ID PROJECT_RELATIVE_CWD [--source JSON_FILE] -- EXECUTABLE [ARGS]
     TEXT
@@ -107,17 +111,20 @@ module ComprehensionWorkflow
       when 'review', 'design-index', 'review-html', 'focus-review-html', 'policy-for-design',
            'design-recommendations', 'focus-context', 'decision'
         design_operation(artifacts, command, args)
-      when 'implementation-escalations', 'record-implementation-discovery'
-        discovery_operation(artifacts, command, args)
+      when 'implementation-escalations', 'record-implementation-discovery', 'prepare-source', 'commit-source'
+        implementation_operation(artifacts, command, args)
       when 'write' then with_count(args, 1..2) { artifacts.write(args[0], json_input(args[1])) }
       when 'capture' then capture(artifacts, args)
       else focus_operation(artifacts, command, args)
       end
     end
 
-    def discovery_operation(artifacts, command, args)
+    def implementation_operation(artifacts, command, args)
+      return with_count(args, 1..2) { SliceGit.new(artifacts.store).prepare(*args) } if command == 'prepare-source'
+
       with_count(args, 0..1) do
         input = json_input(args[0], object_class: UniqueJsonObject)
+        return SourceCommit.new(artifacts).run(input) if command == 'commit-source'
         return artifacts.implementation_escalations(input) if command == 'implementation-escalations'
 
         ImplementationDiscoveries.new(artifacts).register(input)
@@ -166,6 +173,7 @@ module ComprehensionWorkflow
       when 'serve-review' then serve_review(artifacts, args)
       when 'completion-html', 'serve-completion-review', 'completion-feedback'
         completion_operation(artifacts, command, args)
+      when 'completion-markdown' then with_count(args, 2) { CompletionReview.new(artifacts).export_markdown(*args) }
       when 'completion-answer'
         with_count(args, 1..2) do
           CompletionReviewState.new(artifacts).answer(args[0], json_input(args[1], object_class: UniqueJsonObject))

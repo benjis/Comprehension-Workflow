@@ -6,9 +6,15 @@ The workflow starts with a selected Implementation Slice. The human reviews its 
 
 - Give your coding agent access to the target project. Load the `comprehension-workflow` Skill using your agent's skill discovery, or ask the agent to read its [entry file](../SKILL.md) directly. Supply the target project and the slice's goal and scope. Write code, tests, and workflow artifacts in the target project.
 - Store the files defined in the [Artifact Contract](../../../../templates/artifact-contract.md) under `.comprehension-workflow/implementation-slices/<slice-id>/` in the target project. The contract defines the base for each relative path so later sessions can locate the same design, source, and evidence.
-- For a new slice, use `create` with the chosen ID and metadata before drafting. In a new session for an existing slice, use `resume` with the same target project and slice ID. Follow the [resume procedure](#resume-after-an-interruption) and load instructions for each phase as you enter it.
+- For a new slice, choose its [source workspace](#source-workspace), then use `create` with the chosen ID and metadata before drafting. In a new session for an existing slice, use `resume` with the same checkout and slice ID. Follow the [resume procedure](#resume-after-an-interruption) and load instructions for each phase as you enter it.
 
 The agent needs access to the project files and a runner for the Ruby CLI. The browser is the primary Design Review surface. The Design Review Skill documents the waiting and recovery procedure and the historical text-only path. Independent Verification can use a subagent or a separate fresh session.
+
+### Source workspace
+
+For a new slice, resolve the target Git repository root and inspect its status and registered worktrees. Choose an unused sibling or other dedicated path and run `prepare-source WORKTREE [BASE_BRANCH]` before creating any slice records. It opens `feat/implementation/<slice-id>` in a separate worktree or reuses the current checkout if it is already on that branch. For a new branch it uses the selected integration branch or the configured remote default. If the intended base is unclear, ask the developer for the branch. The command leaves the starting checkout and its edits in place.
+
+Use the returned `project` for both code and every Artifact CLI command. Retain this location and the slice ID for handoff. If the slice branch is already checked out elsewhere, the command returns its location. Confirm that it contains the intended slice and that no other agent is using it before resuming there. An unattached existing branch can be opened at its existing tip. If this slice's records already exist, resume where they are saved. Keep historical records and uncommitted work in place and use the snapshot path if safe Git isolation is unavailable. Use `create` only for a new slice ID.
 
 ## Artifact CLI
 
@@ -25,10 +31,11 @@ Keep that prefix and replace `status` with the operation you need. All artifact 
 | --- | --- |
 | `version` or `--version` | Print the checkout or installed runtime version directly from its `VERSION` file. No project or slice arguments are needed. |
 | `create FILE` | Save the goal and scope under a new slice ID. An existing ID produces an error. |
+| `prepare-source WORKTREE [BASE_BRANCH]` | Open the dedicated slice branch without switching the starting checkout, or report why a snapshot may be needed. |
 | `resume` | Validate the history of an existing slice and return its next action. |
 | `draft VERSION FILE` | Save the exact Markdown bytes. The result includes the computed SHA-256. |
 | `review VERSION` | Create or read the checked review. Present the exact saved draft and retain the returned SHA-256 for the decision. |
-| `design-index VERSION EXPECTED_SHA256` | Validate and print the Block and Rationale locations in a saved draft as JSON. Use its version and SHA-256 from `draft` or `review`. This query also works on completed slices. |
+| `design-index VERSION EXPECTED_SHA256` | Validate and print the Block, Rationale, and annotation target locations in a saved draft as JSON. Use its version and SHA-256 from `draft` or `review`. This query also works on completed slices. |
 | `review-html VERSION EXPECTED_SHA256 [ASSESSMENTS_FILE\|-]` | Render the offline C1/C2 preview on standard output. Supply B3 assessments to preview Block Focus. For a live typed Design Review use `serve-review`. |
 | `focus-review-html VERSION EXPECTED_SHA256 [ASSESSMENTS_FILE\|-]` | Render the typed offline review from its prepared Basis. Supply assessments only to preview a version without a prepared Basis. |
 | `prepare-focus-review VERSION EXPECTED_SHA256 ASSESSMENTS_FILE\|-` | Save the checked Basis and render a pending offline review with Submit Review. |
@@ -48,8 +55,9 @@ Keep that prefix and replace `status` with the operation you need. All artifact 
 | `focus-context [JSON_FILE\|-]` | Read B3 assessments for a design reviewed with a frozen Policy and print its typed Focus Targets and checked recommendation basis. This query does not save selections. |
 | `implementation-escalations [JSON_FILE\|-]` | Check implementation findings for the current in-progress attempt and print their levels and suggested next action. |
 | `record-implementation-discovery [JSON_FILE\|-]` | Check and register one compatible Summary or Walkthrough discovery for the current attempt. |
-| `decision VERSION PRESENTED_SHA approve\|reject FILE` | Save an explicit human decision for the presented review. Supply a JSON object with `human_response`, `reason` for rejection, and the presented `policy_sha256` for a snapshot-backed review. |
+| `decision VERSION PRESENTED_SHA approve\|feedback\|reject FILE` | Save an explicit human decision for the presented review. Supply a JSON object with `human_response`, `reason` for rejection, annotations or `overall_feedback` for feedback, and the presented `policy_sha256` for a snapshot-backed review. |
 | `write ARTIFACT_PATH FILE` | Save and check a JSON artifact in the [contract layout](../../../../templates/artifact-contract.md). Use the same path to finalize an unfinished plan, attempt, or block. |
+| `commit-source FILE` | Test and commit the exact selected paths in an in-progress attempt, then return the checked Git identity or a snapshot fallback reason. |
 | `capture OUTPUT_PATH ID CWD [--source JSON_FILE] -- EXECUTABLE [ARGS]` | Run a noninteractive command in a project-relative working directory. Supply the current source identity for an in-progress implementation attempt. Verification uses the ready candidate's recorded source. |
 | `evidence ARTIFACT_PATH FILE` | Preserve a supplemental evidence file under the implementation or verification attempt. |
 | `status` | Read the checked phase, next action, and relevant artifact paths. |
@@ -125,7 +133,7 @@ Keep schema keys, enum values, IDs, and paths as defined in the Artifact Contrac
 | Phase | Instructions | When to advance |
 | --- | --- | --- |
 | Design | [Design Skill](../../comprehension-design/SKILL.md) | The complete draft is saved and ready for Design Review to present. |
-| Design Review | [Design Review Skill](../../comprehension-design-review/SKILL.md) | The human explicitly approved the presented design, and the saved decision matches the draft hash. Clarification leaves the same design pending. A recorded rejection with a reason returns to Design. |
+| Design Review | [Design Review Skill](../../comprehension-design-review/SKILL.md) | The human explicitly approved the presented design, and the saved decision matches the draft hash. Submitted feedback, including clarification, returns to Design for a minor revision. Rejection with a reason returns to Design for a major revision. |
 | Requirement Extraction | [Requirement Extraction Skill](../../comprehension-requirements/SKILL.md) | The requirements are saved, each with its source location in the Approved Design. |
 | Test Preparation | [Test Preparation Skill](../../comprehension-test-preparation/SKILL.md) | Test intents and actual test references or explicit gaps are saved. The referenced tests are ready. |
 | Implementation | [Implementation instructions](#implementation) | Code, tests, and the implementation record are saved. A source revision or snapshot is ready for independent verification. |
@@ -136,10 +144,48 @@ Before advancing, read back the phase's files and check the required content and
 
 ## Implementation
 
-1. Read the Approved Design, requirements, test plan, Acceptance Tests, and target project's coding conventions. Confirm that the approval still matches the saved design, then implement from the saved test intents.
+1. Read the Approved Design, requirements, test plan, Acceptance Tests, and target project's coding conventions. Confirm that the approval still matches the saved design.
 2. Work within the approved responsibilities and behavior. Choose local code organization and private helpers as needed. If progress requires changing a significant design decision or observable behavior, save a Design Defect and return to Design for a new approval.
-3. Save the in-progress attempt before capturing tests. Assess meaningful decisions as they arise and register eligible discoveries through [Implementation escalation](#implementation-escalation). Prepare the source identity for the workspace you are about to test and pass it with `capture --source JSON_FILE`. If implementation or repair was interrupted, resume and inspect the actual changes and capture progress.
-4. Reconcile discoveries and captures before marking the attempt ready. Include source, tests, and significant choices in the [Implementation Record](../../../../templates/artifact-contract.md#implementation), then hand the candidate to the independent verifier. For a repair, include the changes and the findings they address.
+3. Save the in-progress attempt before changing behavior or capturing tests. Follow [test-driven development](#test-driven-development) for suitable executable behavior in initial and repair attempts. Assess meaningful decisions as they arise and register eligible discoveries through [Implementation escalation](#implementation-escalation). If implementation or repair was interrupted, resume and inspect the actual changes and capture progress.
+4. Run the full relevant test suite, including the prepared executable Acceptance Tests, against the final candidate. Once the required tests pass, run the [Commit Gate](#commit-gate). Use the resulting Source Identity with `capture --source JSON_FILE` to save the required test results against that exact candidate.
+5. Reconcile discoveries and captures before marking the attempt ready. Include source, tests, significant choices, and [test execution evidence](#test-execution-evidence) in the [Implementation Record](../../../../templates/artifact-contract.md#implementation), then hand the candidate to the independent verifier. For a repair, include the changes and the findings they address.
+
+### Test-driven development
+
+Acceptance Tests prepared in Test Preparation check whether the candidate satisfies the Approved Design. Test-driven development guides how you build or repair that candidate, one behavior at a time. Use the target project's test tools and conventions.
+
+1. **Select a behavior.** Pick a small, meaningful increment based on the Approved Design and its saved Behavioral Requirements. Choose a stable public boundary (a Test Seam) where a caller or user can observe the result. Reuse a prepared Acceptance Test when it can show the increment clearly, such as detecting a duplicate email. Otherwise, add a focused test where it helps, such as a component test for a validation rule. Avoid duplicating coverage or mapping tests one-to-one to Logical Blocks. Assert observable behavior and keep private helpers and incidental structure out of the test. Preserve the approved expectations.
+2. **RED.** Before implementing the behavior, run the selected Acceptance Test or write and run the focused test. Read the output and confirm the test ran and failed because the specific expected behavior was missing or incorrect. Fix syntax errors, missing test dependencies, and setup problems before counting a failure as RED. If the test already passes, record existing coverage if the behavior is already present. If the test misses the behavior, refine the test and rerun it before proceeding.
+3. **GREEN.** Implement the smallest production change that satisfies the test. Rerun the same test and observe it pass. Keep unrelated changes out of the increment.
+4. **REFACTOR.** With the test passing, improve the implementation where it helps and preserve observable behavior. Rerun the affected tests and observe them pass after any refactor. Continue directly if no cleanup is needed.
+5. **Repeat.** Move to the next behavior and repeat the cycle until the approved requirements are implemented. Run the full relevant suite, including prepared executable Acceptance Tests, against the final candidate before recording the result. Report any checks that could not run.
+
+Choose the test or check that fits the behavior. Configuration may need a validator or integration test. UI and infrastructure behavior may need an integration test. Characterization tests can establish a baseline in legacy code, and a regression test can demonstrate a defect before its fix. For an increment where a meaningful test-first cycle is impractical, such as a prose-only change or an unavailable test environment, explain the specific limitation and perform the strongest available check. Report what was checked and what remains unverified. An exception applies only to the affected increment. Claim a test-first cycle only when you observed the intended failure before changing the behavior and observed the test pass afterward.
+
+### Commit Gate
+
+Review the working and staged changes, then list the exact slice-owned files and the full scope required to check the candidate. Include the source, tests, setup and configuration used to verify it. Prefer a scope of `["."]` in a clean dedicated checkout so changes anywhere in the project invalidate live evidence. Use a narrower scope only when it covers every project input used by the checks and outside changes cannot affect the results. If the scope is unclear, ask the developer to identify it.
+
+Run `commit-source FILE` while the attempt is in progress. Supply a JSON object such as:
+
+```json
+{
+  "paths": ["lib/importer.rb", "spec/importer_spec.rb"],
+  "scope": ["."],
+  "message": "Implement contact importer",
+  "test_commands": [["bundle", "exec", "rspec", "spec/importer_spec.rb"]]
+}
+```
+
+Use project-root-relative file paths, including deletions. Supply the required test commands as argument arrays run from the project root. An empty list is allowed when the Test Plan contains no executable tests. The gate checks for unrelated staged changes and partially staged files, runs the tests, stages only the selected paths, and compares the commit with the checked candidate. It returns `{"source": {...}}` with the full Git commit ID and its scope. An existing matching commit is reused. Extract the inner `source` object for `capture --source` and save it unchanged in the ready attempt. Keep interim test results as diagnostics and use the passing captures from this identity in `test_runs`.
+
+A `file_manifest` fallback is supported for non-Git projects, legacy checkouts, conflicting staged work, ignored source, and other unsuitable Git states. Build and retain the [manifest and snapshot](../../../../templates/artifact-contract.md#implementation) for the same scope and use them for candidate captures and verification. If a test fails, fix the candidate before proceeding. If Git rejects the commit, preserve the selected staged files and report the cause. The developer can resolve the Git configuration, hook, or permission issue, or continue with a snapshot of the checked candidate. If a hook or concurrent edit produces an unexpected commit, stop and inspect the result with the developer before recording any identity. Leave unrelated changes, Git configuration and hooks in place. Local commit authorization is limited to the current slice.
+
+### Test execution evidence
+
+- As you go, retain representative RED and GREEN outputs with the existing `capture` command. Supply the source identity of the workspace being tested with `capture --source JSON_FILE` and use a fresh log path for each fresh run. Inspect the captured output and the child process's `exit_code`. Keep interim captures as attempt-local diagnostics.
+- In the Implementation Record's existing `summary`, name the behaviors developed test-first and link representative output paths with the observed failure reason and subsequent pass. Include any justified exceptions and the outcome of alternative checks. Report missing execution evidence explicitly, including when resuming. Tests that exist or pass now cannot establish that an earlier RED run happened.
+- Use `test_runs` for actual runs against the final candidate, including the full relevant suite and any failed results from that candidate. Earlier captures may refer to a different source, so cite them in the summary. Independent Verification performs its own checks of the candidate against the Approved Design.
 
 ### Comprehension delivery
 
@@ -206,6 +252,6 @@ If a report has several kinds of findings, address Design Defect or any Unresolv
 **Resume Comprehension Workflow** continues an existing project and slice. Run `resume` with that identity before relaunching or repeating any step. The saved records remain authoritative if a review process or its stdout is lost.
 
 1. Read `slice.json` to confirm the goal and scope. If `completion.json` exists, check that its references lead to the design as approved, the source actually verified, and the evidence. Use the saved `human_review` action to continue [Interactive Completion Review](#interactive-completion-review).
-2. Use the latest checked design reported by the controller. Address any open [block](../../../../templates/artifact-contract.md#design-defects-and-blocks) first. A rejection or recorded Design Defect leads to a new draft based on the saved reason. At `design_review / decide`, answer the saved records referenced by `unanswered_clarifications` first. Otherwise, continue an available review session or reopen the exact pending draft with its valid Focus Basis.
+2. Use the latest checked design reported by the controller. Address any open [block](../../../../templates/artifact-contract.md#design-defects-and-blocks) first. Use the `feedback` decision path for a minor revision and the `rejection` or `design_defect` path for a major revision. At `design_review / decide`, answer any historical records referenced by `unanswered_clarifications` first. Otherwise, continue an available review session or reopen the exact pending draft with its valid Focus Basis.
 3. If the current design has been approved and its hash matches, find the first unmet exit condition. Before initial implementation, use the latest requirements for the current design and the latest test plan based on those requirements. Resume any unfinished preparation. Once an implementation attempt exists, resume it if it is in progress. If the latest attempt is ready, look for the latest independent report that references it and matches its source identity. Verify if no report matches. Follow the outcome of a matching report.
 4. Each implementation and verification record references the exact requirements and test plan it used. Save revisions as new records so earlier reports retain their original references. If the source or tests in scope change, save a new candidate and source identity before verifying again.

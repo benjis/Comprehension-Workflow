@@ -10,4 +10,13 @@
     <dt>Design SHA-256</dt><dd><%= escape(@design.fetch('sha256')) %></dd>
   </dl>
 </details>
-<%= HumanReviewLayout.decision_form(TypedReviewFocus::FORM) if @typed_focus.submission_enabled %>
+<% if @annotations -%>
+  <section id="annotation-overview" aria-labelledby="annotation-overview-title" hidden>
+    <header>
+      <h2 id="annotation-overview-title">Draft annotations</h2>
+      <button type="button" id="discard-annotations">Discard all annotations</button>
+    </header>
+    <ul id="annotation-list"></ul>
+  </section>
+  <%= HumanReviewLayout.decision_form(TypedReviewFocus::FORM) %>
+<% end -%>

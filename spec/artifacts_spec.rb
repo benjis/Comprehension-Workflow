@@ -2,6 +2,7 @@
 
 require 'tmpdir'
 require_relative '../lib/comprehension_workflow/artifacts'
+require_relative '../lib/comprehension_workflow/source_commit'
 
 RSpec.describe ComprehensionWorkflow::Artifacts do
   let(:artifacts) { described_class.new(@project, 'example') }
@@ -568,6 +569,118 @@ RSpec.describe ComprehensionWorkflow::Artifacts do
     expect(run).to include('source' => candidate['source'], 'exit_code' => 0)
     File.write(File.join(@project, 'spec/example_spec.rb'), 'changed')
     expect { capture }.to raise_error(error, /source.*current workspace/)
+  end
+
+  context 'with the Git commit gate' do
+    let(:gate) { ComprehensionWorkflow::SourceCommit.new(artifacts) }
+    let(:test_file) { 'spec/example_spec.rb' }
+    let(:command) { [RbConfig.ruby, '-S', 'rspec', test_file] }
+    let(:input) do
+      { 'paths' => [test_file], 'scope' => ['spec/'], 'message' => 'Implement selection output',
+        'test_commands' => [command] }
+    end
+
+    before do
+      git('init', '-qb', 'integration')
+      git('config', 'user.name', 'Fixture')
+      git('config', 'user.email', 'fixture@example.test')
+      git('config', 'commit.gpgsign', 'false')
+      git('config', 'core.hooksPath', '.git/hooks')
+      File.write(File.join(@project, 'notes'), 'base')
+      git('add', 'notes')
+      git('commit', '-qm', 'Integration base')
+      git('switch', '-qc', 'feat/implementation/example')
+      prepare_plan
+      artifacts.write("#{base}/implementation/1.json", attempt)
+    end
+
+    def commit_source
+      cli = File.expand_path('../bin/comprehension-artifacts', __dir__)
+      stdout, stderr, status = Open3.capture3(RbConfig.ruby, cli, '--project', @project, '--slice', 'example',
+                                              'commit-source', stdin_data: JSON.generate(input))
+      raise stderr unless status.success?
+
+      JSON.parse(stdout).fetch('source')
+    end
+
+    it 'tests and commits only selected files, then verifies the pinned candidate and detects drift' do
+      refs = git('for-each-ref', '--format=%(refname):%(objectname)')
+      File.write(File.join(@project, 'notes'), 'unrelated working edit')
+      source = commit_source
+      expect(source).to eq('kind' => 'git_commit', 'scope' => ['spec/'], 'commit' => git('rev-parse', 'HEAD'))
+      expect(source.fetch('commit')).to match(/\A[0-9a-f]{40,64}\z/)
+      expect(git('diff-tree', '--no-commit-id', '--name-only', '-r', 'HEAD')).to eq(test_file)
+      expect(git('show', 'HEAD:notes')).to eq('base')
+      expect(File.read(File.join(@project, 'notes'))).to eq('unrelated working edit')
+      expect(git('for-each-ref', '--format=%(refname):%(objectname)').lines.grep_v(%r{feat/implementation}))
+        .to eq(refs.lines.grep_v(%r{feat/implementation}))
+      expect(git('rev-list', '--parents', '-1', 'HEAD').split.size).to eq(2)
+      expect(commit_source).to eq(source)
+
+      output = "#{base}/implementation/1/ready.log"
+      run = ComprehensionWorkflow::CommandCapture.new(store).run(output, 'RUN-001', '.', command, source:)
+      candidate = ready_candidate(source:, test_runs: [run])
+      verification = capture
+      expect(verification).to include('source' => source, 'exit_code' => 0, 'passed' => 1)
+      artifacts.write("#{base}/verification/1.json", report(candidate, verification))
+      expect(artifacts.status).to include('action' => 'record_completion')
+      expect { gate.run(input) }.to raise_error(error, /in-progress/)
+
+      File.write(File.join(@project, test_file), 'drift')
+      expect(artifacts.status).to include('action' => 'refresh_candidate')
+      expect { capture }.to raise_error(error, /source.*current workspace/)
+    end
+
+    it 'preserves unrelated staged and unstaged versions and accepts a manifest fallback' do
+      head = git('rev-parse', 'HEAD')
+      File.write(File.join(@project, 'notes'), 'staged')
+      git('add', 'notes')
+      File.write(File.join(@project, 'notes'), 'unstaged')
+
+      expect(gate.run(input)).to include('fallback' => 'file_manifest', 'reason' => /Unrelated staged/)
+      expect(git('rev-parse', 'HEAD')).to eq(head)
+      expect(git('show', ':notes')).to eq('staged')
+      expect(File.read(File.join(@project, 'notes'))).to eq('unstaged')
+      candidate = ready_candidate
+      expect(capture).to include('source' => candidate.fetch('source'), 'exit_code' => 0)
+    end
+
+    it 'leaves HEAD and the index alone when required tests fail or modify the candidate' do
+      head = git('rev-parse', 'HEAD')
+      input['test_commands'] = [[RbConfig.ruby, '-e', 'exit 1']]
+      expect { gate.run(input) }.to raise_error(error, /Required test command failed/)
+      input['test_commands'] = [[RbConfig.ruby, '-e', "File.write('#{test_file}', 'changed')"]]
+      expect { gate.run(input) }.to raise_error(error, /Candidate files changed/)
+      expect(git('rev-parse', 'HEAD')).to eq(head)
+      expect(git('diff', '--cached', '--name-only')).to be_empty
+    end
+
+    it 'honors a rejecting commit hook and leaves the attempt in progress' do
+      hook = File.join(@project, '.git/hooks/pre-commit')
+      File.write(hook, "#!/bin/sh\necho 'fixture rejected commit' >&2\nexit 1\n")
+      File.chmod(0o755, hook)
+      head = git('rev-parse', 'HEAD')
+      expect { gate.run(input) }.to raise_error(error, /fixture rejected commit/)
+      expect(git('rev-parse', 'HEAD')).to eq(head)
+      expect(artifacts.status).to include('action' => 'resume_attempt')
+    end
+
+    it 'withholds the identity when a hook changes the committed tree' do
+      hook = File.join(@project, '.git/hooks/pre-commit')
+      File.write(hook, "#!/bin/sh\necho hook-change > notes\ngit add -- notes\n")
+      File.chmod(0o755, hook)
+
+      expect { gate.run(input) }.to raise_error(error, /created commit differs/)
+      expect(git('show', 'HEAD:notes')).to eq('hook-change')
+      expect(store.record("#{base}/implementation/1.json")).not_to have_key('source')
+    end
+
+    it 'falls back for an ignored path and refuses unrelated branch commits' do
+      File.write(File.join(@project, '.git/info/exclude'), "#{test_file}\n")
+      expect(gate.run(input)).to include('fallback' => 'file_manifest', 'reason' => /ignored/)
+      git('switch', '-q', 'integration')
+      expect(gate.run(input)).to include('fallback' => 'file_manifest', 'reason' => /slice branch/)
+    end
   end
 
   def git(*args)

@@ -2,6 +2,7 @@
 
 require_relative 'policy_snapshot'
 require_relative 'focus_records'
+require_relative 'design_feedback'
 
 module ComprehensionWorkflow
   # Checks the structure and cross-record links for each artifact type.
@@ -110,7 +111,7 @@ module ComprehensionWorkflow
       PolicySnapshot.check_decision(check(record['review']), record)
       text(record, 'human_response')
       timestamp(record, 'recorded_at')
-      text(record, 'reason') if enum(record, 'decision', %w[approve reject]) == 'reject'
+      DesignFeedback.new(@store, record.fetch('design')).validate(record)
     end
 
     def check_clarification(record, base)
@@ -187,15 +188,15 @@ module ComprehensionWorkflow
       binding = { 'source' => record['source'], 'implementation' => "#{directory}.json" }
       @evidence.runs(items(record, 'test_runs'), directory, binding, live: live)
       @source.validate!(record['source'])
-      check_test_scope(plan, record['source'])
+      check_test_scope(plan, record['source'], live)
     end
 
-    def check_test_scope(plan, source)
-      scopes = source.fetch('scope').map { |path| @store.project_path(path) }
-      plan.fetch('cases').flat_map { |entry| entry.fetch('tests') }.each do |test|
-        filename = @store.project_path(test.fetch('path'))
-        assert(scopes.any? { |base| filename == base || filename.start_with?("#{base}/") },
-               "test is outside of the candidate source scope: #{test['path']}")
+    def check_test_scope(plan, source, live)
+      plan.fetch('cases').flat_map { |entry| entry.fetch('tests') }.map { |test| test.fetch('path') }.each do |path|
+        assert(@source.covers_path?(source.fetch('scope'), path),
+               "test is outside of the candidate source scope: #{path}")
+        assert(!live || source['kind'] != 'git_commit' || @source.includes_file?(source, path),
+               "test is missing from the candidate commit: #{path}")
       end
     end
 

@@ -8,7 +8,7 @@ module ComprehensionWorkflow
   class ReviewServer
     MESSAGES = {
       'approved' => 'Design approval saved.',
-      'clarification_required' => 'Your clarification question was saved. The Coding Agent still needs to answer it.',
+      'feedback_submitted' => 'Design feedback saved. The Coding Agent must prepare the next minor revision.',
       'rejected' => 'Design rejection saved. The Coding Agent must revise the design before proceeding.'
     }.freeze
 
