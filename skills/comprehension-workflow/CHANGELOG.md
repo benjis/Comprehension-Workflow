@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.4.0
+
+### Design and review
+
+- Use the new Structured Behavioral Pseudocode specification to describe expected behavior, important decisions, and failure paths in readable, indented steps.
+- Add inline annotations to concepts, responsibilities, data structures, data flows, rationales, and pseudocode blocks. Use the **Simplify / Remove** and **Split / Decompose** categories to flag where the design needs less complexity or clearer boundaries.
+- **Approve Design** approves the exact draft on screen. **Submit Feedback** records clarifications or localized changes for the next minor draft revision, such as `v1.0 → v1.1`. **Reject with Reason** sends the design back for a major revision, such as `v1.1 → v2.0`. Each revised draft requires explicit approval. New clarification requests use **Submit Feedback**. Previously saved clarification records can still be resumed.
+
+### Implementation and verification
+
+- Use a red, green, refactor cycle for suitable implementation and repair work. Run the relevant acceptance tests against the final candidate and retain test evidence.
+- When Git is usable, work on an isolated `feat/implementation/<slice-id>` branch. The Commit Gate runs required tests and commits only selected changes, or reuses a matching commit. Independent verification uses the full commit SHA. A file manifest and snapshot remain available when Git is unsuitable.
+
+### Completion
+
+- Export the Completion Walkthrough to Markdown with `completion-markdown` after Technical Completion. Read verified source excerpts, explanations, evidence, and known gaps offline.
+
 ## 0.3.1
 
 - Install the self-contained Comprehension Workflow Skill directly with `npx skills add benjis/Comprehension-Workflow`. The package includes the Ruby Controller, templates, policies, and both review pages.
