@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.1
+
+- Add multiple inline annotations to a single Design Review target. Each comment keeps its own category and can be edited or removed individually before submission.
+- Use the updated Design Standard to choose the simplest design that covers the full slice. Check whether existing components can meet the need, and preserve required guarantees and important failure paths when simplifying.
+
 ## 0.4.0
 
 ### Design and review
