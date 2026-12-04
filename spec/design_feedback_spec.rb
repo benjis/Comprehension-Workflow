@@ -81,11 +81,11 @@ RSpec.describe 'Design feedback and revisions' do
     expect(targets(save_review('v1.1', markdown + example))).to eq(targets(@first))
   end
 
-  it 'validates annotation fields, target existence, uniqueness, types, categories and meaningful comments' do
+  it 'validates annotation fields, target existence, types, categories and meaningful comments' do
     row = annotations.first
     invalid = [
       feedback(@first, []).except('overall_feedback'), feedback(@first, []).merge('overall_feedback' => '  '),
-      feedback(@first, nil), feedback(@first, [row, row]), feedback(@first, [row.except('category')]),
+      feedback(@first, nil), feedback(@first, [nil]), feedback(@first, [row.except('category')]),
       feedback(@first, [row.merge('category' => 'invented')]), feedback(@first, [row.merge('comment' => "\u00a0")]),
       feedback(@first, [row.merge('target_id' => 'CONCEPT-999')]),
       feedback(@first, [row.merge('target_type' => 'responsibility')]),

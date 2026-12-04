@@ -173,15 +173,16 @@ RSpec.describe ComprehensionWorkflow::ReviewSubmission do
     expect(store.numbered("#{base}/focus-selections")).to be_empty
   end
 
-  it 'recovers submitted feedback without the server result' do
+  it 'recovers every annotation on the same target without the server result' do
     annotation = { 'target_id' => 'BLOCK-001', 'target_type' => 'logical_block',
                    'category' => 'correct', 'comment' => 'Keep the base letter when removing combining marks.' }
-    message = submit_in_browser(valid.merge('decision' => 'feedback', 'annotations' => [annotation],
+    annotations = [annotation, annotation.merge('comment' => 'Check decomposed input as well.'), annotation.dup]
+    message = submit_in_browser(valid.merge('decision' => 'feedback', 'annotations' => annotations,
                                             'overall_feedback' => clarification.fetch('question')))
     expect(message).to include('Design feedback saved.', 'next minor revision', 'Resume Comprehension Workflow')
     path = "#{base}/decision.json"
     expect(resume_in_new_process).to include('phase' => 'design', 'action' => 'revise', 'feedback' => path)
-    expect(store.record(path)).to include('annotations' => [annotation], 'design' => @design)
+    expect(store.record(path)).to include('annotations' => annotations, 'design' => @design)
     expect(store.numbered("#{base}/focus-selections")).to be_empty
   end
 

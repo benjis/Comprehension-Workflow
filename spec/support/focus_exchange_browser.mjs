@@ -251,12 +251,22 @@ const feedback = await session(feedbackProject, 'feedback', async ({ js, click, 
   await fill(js, 'annotation-comment', 'Keep accent handling in the existing conversion.');
   await click('#annotation-editor button[type=submit]');
 
-  await click('[data-annotate="CONCEPT-002"]');
-  await fill(js, 'annotation-comment', 'Temporary comment.');
+  for (let i = 0; i < 2; i++) {
+    await click('[data-annotate="CONCEPT-001"]');
+    await click('#add-annotation');
+    assert.equal(await js('document.querySelector("#annotation-comment").value'), '');
+    await fill(js, 'annotation-comment', 'Document how accents are detected.');
+    await click('#annotation-editor button[type=submit]');
+  }
+  assert.equal(await js('document.querySelector("[data-annotate=CONCEPT-001]").textContent'), '3');
+  await click('#annotation-list li:nth-child(2) button');
+  assert.equal(await js('document.querySelector("#annotation-comment").value'), 'Document how accents are detected.');
+  await fill(js, 'annotation-comment', 'Document which accents are detected.');
   await click('#annotation-editor button[type=submit]');
-  await click('[data-annotate="CONCEPT-002"]');
+  await click('#annotation-list li:nth-child(3) button');
+  assert.equal(await js('document.querySelector("#annotation-comment").value'), 'Document how accents are detected.');
   await click('#remove-annotation');
-  assert.equal(await js('document.querySelector("[data-annotate=CONCEPT-002]").hasAttribute("data-saved")'), false);
+  assert.equal(await js('document.querySelector("[data-annotate=CONCEPT-001]").textContent'), '2');
 
   await click('#review-outline a[href="#RATIONALE-001"]');
   assert.equal(await js('location.hash'), '#RATIONALE-001');
@@ -267,7 +277,7 @@ const feedback = await session(feedbackProject, 'feedback', async ({ js, click, 
   const { data } = await cdp('Page.captureScreenshot', { format: 'png' });
   await writeFile(join(output, 'annotation-panel.png'), Buffer.from(data, 'base64'));
   await click('#annotation-editor button[type=submit]');
-  assert.equal(await js('document.querySelector("#annotation-list").children.length'), 2);
+  assert.equal(await js('document.querySelector("#annotation-list").children.length'), 3);
 
   await viewport(390, 750);
   await js('document.querySelector("#BLOCK-001").closest("pre").scrollLeft = 100');
@@ -282,7 +292,7 @@ const feedback = await session(feedbackProject, 'feedback', async ({ js, click, 
   await fill(js, 'annotation-category', 'correct');
   await fill(js, 'annotation-comment', 'Keep valid base letters when filtering marks.');
   await click('#annotation-editor button[type=submit]');
-  assert.equal(await js('document.querySelector("#annotation-list").children.length'), 3);
+  assert.equal(await js('document.querySelector("#annotation-list").children.length'), 4);
   assert.equal(await js('document.querySelector("#annotation-panel").hidden'), true);
   await viewport(1280, 840);
   assert.notEqual(await js('getComputedStyle(document.body).transitionDuration'), '0s');
@@ -300,6 +310,8 @@ assert.equal(feedback.record.overall_feedback, 'Keep the normalization approach.
 assert.deepEqual(feedback.record.annotations, [
   { target_type: 'new_concept', target_id: 'CONCEPT-001', category: 'simplify',
     comment: 'Keep accent handling in the existing conversion.' },
+  { target_type: 'new_concept', target_id: 'CONCEPT-001', category: 'simplify',
+    comment: 'Document which accents are detected.' },
   { target_type: 'design_rationale', target_id: 'RATIONALE-001', category: 'clarify', comment: question },
   { target_type: 'logical_block', target_id: 'BLOCK-001', category: 'correct', comment: 'Keep valid base letters when filtering marks.' }
 ]);

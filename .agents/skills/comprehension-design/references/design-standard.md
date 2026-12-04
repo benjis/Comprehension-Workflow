@@ -45,6 +45,25 @@ Do not optimize primarily for token efficiency, minimum document length, or exha
 
 The reader should understand the design without needing to inspect production source code.
 
+### 1.1 Minimum Sufficient, Comprehensible Design
+
+Apply **KISS** and **YAGNI** to the architecture, while keeping the design complete and understandable. Choose the **simplest coherent design that satisfies the current slice and its established constraints**.
+
+- **Minimum:** Introduce only the concepts, responsibilities, data structures, and abstraction layers justified by current requirements, existing architectural contracts, genuine domain distinctions, or concrete quality needs. Do not build flexibility for hypothetical future requirements.
+- **Sufficient:** Cover the full approved scope, including relevant contracts, invariants, important failure paths, and correctness, security, or operational constraints. Simplicity is not permission to omit required behavior or guarantees.
+- **Comprehensible:** Make responsibilities, relationships, and principal execution paths easy for a developer to explain and trace. Avoid indirection that adds mental steps without making the design clearer. Keep useful separations even when they require more code or components.
+
+These principles concern **necessary conceptual complexity**, not the fewest classes, shortest pseudocode, or smallest document. Follow the project's language, existing architecture, and conventions; do not impose a programming paradigm across projects.
+
+Before adding a significant new component, interface, wrapper, pattern, or data structure, apply this decision sequence:
+
+1. **Need:** Identify the current requirement, established constraint, meaningful domain responsibility, or concrete clarity/correctness benefit it serves. If none exists, omit it.
+2. **Reuse:** Check whether an existing component, established project pattern, or native language/platform capability satisfies the need without a new concept. Prefer reuse unless it obscures responsibility or compromises the required behavior.
+3. **Simplify:** Consider a more direct design. Would removing or merging the proposed abstraction materially harm a current requirement, a correctness guarantee, or human comprehension? If not, remove or merge it.
+4. **Complete:** Recheck the simpler design against all requirements and important failure paths. Do not trade away correctness or a meaningful responsibility boundary for fewer components.
+
+A named design pattern, possible future reuse, or a plausible explanation alone does not establish necessity. Conversely, a clear domain concept can be justified by its own responsibility even when it has one implementation or caller. Prefer incremental architectural evolution when later slices provide real evidence for additional abstractions.
+
 ---
 
 ## 2. Required Implementation Slice Design Structure
@@ -85,6 +104,8 @@ Use a compact component diagram when relationships are difficult to explain thro
 
 Do not introduce unnecessary abstractions merely to satisfy a template.
 
+Prefer direct responsibilities and interactions over pass-through layers. For a non-obvious new abstraction, explain what present need would become harder to satisfy if it were removed or merged with an existing component. Do not demand elaborate justification for self-evident domain concepts.
+
 ### 2.3 Data Structures
 
 Describe new or materially changed data structures.
@@ -104,6 +125,8 @@ Do not specify implementation-level representations unless they are part of the 
 
 Do not invent unnecessary fields or anticipate data structures belonging to future slices.
 
+Prefer reusing or extending an existing structure when its ownership and invariants remain clear, rather than introducing a parallel representation without a current need.
+
 ### 2.4 Design Rationale
 
 **Design rationale is mandatory for significant design decisions.**
@@ -117,7 +140,7 @@ Prioritize decisions affecting:
 - State transitions.
 - Concurrency and consistency.
 - Error-handling semantics.
-- Extensibility and meaningful trade-offs.
+- Extensibility required by current scope or established constraints, and meaningful trade-offs.
 - Correctness guarantees.
 
 For each significant decision, communicate:
@@ -136,6 +159,8 @@ Distinguish separate correctness guarantees when they address different failure 
 Explain the required behavior without unnecessarily prescribing low-level implementation mechanisms.
 
 Do not narrate trivial programming decisions or provide exhaustive alternative analyses when they do not improve comprehension.
+
+Do not justify additional layers solely by naming a design pattern or claiming possible future extensibility. Explain the concrete need that the simpler alternative cannot satisfy as clearly or safely today.
 
 ### 2.5 Structured Behavioral Pseudocode
 
@@ -206,6 +231,8 @@ Use naming conventions familiar to the target programming language when helpful.
 Do not implement complete executable method bodies.
 
 Do not enumerate private helper methods unless their responsibilities represent important design decisions.
+
+Do not add public interfaces, services, or wrappers solely to make the pseudocode appear more modular. The documented structure must reflect responsibilities that the design actually needs.
 
 ### 3.3 Use Behavior-Oriented Natural Language
 
@@ -446,12 +473,14 @@ Check:
 1. **Purpose:** Can the reader quickly explain what the slice accomplishes?
 2. **Concepts:** Are the significant new concepts and responsibilities understandable?
 3. **Rationale:** Is it clear why important design decisions were made?
-4. **Mental Model:** Can the reader reasonably predict the structure and behavior of the eventual implementation?
+4. **Mental Model:** Can the reader reasonably predict the structure and behavior of the eventual implementation without unnecessary indirection?
 5. **Control Flow:** Can the reader follow each major path and its outcome in the domain language?
 6. **Correctness:** Are critical guarantees and failure conditions expressed precisely?
 7. **Information Density:** Have routine details been compressed while important reasoning and behavior remain visible?
 8. **Implementation Freedom:** Are significant architecture and required behavior clear enough that the agent can choose the remaining implementation details?
 9. **Verifiability:** Can behavioral requirements and acceptance test scenarios be derived from the design without guessing significant missing requirements?
+10. **Minimum:** Does each non-obvious new component or abstraction serve a present need? Could existing functionality or a simpler arrangement satisfy that need just as clearly?
+11. **Sufficient:** Does the simplified design still cover the complete slice, applicable existing contracts, critical guarantees, and important failure outcomes?
 
 Revise the presentation when necessary.
 
@@ -470,6 +499,7 @@ An Implementation Slice Design is ready for human approval when:
 - Critical behavioral and architectural guarantees are explicit.
 - No material unresolved decision is silently treated as finalized.
 - The design is sufficiently precise to support subsequent implementation and conformance verification.
+- The proposed concepts and abstraction layers have passed the Minimum Sufficient, Comprehensible Design review; no speculative machinery remains, and no required behavior was removed merely to make the design smaller.
 
 The human should be able to understand **what will be built, why it will be built that way, and how its principal behavior will work**, without needing to read production implementation code.
 

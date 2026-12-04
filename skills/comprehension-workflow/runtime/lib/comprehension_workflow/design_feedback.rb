@@ -58,8 +58,8 @@ module ComprehensionWorkflow
       known = DesignBlockIndex.build(design, markdown).fetch('annotation_targets').to_h do |target|
         target.values_at('id', 'target_type')
       end
-      ids = unique_ids(entries, 'target_id')
-      entries.zip(ids).each do |entry, id|
+      entries.each do |entry|
+        id = text(object(entry), 'target_id')
         assert(entry.size == FIELDS.size && (FIELDS - entry.keys).empty?, "Invalid annotation fields for #{id}")
         assert(known.key?(id) && known[id] == entry['target_type'],
                "Unknown annotation target #{id} or incorrect target type")

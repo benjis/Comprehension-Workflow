@@ -28,7 +28,7 @@ body:has(#annotation-panel) #focus-evidence { grid-column: 1 / -1; }
   border-radius: .28rem; background: var(--control-bg); color: var(--ink);
 }
 #annotation-editor textarea { resize: vertical; }
-.annotate, #close-annotation, #remove-annotation, #discard-annotations, #annotation-list button {
+.annotate, #close-annotation, #remove-annotation, #add-annotation, #discard-annotations, #annotation-list button {
   color: var(--teal); border: 1px solid var(--control-rule);
   border-radius: .25rem; background: var(--control-bg);
 }
