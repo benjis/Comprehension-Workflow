@@ -101,7 +101,8 @@ module ComprehensionWorkflow
       Find.find(stage) do |path|
         next if path == stage
 
-        executable = [SkillPackage::CORE, LAUNCHER].include?(path.delete_prefix("#{stage}/"))
+        relative = path.delete_prefix("#{stage}/")
+        executable = [SkillPackage::CORE, SkillPackage::POLICY_LAUNCHER, LAUNCHER].include?(relative)
         mode = File.directory?(path) || executable ? 0o555 : 0o444
         File.chmod(mode, path)
       end

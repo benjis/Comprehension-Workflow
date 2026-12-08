@@ -99,11 +99,17 @@ Save `design`, `approval`, `requirements` (path to the requirements used), `inte
 
 For behavior an executable test cannot cover, record a `gap` with `reason` and `planned_check`. Use an empty `tests` array for an intent covered only by a gap. Every requirement needs at least one intent. Each listed test case must be locatable.
 
+Use this plan for Acceptance Tests. If an in-progress attempt discovers missing coverage of an approved requirement, save a new plan revision with its actual Acceptance Test references, using the same intent and preparation steps. The attempt keeps its starting plan reference while in progress and references the latest prepared plan when saved ready. Prepared plans and earlier reports remain readable by their original paths.
+
 ## Implementation
 
 Save `design`, `approval`, `requirements`, `test_plan` (the last two are file paths), `started_at`, and `status` (`in_progress` or `ready_for_verification`) in `implementation/<n>.json`. Save the starting record for each attempt. A repair attempt also has `responds_to` with the preceding verification `report` path and its `finding_ids`. After a human resolves a block tied to that report, include the resolved block path as `responds_to.block_resolution`.
 
+For a developer-requested behavior-preserving refinement before Completion, start a new attempt with `refines` set to the current conformant source-bound verification path. Keep that reference on ready publication and on any repair attempts for the refinement. Use the existing approved design and keep the prior attempt and report. Record new verification against the refined candidate's own Source Identity. Attempts created without refinement need no `refines` field.
+
 At `ready_for_verification`, add `recorded_at`, `changes` (an array of source or test references), `summary` (significant implementation decisions and repairs), `test_runs` (actual results and output references in the format below), and `source`. Describe planned checks that have yet to run separately. Preserve failed results and use the actual state to decide whether to advance or repair.
+
+Use `summary` for the Unit Testing Assessment and short references to the Acceptance and Unit TDD evidence. Record which tests were prepared first, the observed RED reason and GREEN result, and any already-GREEN baselines. Include test references for meaningful unit coverage or a justified Not Applicable assessment with existing coverage and remaining checks. Use the existing attempt output paths for interim captures. The `test_runs` array refers to actual runs of the final candidate. Include Acceptance and Unit Tests and their required project inputs in the Source Identity.
 
 Use one of the following `source` formats to identify what was checked.
 
@@ -166,7 +172,7 @@ Save the following in `verification/<n>.json`. Use a new report path and number 
 | `design`, `approval`, `requirements`, `test_plan`, `implementation` | The design object and paths to the other files. |
 | `source` | The source identity actually checked. It must match the referenced Implementation Record. If the scope changes, check it again against a matching candidate. |
 | `verifier`, `recorded_at`, `environment` | A traceable identifier for the independent context or subagent, the verification time, and the runtime environment details needed to reproduce it. |
-| `design_review` | Conclusions about requirements coverage, architectural responsibilities, and extra observable behavior after rereading the original design. |
+| `design_review` | Conclusions about requirements coverage, architectural responsibilities, and extra observable behavior after rereading the original design. Include verification of Acceptance and Unit Test obligations and the available test-first evidence. |
 | `test_runs` | Records of commands actually executed. |
 | `checks` | An array of supplementary checks. Each has `id`, `description`, `result` (`passed`, `failed`, or `inconclusive`), and either an artifact-relative `evidence` file or a `source_location` object with project-relative `path` and optional `line`. |
 | `requirements_results` | Each requirement's `requirement_id`, `status` (`verified`, `failed`, or `unverified`), `evidence_ids`, and brief `summary`. |
@@ -240,11 +246,11 @@ Report coverage references are local to that report. Contextual evidence in code
 
 Save `status` (`complete`), `completed_at`, `design`, `approval`, `requirements`, `test_plan`, `implementation`, and the final `verification` path in `completion.json`.
 
-Before saving completion, check that the references are readable, refer to the same Approved Design, and match the hash in the approval record. The test plan must reference the current requirements and trace each requirement to a recorded test intent. Use the current candidate's latest report, which must be `conformant`. Its implementation, requirements, and test plan references must match the completion record. Its source identity must match the Implementation Record, and all required evidence must be locatable. Read back and check the completion record before declaring Complete.
+Save Completion when the developer chooses Finish. Check that the references are readable, refer to the same Approved Design, and match the hash in the approval record. The test plan must reference the current requirements and trace each requirement to a recorded test intent. Use the current candidate's latest report, which must be `conformant`. Its implementation, requirements, and test plan references must match the completion record. Its source identity must match the Implementation Record, and all required evidence must be locatable. Read back and check the completion record before declaring Complete. Walkthrough and comprehension feedback are optional.
 
 Complete seals the slice for phase, capture, and evidence writes. Use `resume`, `status`, or `check` to read and validate it.
 
-`comprehension-delivery VERSION SHA` reports functional conformance and comprehension delivery independently. A completed slice uses the exact Implementation and Verification references in Completion. During repair it uses the newest attempt and only a report about that attempt. Delivery statuses are `not_required`, `delivered`, `partial`, `missing`, `stale`, and `no_valid_focus`, with target results and explanation links when available. A new attempt needs fresh references and a matching independent check. These optional fields add no approval or Completion condition.
+`comprehension-delivery VERSION SHA` reports functional conformance and comprehension delivery independently. A completed slice uses the exact historical Implementation and Verification references in Completion. For the current open design, functional conformance is pending when a conformant report's source no longer matches the workspace. The historical report remains available by its original path. During repair or refinement the query uses the newest attempt and only a report about that attempt. Delivery statuses are `not_required`, `delivered`, `partial`, `missing`, `stale`, and `no_valid_focus`, with target results and explanation links when available.
 
 ### Human comprehension feedback
 

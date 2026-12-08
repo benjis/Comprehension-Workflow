@@ -1,6 +1,10 @@
 # frozen_string_literal: true
 
 require 'tmpdir'
+require 'fileutils'
+require 'json'
+require 'open3'
+require 'rbconfig'
 require_relative '../lib/comprehension_workflow/review_submission'
 
 RSpec.describe 'Design feedback and revisions' do
@@ -167,5 +171,126 @@ RSpec.describe 'Design feedback and revisions' do
     expect(legacy.review('v2.0')).to include('supersedes' => rejection)
     expect(legacy.store.read(rejection)).to eq(original)
     expect(legacy.resume).to include('phase' => 'design_review', 'action' => 'decide')
+  end
+
+  context 'with the shared Personal Policy commands' do
+    let(:policy_file) { File.join(@policy_package, 'policies/design.md') }
+    let(:original_policy) { "# Design preferences\n\nName material assumptions.\n" }
+    let(:table_policy) { "#{original_policy}Use compact tables for field names, types, and meanings.\n" }
+
+    around do |example|
+      Dir.mktmpdir('cw-design-preferences') do |package|
+        @policy_package = File.realpath(package)
+        example.run
+      end
+    end
+
+    def policy_cli(*args, slice: 'contact-import', directory: @policy_package, data: nil)
+      cli = File.expand_path('../bin/comprehension-artifacts', __dir__)
+      Open3.capture3({ 'CW_PERSONAL_POLICY_DIR' => directory }, RbConfig.ruby, cli, '--project', @project,
+                     '--slice', slice, 'personal-policy', *args, stdin_data: data ? JSON.generate(data) : '')
+    end
+
+    def policy_result(*, **)
+      output, stderr, status = policy_cli(*, **)
+      expect(status).to be_success, stderr
+      expect(stderr).to be_empty
+      JSON.parse(output)
+    end
+
+    def approve_design(design)
+      review = artifacts.review(design.fetch('version'))
+      response = { 'human_response' => 'Approve Design', 'policy_sha256' => review.dig('policy_snapshot', 'sha256') }
+      artifacts.decision(*design.values_at('version', 'sha256'), 'approve', response)
+    end
+
+    def write_requirements(design)
+      version = design.fetch('version')
+      record = { 'design' => design, 'approval' => "versions/#{version}/decision.json",
+                 'recorded_at' => Time.now.utc.iso8601,
+                 'requirements' => [{ 'id' => 'BR-001', 'description' => 'Reject invalid contacts',
+                                      'design_location' => 'RESPONSIBILITY-001' }] }
+      artifacts.write("versions/#{version}/requirements/1.json", record)
+    end
+
+    def table_revision
+      comment = annotation('data_structure', 'DATA-STRUCTURE-001', 'clarify',
+                           'I compare fields more easily in a table with field, type, and meaning.')
+      result = submission.submit(feedback(@first, [comment]).except('overall_feedback'))
+      expect(result.fetch('record')).to include('annotations' => [comment])
+
+      table = <<~MARKDOWN.chomp
+        | Field | Type | Meaning |
+        | --- | --- | --- |
+        | name | text | Contact name |
+        | email | text | Identifier used for deduplication |
+      MARKDOWN
+      save_review('v1.1', markdown.sub('A row contains a name and an email.', table))
+    end
+
+    def propose_table_policy
+      request = { 'target' => 'policies/design.md', 'operation' => 'add', 'content' => table_policy }
+      policy_result('propose', data: request)
+    end
+
+    def slice_bytes
+      artifacts.store.persisted_paths.to_h { |path| [path, artifacts.store.read(path)] }
+    end
+
+    it 'keeps approved design history and exposes the accepted preference to the next Design cycle' do
+      FileUtils.mkdir_p(File.dirname(policy_file))
+      File.write(policy_file, original_policy)
+      expect(policy_result('design')).to eq([{ 'path' => policy_file, 'content' => original_policy }])
+
+      revised_design = table_revision
+      expect(artifacts.review('v1.1')).to include('supersedes' => 'versions/v1.0/decision.json')
+      approve_design(revised_design)
+      expect(File.read(policy_file)).to eq(original_policy)
+      expect(artifacts.resume).to include('phase' => 'requirement_extraction', 'action' => 'extract')
+      proposal = propose_table_policy
+
+      _, stderr, status = policy_cli('apply', revised_design.fetch('sha256'), data: proposal)
+      expect(status).not_to be_success
+      expect(stderr).to include('approval digest does not match')
+      expect(File.read(policy_file)).to eq(original_policy)
+
+      write_requirements(revised_design)
+      saved = slice_bytes
+      applied = policy_result('apply', proposal.fetch('approval_sha256'), data: proposal)
+      expect(applied).to include('status' => 'applied')
+      expect(slice_bytes).to eq(saved)
+      expect(artifacts.resume).to include('phase' => 'test_preparation', 'action' => 'prepare', 'version' => 'v1.1')
+
+      next_cycle = ComprehensionWorkflow::Artifacts.new(@project, 'next-import')
+      next_cycle.create(artifacts.store.record('slice.json').merge('slice_id' => 'next-import'))
+      expect(next_cycle.resume).to include('phase' => 'design', 'action' => 'draft')
+      next_policy = policy_result('design', slice: 'next-import')
+      expect(next_policy).to eq([{ 'path' => policy_file, 'content' => table_policy }])
+    end
+
+    it 'can decline a policy suggestion and continue from the same approval' do
+      FileUtils.mkdir_p(File.dirname(policy_file))
+      File.write(policy_file, original_policy)
+      revised_design = table_revision
+      approve_design(revised_design)
+      saved = slice_bytes
+
+      expect(propose_table_policy).to include('before' => original_policy, 'content' => table_policy)
+      expect(File.read(policy_file)).to eq(original_policy)
+      expect(slice_bytes).to eq(saved)
+      write_requirements(revised_design)
+      expect(artifacts.resume).to include('phase' => 'test_preparation', 'action' => 'prepare')
+    end
+
+    it 'advances after a business correction with defaults and no policy proposal' do
+      expect(policy_result('design', directory: nil)).to eq([])
+      submission.submit(feedback(@first, [annotations.last]).except('overall_feedback'))
+      revised_design = save_review('v1.1', revised)
+      approve_design(revised_design)
+      write_requirements(revised_design)
+
+      expect(artifacts.resume).to include('phase' => 'test_preparation', 'action' => 'prepare')
+      expect(Dir.children(@policy_package)).to be_empty
+    end
   end
 end

@@ -36,7 +36,7 @@ module ComprehensionWorkflow
   class ReleaseManagement
     VERSION = /\A(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\z/
     CHANGELOG = 'CHANGELOG.md'
-    PACKAGE = SkillPackage::DIRECTORY
+    PACKAGES = SkillPackage::DIRECTORIES
 
     # @param root [String] repository root
     def initialize(root)
@@ -63,7 +63,7 @@ module ComprehensionWorkflow
         @commands.run(RbConfig.ruby, 'bin/release', '--build')
       end
       validate_checks
-      "Prepared v#{version}. Review and commit VERSION, CHANGELOG.md, and #{PACKAGE} before publishing."
+      "Prepared v#{version}. Review and commit VERSION, CHANGELOG.md, and #{PACKAGES.join(' and ')} before publishing."
     end
 
     # @param version [String] prepared stable SemVer version
@@ -135,7 +135,7 @@ module ComprehensionWorkflow
     end
 
     def release_path?(path)
-      %w[VERSION CHANGELOG.md].include?(path) || path.start_with?("#{PACKAGE}/")
+      %w[VERSION CHANGELOG.md].include?(path) || PACKAGES.any? { |directory| path.start_with?("#{directory}/") }
     end
 
     def release_commit(version)
@@ -161,11 +161,12 @@ module ComprehensionWorkflow
     end
 
     def verify_committed_package(commit)
-      archive = git('archive', '--format=tar', commit, PACKAGE)
+      archive = git('archive', '--format=tar', commit, *PACKAGES)
       committed = Gem::Package::TarReader.new(StringIO.new(archive)).each_with_object({}) do |entry, files|
         files[entry.full_name] = entry.read if entry.file?
       end
-      current = Dir.glob("#{PACKAGE}/**/*", File::FNM_DOTMATCH, base: @root).filter_map do |path|
+      patterns = PACKAGES.map { |directory| "#{directory}/**/*" }
+      current = Dir.glob(patterns, File::FNM_DOTMATCH, base: @root).filter_map do |path|
         file = File.join(@root, path)
         [path, File.binread(file)] if File.file?(file)
       end.to_h

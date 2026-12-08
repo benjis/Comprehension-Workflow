@@ -16,7 +16,7 @@ Comprehension Workflow makes understanding part of the implementation process:
 
 - **Before coding**, review a concrete description of the behavior the agent intends to implement.
 - **During coding**, capture explanations and important decisions as the implementation takes shape, with references to the actual source code.
-- **After verification**, follow a code-aligned walkthrough from the approved design to the finished implementation, then decide whether you're ready to sign off.
+- **After verification**, inspect the actual source or diff, ask questions, request a refinement, or finish.
 
 The goal isn't to make AI write code faster. It's to help human understanding keep pace with AI-generated code.
 
@@ -30,9 +30,10 @@ The goal isn't to make AI write code faster. It's to help human understanding ke
 - [Phase 3: Extract requirements and prepare acceptance tests](#phase-3-extract-requirements-and-prepare-acceptance-tests)
 - [Phase 4: Implement and capture understanding](#phase-4-implement-and-capture-understanding)
 - [Phase 5: Independently verify the implementation](#phase-5-independently-verify-the-implementation)
-- [Phase 6: Walk through the code and sign off](#phase-6-walk-through-the-code-and-sign-off)
+- [Phase 6: Review, refine, or finish](#phase-6-review-refine-or-finish)
 - [How it fits into your development process](#how-it-fits-into-your-development-process)
 - [Quick start](#quick-start)
+- [On-demand code walkthroughs](#on-demand-code-walkthroughs)
 - [Feedback and support](#feedback-and-support)
 
 ## Why another workflow?
@@ -83,9 +84,9 @@ The same principle applies at completion. Instead of stopping at "here's what I 
 
 ## The workflow at a glance
 
-Comprehension Workflow has two primary human review points: **Design Review** and **Completion Review**.
+The developer approves the design first and chooses what to do with the verified implementation later.
 
-But the value doesn't come from adding two approval buttons to an otherwise autonomous process. It comes from the work between those reviews: extracting behavioral requirements, preparing acceptance tests, capturing source-aligned explanations, reconciling those explanations with the final code, and independently checking the result.
+Between those decisions, the workflow extracts behavioral requirements, prepares acceptance tests, records requested explanations, and independently verifies the implementation.
 
 ```mermaid
 flowchart TB
@@ -97,21 +98,21 @@ flowchart TB
     F[Implement code and capture explanations]
     G[Reconcile explanations with final source]
     H[Independently verify design conformance and evidence]
-    I[Deliver code-aligned walkthrough]
-    J[Human Completion Review]
-    Z([Confirm understanding and record sign-off])
+    I[Review verified source or diff]
+    J[Refine and test on the current branch]
+    Z([Finish])
 
     A --> B --> C
     C -->|Approved| D
     D --> E --> F --> G --> H
     H -->|Conformant| I
-    I --> J
-    J -->|Understood| Z
+    I -->|Refine| J --> H
+    I -->|Finish| Z
 ```
 
-**The workflow begins with the amount of change you choose to understand and ends with your decision to sign off on that understanding.**
+**The workflow begins with the slice you choose and ends when you choose Finish on current verified source.**
 
-The diagram shows the normal path. Design questions or rejection lead to another design revision. Implementation problems lead to repair and re-verification. A design defect returns to Design Review. If something remains unclear at Completion Review, sign-off can stay pending.
+Design questions or rejection lead to another design revision. Implementation problems lead to repair and re-verification. Changes to the approved contract return to Design Review.
 
 Under normal conditions, the developer participates primarily at the two review points. The agent drives the intermediate stages, but those stages are not an opaque black box.
 
@@ -187,15 +188,11 @@ Next, the agent defines **Acceptance Criteria** and prepares **Acceptance Tests*
 
 If a behavior cannot be covered by an executable test, the workflow calls for that limitation to be recorded along with an alternative verification approach.
 
-This is closer to **Acceptance Test–Driven Development (ATDD)** than conventional unit-test-focused TDD: establish what successful behavior looks like before implementing it.
-
-Comprehension Workflow doesn't require tests for every internal method, prescribe a particular test framework, or depend on Cucumber-style specifications.
-
-**The point isn't to maximize the number of tests. It's to make sure the important behaviors and constraints in the approved design have a way to be checked.**
-
-By turning the approved design into traceable acceptance expectations before implementation, the workflow helps reduce the risk of quietly dropping important behavior along the way.
+The prepared Acceptance Tests define observable success and follow their Behavioral Requirements into Implementation. The project chooses its test framework and conventions.
 
 ## Phase 4: Implement and capture understanding
+
+For genuinely new executable behavior, Implementation uses mandatory **RED → GREEN → REFACTOR** at both test levels. Reuse the prepared Acceptance Tests and write focused Unit Tests in small batches for independently testable component behavior. Record already-passing tests as a baseline. When additional Unit Tests are unnecessary, document why and show which checks support that assessment. Independent Verification reviews both levels and runs the applicable suites against the same source version as the candidate.
 
 This is one of the central ideas behind Comprehension Workflow:
 
@@ -262,9 +259,15 @@ If verification identifies an implementation problem, the workflow returns to re
 
 **Passing functional verification and successfully delivering an explanation the developer can understand are separate outcomes.**
 
-## Phase 6: Walk through the code and sign off
+## Phase 6: Review, refine, or finish
 
-After functional verification, the agent normally opens a **Completion Walkthrough** in the browser when usable walkthrough material is available. A static HTML version can also be generated for offline reading.
+After verification, the agent shows the checked version, important changes, and actual source or diff. You can ask it to **Review / Explain**, **Refine**, or **Finish**. A readability refinement that preserves the approved contract uses the existing tests and gets a fresh independent verification. You can finish without a walkthrough or comprehension sign-off.
+
+If your feedback reveals a reusable preference, the agent can propose a [Personal Comprehension Policy change](.agents/skills/comprehension-workflow/references/personal-comprehension-policy.md#grow-a-personal-policy). You decide whether to accept, edit, or decline it.
+
+### Optional Completion Walkthrough
+
+If you request the existing **Completion Walkthrough**, the agent can open it in the browser or generate an offline copy when the material is available.
 
 This isn't simply a list of modified files, completed tasks, and test results.
 
@@ -351,7 +354,19 @@ Start a new agent session in the target project and invoke the Skill. For exampl
 
 If your agent needs help finding the Skill, give it the installed `SKILL.md` path. The browser must be able to reach the controller's loopback review URL. A local agent and browser are the simplest setup. If the browser does not open automatically, use the URL the controller prints.
 
-The package is tested with Skills CLI 1.9.1 in project and global scopes, using both link and copy modes. These tests verify installation and controller execution. End-to-end workflow behavior in each agent host has yet to be verified.
+To use your own design and coding preferences, copy the [Personal Comprehension Policy starter](examples/personal-comprehension-policy/README.md) to a directory you own and make `CW_PERSONAL_POLICY_DIR` available to the agent's command runner. The [policy guide](.agents/skills/comprehension-workflow/references/personal-comprehension-policy.md) describes which files each phase reads and how the workflow handles conflicts.
+
+The packages are tested with Skills CLI 1.9.1 in project and global scopes, using both link and copy modes. These tests verify installation and command execution. End-to-end workflow behavior in each agent host has yet to be verified.
+
+### On-demand code walkthroughs
+
+Install [`comprehension-walkthrough`](.agents/skills/comprehension-walkthrough/SKILL.md) on its own with `npx skills add benjis/Comprehension-Workflow --skill comprehension-walkthrough`. To try it from a development checkout, pass that checkout's path in place of `benjis/Comprehension-Workflow`. You can also give your agent the installed Skill entry directly.
+
+> Use Comprehension Walkthrough to explain `Invoice#total`, especially what it returns for an empty invoice.
+
+> Walk me through the staged diff and show which state changes matter.
+
+The Skill reads the actual source and explains it in the conversation. It accepts files, methods, selected code, commits, diffs, and Workflow slices. The same standard applies to Workflow's **Review / Explain** action. A walkthrough is read-only by default. If you use a [Personal Policy package](examples/personal-comprehension-policy/README.md), `policies/walkthrough.md` can guide the explanation. You can explicitly accept a proposed edit to save reusable feedback.
 
 ### Migrate a legacy 0.3.x installation
 
@@ -367,7 +382,7 @@ Workflow records created under `.comprehension-workflow/` in your target project
 
 ### Build and check the package
 
-`ruby bin/release --build` regenerates `skills/comprehension-workflow/` from the development Skills and Ruby sources. Include the generated files with source changes. CI runs `ruby bin/release --check` to detect differences. With the development bundle and Node installed, run `CW_SKILLS_CLI_TEST=1 bundle exec rspec spec/skill_package_spec.rb` to verify installation in isolated temporary directories.
+`ruby bin/release --build` regenerates `skills/comprehension-workflow/` and `skills/comprehension-walkthrough/` from the development Skills and Ruby sources. Include the generated files with source changes. CI runs `ruby bin/release --check` to detect differences. With the development bundle and Node installed, run `CW_SKILLS_CLI_TEST=1 bundle exec rspec spec/skill_package_spec.rb` to verify installation in isolated temporary directories.
 
 ## Feedback and support
 

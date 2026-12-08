@@ -11,11 +11,19 @@ module ComprehensionWorkflow
   class SkillPackage
     NAME = 'comprehension-workflow'
     DIRECTORY = "skills/#{NAME}".freeze
+    WALKTHROUGH_NAME = 'comprehension-walkthrough'
+    WALKTHROUGH_DIRECTORY = "skills/#{WALKTHROUGH_NAME}".freeze
+    DIRECTORIES = [DIRECTORY, WALKTHROUGH_DIRECTORY].freeze
     LAUNCHER = 'runtime/bin/comprehension-artifacts'
     CORE = "#{LAUNCHER}-core".freeze
-    PHASES = %w[workflow design design-review requirements test-preparation verification].freeze
+    POLICY_LAUNCHER = 'runtime/bin/comprehension-personal-policy'
+    PHASES = %w[workflow design design-review requirements test-preparation verification walkthrough].freeze
     ENTRY = ".agents/skills/#{NAME}/SKILL.md".freeze
+    WALKTHROUGH_ENTRY = ".agents/skills/#{WALKTHROUGH_NAME}/SKILL.md".freeze
     GUIDE = "references/#{NAME}/references/implementation-workflow.md".freeze
+    POLICY_GUIDE = ".agents/skills/#{NAME}/references/personal-comprehension-policy.md".freeze
+    POLICY_RUNTIME = %w[artifact_error artifact_store personal_policy personal_policy_command record_fields
+                        source_identity unique_json_object].freeze
     CHECKSUMS = 'SHA256SUMS'
 
     # @param source [String] absolute development checkout path
@@ -24,9 +32,10 @@ module ComprehensionWorkflow
     end
 
     # @param destination [String] fresh directory in which to build the Skill
+    # @param walkthrough [Boolean] build the independently installable Walkthrough Skill
     # @return [void]
-    def build(destination)
-      paths = payload_paths
+    def build(destination, walkthrough: false)
+      paths = walkthrough ? walkthrough_paths : payload_paths
       paths.each do |source, relative|
         input = File.join(@source, source)
         if File.symlink?(input) || !File.realpath(input).start_with?("#{@source}/")
@@ -45,12 +54,13 @@ module ComprehensionWorkflow
     end
 
     # @param check [Boolean] compare the committed package instead of rebuilding it
+    # @param walkthrough [Boolean] select the standalone Walkthrough package
     # @return [String] path to the public package
-    def publish(check:)
-      destination = File.join(@source, DIRECTORY)
+    def publish(check:, walkthrough: false)
+      destination = File.join(@source, walkthrough ? WALKTHROUGH_DIRECTORY : DIRECTORY)
       Dir.mktmpdir('comprehension-skill-package-') do |directory|
-        stage = File.join(directory, NAME)
-        build(stage)
+        stage = File.join(directory, File.basename(destination))
+        build(stage, walkthrough:)
         if check
           verify_matches(stage, destination)
         else
@@ -68,6 +78,19 @@ module ComprehensionWorkflow
       paths.merge(runtime_paths)
     end
 
+    def walkthrough_paths
+      paths = phase_paths('walkthrough').to_h.transform_values do |path|
+        path.delete_prefix("references/#{WALKTHROUGH_NAME}/")
+      end
+      paths[WALKTHROUGH_ENTRY] = 'SKILL.md'
+      paths[POLICY_GUIDE] = 'references/personal-comprehension-policy.md'
+      POLICY_RUNTIME.each do |name|
+        file = "lib/comprehension_workflow/#{name}.rb"
+        paths[file] = "runtime/#{file}"
+      end
+      paths.merge('bin/comprehension-personal-policy' => POLICY_LAUNCHER)
+    end
+
     def phase_paths(phase)
       directory = ".agents/skills/comprehension-#{phase}"
       raise ArgumentError, "Missing #{directory}/SKILL.md" unless File.file?(File.join(@source, directory, 'SKILL.md'))
@@ -83,7 +106,7 @@ module ComprehensionWorkflow
               %w[VERSION config/comprehension-policy.yml config/comprehension-policy-examples.yml]
       paths.to_h { |path| [path, "runtime/#{path}"] }.merge(
         'CHANGELOG.md' => 'CHANGELOG.md', 'bin/comprehension-artifacts' => CORE,
-        'scripts/artifact_launcher.rb' => LAUNCHER
+        'scripts/artifact_launcher.rb' => LAUNCHER, 'bin/comprehension-personal-policy' => POLICY_LAUNCHER
       )
     end
 
@@ -95,8 +118,8 @@ module ComprehensionWorkflow
 
     def write_instructions(input, output, relative, paths)
       content = File.read(input)
-      if relative == 'SKILL.md'
-        content = content.sub(/^metadata:\n  internal: "true"\n/, '')
+      content = content.sub(/^metadata:\n  internal: "true"\n/, '') if relative == 'SKILL.md'
+      if input.end_with?(ENTRY)
         content << "\nRun the [bundled Artifact CLI](#{LAUNCHER}) with Ruby 3.3. " \
                    'Locate it relative to this Skill entry and pass the target project and slice explicitly. ' \
                    "See the guide for the full command.\n"

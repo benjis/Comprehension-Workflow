@@ -42,6 +42,7 @@ RSpec.describe 'Local Skill release' do
       %w[
         config/comprehension-policy.yml
         lib/comprehension_workflow/completion_review_state.rb
+        lib/comprehension_workflow/personal_policy_command.rb
         lib/comprehension_workflow/review_server.rb
         lib/comprehension_workflow/workflow_status.rb
       ].each do |relative|
@@ -50,7 +51,7 @@ RSpec.describe 'Local Skill release' do
       end
 
       guide = 'references/comprehension-workflow/references/implementation-workflow.md'
-      expect(File.read(File.join(package, guide))).to include('Automatically open the live browser walkthrough',
+      expect(File.read(File.join(package, guide))).to include('When the developer requests the existing walkthrough',
                                                               'serve-completion-review VERSION SHA --open',
                                                               'Resume Comprehension Workflow')
 

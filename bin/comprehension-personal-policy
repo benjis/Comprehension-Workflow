@@ -1,0 +1,28 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+require 'optparse'
+require_relative '../lib/comprehension_workflow/personal_policy_command'
+
+project = Dir.pwd
+slice = nil
+options = OptionParser.new do |parser|
+  parser.banner = 'Usage: comprehension-personal-policy [--project DIR] [--slice ID] COMMAND [ARGS]'
+  parser.separator 'Commands: design, implementation [LANGUAGE ...], walkthrough, propose [FILE|-], apply SHA [FILE|-]'
+  parser.on('--project DIR', 'Target project directory') { |path| project = path }
+  parser.on('--slice ID', 'Scope policy edits to an existing workflow slice when applicable') { |id| slice = id }
+  parser.on('-h', '--help', 'Show commands') do
+    puts parser
+    exit
+  end
+end
+
+begin
+  options.order!(ARGV)
+  store = ComprehensionWorkflow::ArtifactStore.new(project, slice) if slice
+  command = ComprehensionWorkflow::PersonalPolicyCommand.new(store, project:)
+  puts JSON.pretty_generate(command.run(ARGV))
+rescue ComprehensionWorkflow::ArtifactError, OptionParser::ParseError, JSON::ParserError, SystemCallError => e
+  warn e.message
+  exit 1
+end

@@ -99,6 +99,22 @@ RSpec.describe 'review-html' do
     expect(html.scan(/<pre\b/).length).to be >= 3
   end
 
+  {
+    'settle-payment' => [%w[RESPONSIBILITY-001 RESPONSIBILITY-003 DATA-STRUCTURE-001 RATIONALE-001 BLOCK-003], 1],
+    'validate-stock-rows' => [%w[RESPONSIBILITY-002 DATA-STRUCTURE-002 RATIONALE-001 BLOCK-002], 1],
+    'export-count-label' => [%w[BLOCK-001], 0]
+  }.each do |name, (targets, table_count)|
+    it "prepares and renders the #{name} design example with its review targets" do
+      draft = File.read(File.join(__dir__, 'fixtures/design_drafts', "#{name}.md"), encoding: 'UTF-8')
+      identity = @artifacts.draft('v1.0', draft)
+
+      expect(@artifacts.review('v1.0').fetch('design')).to eq(identity)
+      html = @artifacts.review_html('v1.0', identity.fetch('sha256'))
+      expect(html).to include(*targets.map { |id| %(id="#{id}") })
+      expect(html.scan('<table>').size).to eq(table_count)
+    end
+  end
+
   it 'keeps the full method together and links blocks and rationales both ways' do
     identity = @artifacts.draft('v1.0', ReviewHtmlSpecFixtures::DRAFT)
     html, error, status = run_cli('v1.0', identity.fetch('sha256'))

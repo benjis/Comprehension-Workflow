@@ -236,8 +236,8 @@ module ComprehensionWorkflow
     end
 
     def stable_attempt?(previous, record)
-      fields = %w[design approval started_at responds_to]
-      fields += %w[requirements test_plan] unless previous.key?('responds_to')
+      fields = %w[design approval started_at responds_to refines]
+      fields << 'requirements' unless previous.key?('responds_to')
       previous.slice(*fields) == record.slice(*fields) && record['status'] == 'ready_for_verification'
     end
 
@@ -283,7 +283,7 @@ module ComprehensionWorkflow
     def authorize_preparation(kind, current, record, replace)
       action = current.fetch('action')
       running_repair = action == 'resume_attempt' && store.record(current['implementation']).key?('responds_to')
-      permitted = kind == 'requirements' ? %w[extract prepare implement] : %w[prepare implement]
+      permitted = kind == 'requirements' ? %w[extract prepare implement] : %w[prepare implement resume_attempt]
       assert(permitted.include?(action) || running_repair, 'artifact does not belong to the current preparation step')
       return if kind == 'requirements'
 
@@ -294,13 +294,14 @@ module ComprehensionWorkflow
 
     def authorize_implementation(current, record, replace)
       action = current.fetch('action')
-      actions = %w[implement repair repair_after_block refresh_candidate resume_attempt]
+      actions = %w[implement repair repair_after_block refresh_candidate resume_attempt record_completion]
       assert(actions.include?(action), 'implementation is not the next step')
       assert(replace == true || (!replace && record['status'] == 'in_progress' && action != 'resume_attempt'),
              'save an in-progress attempt before marking it ready')
       requirements, plan = @workflow.current_inputs("versions/#{current['version']}")
       assert(record['requirements'] == requirements && record['test_plan'] == plan,
              'use the latest requirements and test plan')
+      @workflow.authorize_refinement(current, record['refines'])
       authorize_repair(current, record) if %w[repair repair_after_block].include?(action)
       return unless record['status'] == 'ready_for_verification'
 

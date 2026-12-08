@@ -64,6 +64,10 @@ Before adding a significant new component, interface, wrapper, pattern, or data 
 
 A named design pattern, possible future reuse, or a plausible explanation alone does not establish necessity. Conversely, a clear domain concept can be justified by its own responsibility even when it has one implementation or caller. Prefer incremental architectural evolution when later slices provide real evidence for additional abstractions.
 
+### 1.2 Developer-provided designs
+
+Build on the developer's initial design when available. Treat explicitly approved choices as constraints. Cite the source or briefly name the relevant sketch or discussion near the affected part of the draft so the developer can trace each consequential choice. Mark material assumptions and additions as proposals. If a proposed alternative would alter an approved choice, explain the conflict and the trade-offs in Unresolved Design Decisions for the developer to resolve.
+
 ---
 
 ## 2. Required Implementation Slice Design Structure
@@ -100,7 +104,9 @@ Distinguish newly introduced concepts from existing components being reused.
 
 Explain meaningful architectural boundaries, such as separating a CLI adapter from domain logic.
 
-Use a compact component diagram when relationships are difficult to explain through prose alone.
+Add a **Design Skeleton** here when the slice has significant responsibilities or interactions to review. Use a compact map, table, or short entries under the existing Responsibility headings. For each important operation, show its owner, purpose, typed inputs, result and meaning, and significant side effects. Show the major calls between owners. Link the operation to its data shape or Logical Block for details. A row can describe a method, function, module, service, handler, or other unit that fits the project.
+
+Include an internal operation when its boundary helps explain an important responsibility. Leave routine helpers and provisional visibility to implementation. A simple slice can name its existing owner in a sentence and use the pseudocode for the operation contract. Use a compact diagram when it makes major calls easier to follow.
 
 Do not introduce unnecessary abstractions merely to satisfy a template.
 
@@ -108,18 +114,19 @@ Prefer direct responsibilities and interactions over pass-through layers. For a 
 
 ### 2.3 Data Structures
 
-Describe new or materially changed data structures.
+Show data shapes that materially affect an interface, business outcome, ownership, validation guarantee, state change, error path, or abstraction choice. For an existing shape, reference its definition and explain the fields or guarantees the slice relies on.
 
 Include, where relevant:
 
-- Data structure name and purpose.
-- Important fields and their types.
-- Field meanings and constraints.
-- Relationships to other structures.
+- Name, purpose, and kind of structure, such as a record, list, set, or mapping.
+- Important field names, types, meanings, and guarantees. Explain optional or null values and when they occur.
+- Representative values where they make a guarantee or distinction easier to see.
+- Ownership, mutability, and how callers read or update the value when those details affect behavior.
+- Relationships to other structures and where the data comes from or goes.
 - Persistence requirements, if applicable.
 - Rationale for significant structural decisions.
 
-Use compact schemas or tables.
+Use a compact schema, a table, or a short list. Define a shape once and refer to it by name from interfaces and flows. Give related fields consistent names when their meanings match. Prefer a precise domain name when a generic one hides the meaning. Use names that make collection contents, validation guarantees, and units clear. Where guarantees differ, make the difference visible in the names and field descriptions.
 
 Do not specify implementation-level representations unless they are part of the intended design contract.
 
@@ -148,9 +155,9 @@ For each significant decision, communicate:
 1. What problem or risk exists?
 2. What design decision addresses it?
 3. Why is that decision appropriate?
-4. What guarantee or trade-off results?
+4. Which alternatives are viable, and what guarantee or trade-off matters when choosing between them?
 
-Explain the specific problem prevented by a technical mechanism.
+Explain the specific problem prevented by a technical mechanism. Use a concrete before-and-after example when it makes the consequence easier to see.
 
 Avoid vague statements such as "ensure safety", "handle concurrency", "maintain consistency", or "use atomic operations" without clarifying what those guarantees mean.
 
@@ -160,7 +167,7 @@ Explain the required behavior without unnecessarily prescribing low-level implem
 
 Do not narrate trivial programming decisions or provide exhaustive alternative analyses when they do not improve comprehension.
 
-Do not justify additional layers solely by naming a design pattern or claiming possible future extensibility. Explain the concrete need that the simpler alternative cannot satisfy as clearly or safely today.
+When introducing or considering a consequential abstraction, show the simpler option. Explain what extraction would change for meaning, responsibility, data ownership, interface readability, or the ease of making a change already in scope. Bring the choice to the developer through the rationale and list it under Unresolved Design Decisions if it needs a separate decision before approval. Justify it with a current need.
 
 ### 2.5 Structured Behavioral Pseudocode
 
@@ -216,15 +223,17 @@ Optimize simultaneously for:
 
 ### 3.2 Define Public Structure
 
-Show the proposed classes, modules, or components and their meaningful public methods.
+Show the meaningful operations under the classes, modules, components, or namespaces that own them. Use the same names as the Design Skeleton and Data Structures sections.
 
-For each public method, specify:
+For each significant operation, specify:
 
-- Method name and owning component.
+- Operation name and owner.
 - Input parameters and relevant types.
-- Output and result structure.
-- Observable errors or failure outcomes.
+- Output and result shape, with the meaning of success, failure, and any special values such as zero, empty, or null.
+- Business state transitions, significant mutations, and observable side effects for each path that changes them.
 - Main execution behavior.
+
+When one return value can hide several business outcomes, consider an explicit result contract. A named record, tagged value, or another project-appropriate representation can make the outcome easy to distinguish. Use the simplest shape that leaves each business meaning clear, including a nullable value when its meaning is unambiguous.
 
 Use naming conventions familiar to the target programming language when helpful.
 
@@ -326,9 +335,9 @@ The implementation may organize code differently from the pseudocode as long as 
 
 ### 3.9 Logical Blocks
 
-Use one fenced Pseudocode block per method. Name the owning component or namespace and show the method signature at the start. Give each Logical Block a unique ID within this design version and a title that names its purpose.
+Use one fenced Pseudocode block per documented operation. Name the owning component or namespace and show the operation signature at the start. Give each Logical Block a unique ID within this design version and a title that names its purpose.
 
-For the Design Index, put the official method fences before the first subheading of Structured Behavioral Pseudocode. Use an unlabelled fence or a `text` fence. Put explanatory examples under a subheading of that section. When translating the section titles, end the two level-two headings with `<!-- cw:design-rationale -->` and `<!-- cw:structured-pseudocode -->`, respectively. These comments identify the sections while keeping the visible headings in the reader's language.
+For the Design Index, put the official operation fences before the first subheading of Structured Behavioral Pseudocode. Use an unlabelled fence or a `text` fence. Put explanatory examples under a subheading of that section. When translating the section titles, end the two level-two headings with `<!-- cw:design-rationale -->` and `<!-- cw:structured-pseudocode -->`, respectively. These comments identify the sections while keeping the visible headings in the reader's language.
 
 - Group consecutive steps that do one job. Keep routine checks with the responsibility they serve. A long method can contain several Logical Blocks of different sizes.
 - When behavior crosses components, show the call in the caller's Block and describe the callee's work in a Block under its own component.
@@ -417,7 +426,7 @@ Prefer:
 | Information | Preferred representation |
 |---|---|
 | Purpose and scope | Concise prose |
-| New concepts and responsibilities | Short explanations |
+| New concepts and responsibilities | Short explanations or a compact Design Skeleton |
 | Component relationships | Simple diagram when useful |
 | Data structures | Compact schema or table |
 | Design decisions | Problem → Decision → Rationale |
@@ -471,16 +480,18 @@ Before presenting an Implementation Slice Design for approval, perform an intern
 Check:
 
 1. **Purpose:** Can the reader quickly explain what the slice accomplishes?
-2. **Concepts:** Are the significant new concepts and responsibilities understandable?
-3. **Rationale:** Is it clear why important design decisions were made?
+2. **Structure:** Can the reader place each important operation with its owner and follow the major calls?
+3. **Rationale:** Can the reader explain why each consequential choice, including any new abstraction, is worth its trade-offs?
 4. **Mental Model:** Can the reader reasonably predict the structure and behavior of the eventual implementation without unnecessary indirection?
-5. **Control Flow:** Can the reader follow each major path and its outcome in the domain language?
+5. **Contracts:** Can the reader tell what each important operation receives, what each business outcome returns, and what changes or stays intact on that path?
 6. **Correctness:** Are critical guarantees and failure conditions expressed precisely?
 7. **Information Density:** Have routine details been compressed while important reasoning and behavior remain visible?
 8. **Implementation Freedom:** Are significant architecture and required behavior clear enough that the agent can choose the remaining implementation details?
 9. **Verifiability:** Can behavioral requirements and acceptance test scenarios be derived from the design without guessing significant missing requirements?
 10. **Minimum:** Does each non-obvious new component or abstraction serve a present need? Could existing functionality or a simpler arrangement satisfy that need just as clearly?
 11. **Sufficient:** Does the simplified design still cover the complete slice, applicable existing contracts, critical guarantees, and important failure outcomes?
+12. **Data and names:** Do the shapes show field meanings, guarantees, and units? Do related names and types agree across the skeleton, data shapes, and Logical Blocks?
+13. **Human decisions:** Can the reader trace approved choices to their source and identify which assumptions and proposals still require a decision?
 
 Revise the presentation when necessary.
 

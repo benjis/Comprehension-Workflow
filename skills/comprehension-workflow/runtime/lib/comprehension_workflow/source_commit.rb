@@ -25,7 +25,9 @@ module ComprehensionWorkflow
       @store.synchronize do
         state = @artifacts.status
         assert(state['action'] == 'resume_attempt', 'Commit gate requires an in-progress Implementation Attempt')
-        commit(input, @store.record(state.fetch('test_plan')))
+        plan = @store.record(state.fetch('test_plan'))
+        assert(plan['prepared_at'], 'Complete the current Test Plan before committing')
+        commit(input, plan)
       end
     end
 

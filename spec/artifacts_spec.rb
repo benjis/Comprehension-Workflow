@@ -246,6 +246,154 @@ RSpec.describe ComprehensionWorkflow::Artifacts do
     expect { artifacts.status }.to raise_error(error, /command output SHA-256/)
   end
 
+  it 'refines a verified candidate and finishes only after fresh conformant verification' do
+    prepare_plan
+    original = report(ready_candidate, capture)
+    baseline = "#{base}/verification/1.json"
+    artifacts.write(baseline, original)
+    expect(artifacts.resume).to include('action' => 'record_completion', 'verification' => baseline)
+    expect(store).not_to be_exist('completion.json')
+    expect { artifacts.write("#{base}/implementation/2.json", attempt) }.to raise_error(error, /refines/)
+
+    refinement = attempt.merge('refines' => baseline)
+    artifacts.write("#{base}/implementation/2.json", refinement)
+    expect(artifacts.resume).to include('action' => 'resume_attempt', 'refines' => baseline)
+    expect { artifacts.write('completion.json', completion(original)) }.to raise_error(error, /current conformant/)
+
+    File.open(File.join(@project, 'spec/example_spec.rb'), 'a') { |file| file.puts('# Clarify selection test') }
+    changed = ready_candidate(2, refinement)
+    expect(artifacts.status).to include('action' => 'verify', 'version' => 'v1.0')
+    expect(changed['source']).not_to eq(original['source'])
+    finding = { 'id' => 'F-001', 'category' => 'verification_gap', 'requirement_ids' => ['BR-001'],
+                'description' => 'Refinement needs one more independent check', 'evidence_ids' => [] }
+    failed = report(changed, capture(2), 2).merge('result' => 'repair_needed', 'findings' => [finding])
+    failed_path = "#{base}/verification/2.json"
+    artifacts.write(failed_path, failed)
+    expect(artifacts.status).to include('action' => 'repair', 'refines' => baseline)
+    expect { artifacts.write('completion.json', completion(original)) }.to raise_error(error, /current conformant/)
+
+    repair = refinement.merge('responds_to' => { 'report' => failed_path, 'finding_ids' => ['F-001'] })
+    expect { artifacts.write("#{base}/implementation/3.json", repair.except('refines')) }
+      .to raise_error(error, /refines/)
+    fixed = report(ready_candidate(3, repair), capture(3), 3)
+    fixed['follow_up'] = [{ 'report' => failed_path, 'finding_id' => 'F-001',
+                            'repair' => "#{base}/implementation/3.json", 'evidence_ids' => ['RUN-001'],
+                            'status' => 'resolved' }]
+    artifacts.write("#{base}/verification/3.json", fixed)
+    expect(artifacts.resume).to include('action' => 'record_completion')
+    artifacts.write('completion.json', completion(fixed, 3))
+    expect(artifacts.resume).to include('phase' => 'complete', 'action' => 'done')
+    expect(store.record(baseline)).to eq(original)
+  end
+
+  it 'routes a proposed contract change after verification back to Design Review' do
+    prepare_plan
+    artifacts.write("#{base}/verification/1.json", report(ready_candidate, capture))
+    defect = approval_fields.merge('phase' => 'verification', 'design_location' => 'Purpose',
+                                   'reason' => 'The requested change would hide the selected ID',
+                                   'impact' => 'The output contract would change', 'recorded_at' => time,
+                                   'evidence' => ["#{base}/verification/1.json"])
+    artifacts.write("#{base}/design-defect.json", defect)
+
+    expect(artifacts.resume).to include('phase' => 'design', 'action' => 'revise')
+    new_design = artifacts.draft('v2.0', "# New selection\n\nKeep the selected ID internal.\n")
+    expect(artifacts.review('v2.0')).to include('design' => new_design, 'supersedes' => "#{base}/design-defect.json")
+    expect(artifacts.resume).to include('phase' => 'design_review', 'action' => 'decide')
+  end
+
+  it 'starts refinement from the recorded verification when the workspace has already changed' do
+    prepare_plan
+    baseline = "#{base}/verification/1.json"
+    artifacts.write(baseline, report(ready_candidate, capture))
+    File.open(File.join(@project, 'spec/example_spec.rb'), 'a') { |file| file.puts('# Local change') }
+    expect(artifacts.status).to include('action' => 'refresh_candidate', 'verification' => baseline)
+
+    artifacts.write("#{base}/implementation/2.json", attempt.merge('refines' => baseline))
+    expect(artifacts.status).to include('action' => 'resume_attempt', 'refines' => baseline)
+  end
+
+  def policy_command(directory, *args, data:)
+    cli = File.expand_path('../bin/comprehension-artifacts', __dir__)
+    Open3.capture3({ 'CW_PERSONAL_POLICY_DIR' => directory }, RbConfig.ruby, cli, '--project', @project,
+                   '--slice', 'example', 'personal-policy', *args, stdin_data: JSON.generate(data))
+  end
+
+  def policy_proposal(directory)
+    input = { 'target' => 'policies/implementation.md', 'operation' => 'clarify', 'content' => 'Show important units.' }
+    output, stderr, status = policy_command(directory, 'propose', data: input)
+    expect(status).to be_success, stderr
+    JSON.parse(output)
+  end
+
+  it 'keeps policy-only edits independent of a checked candidate and protects in-scope files' do
+    prepare_plan
+    local = File.join(@project, 'candidate-inputs')
+    FileUtils.mkdir_p(File.join(local, 'policies'))
+    File.write(File.join(local, 'policies/implementation.md'), 'Show units.')
+    git('init', '-q')
+    git('add', 'spec/example_spec.rb', 'candidate-inputs')
+    git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.test', '-c', 'commit.gpgsign=false',
+        '-c', 'core.hooksPath=/dev/null', 'commit', '-qm', 'Candidate')
+    source = { 'kind' => 'git_commit', 'commit' => git('rev-parse', 'HEAD'), 'scope' => %w[spec/ candidate-inputs/] }
+    artifacts.write("#{base}/verification/1.json", report(ready_candidate(source: source), capture))
+
+    Dir.mktmpdir('external-policy') do |directory|
+      FileUtils.mkdir_p(File.join(directory, 'policies'))
+      File.write(File.join(directory, 'policies/implementation.md'), 'Show units.')
+      proposal = policy_proposal(directory)
+      _, stderr, status = policy_command(directory, 'apply', proposal.fetch('approval_sha256'), data: proposal)
+      expect(status).to be_success, stderr
+    end
+
+    proposal = policy_proposal(local)
+    _, stderr, status = policy_command(local, 'apply', proposal.fetch('approval_sha256'), data: proposal)
+    expect(status).not_to be_success
+    expect(stderr).to match(/overlaps.*Source Identity/)
+    expect(File.read(File.join(local, 'policies/implementation.md'))).to eq('Show units.')
+    launcher = File.expand_path('../bin/comprehension-personal-policy', __dir__)
+    _, stderr, status = Open3.capture3({ 'CW_PERSONAL_POLICY_DIR' => local }, RbConfig.ruby, launcher,
+                                       '--project', @project, 'apply', proposal.fetch('approval_sha256'),
+                                       stdin_data: JSON.generate(proposal))
+    expect(status).not_to be_success
+    expect(stderr).to match(/overlaps.*Source Identity/)
+    expect(artifacts.status).to include('action' => 'record_completion',
+                                        'verification' => "#{base}/verification/1.json")
+  end
+
+  it 'uses an acceptance plan revision discovered during an initial attempt' do
+    prepare_plan
+    implementation = "#{base}/implementation/1.json"
+    original = "#{base}/test-plans/1.json"
+    revision = "#{base}/test-plans/2.json"
+    previous_plan = store.record(original)
+    artifacts.write(implementation, attempt)
+
+    added = { 'id' => 'AT-002', 'requirement_ids' => ['BR-001'], 'intent' => 'Show the same ID on a retry',
+              'tests' => [], 'gap' => nil }
+    revised = previous_plan.merge('supersedes' => original, 'prepared_at' => nil,
+                                  'cases' => previous_plan['cases'] + [added])
+    artifacts.write(revision, revised)
+    expect(artifacts.resume).to include('action' => 'resume_attempt', 'test_plan' => revision)
+    expect(store.record(implementation)).to eq(attempt)
+
+    candidate = attempt.merge('status' => 'ready_for_verification', 'recorded_at' => time,
+                              'test_plan' => revision, 'summary' => 'Added retry coverage',
+                              'changes' => ['spec/example_spec.rb'], 'test_runs' => [], 'source' => candidate_source(1))
+    expect { artifacts.write(implementation, candidate) }.to raise_error(error, /prepared test plan/)
+
+    File.open(File.join(@project, 'spec/example_spec.rb'), 'a') do |file|
+      file.puts('RSpec.describe("selection retry") { it("shows the same ID on retry") { expect("42").to eq("42") } }')
+    end
+    added['tests'] = [{ 'path' => 'spec/example_spec.rb', 'case' => 'shows the same ID on retry' }]
+    artifacts.write(revision, revised.merge('prepared_at' => time))
+    expect(store.record(original)).to eq(previous_plan)
+    candidate['source'] = candidate_source(2)
+    expect { artifacts.write(implementation, candidate.merge('test_plan' => original)) }
+      .to raise_error(error, /latest requirements and test plan/)
+    expect(artifacts.write(implementation, candidate)).to include('test_plan' => revision)
+    expect(artifacts.resume).to include('action' => 'verify', 'test_plan' => revision)
+  end
+
   it 'stores a failing command exit code and rejects unproven verification' do
     prepare_plan
     candidate = ready_candidate
@@ -486,6 +634,20 @@ RSpec.describe ComprehensionWorkflow::Artifacts do
     expect(ready_candidate(source: source, test_runs: [run])).to include('test_runs' => [run])
   end
 
+  it 'preserves setup failure details when a test suite fails before running any examples' do
+    prepare_plan
+    artifacts.write("#{base}/implementation/1.json", attempt)
+    File.write(File.join(@project, 'spec/example_spec.rb'), "require 'missing_selection_fixture'\n")
+    command = [RbConfig.ruby, '-S', 'rspec', 'spec/example_spec.rb']
+    output = "#{base}/implementation/1/setup.log"
+    runner = ComprehensionWorkflow::CommandCapture.new(store)
+    run = runner.run(output, 'RUN-001', '.', command, source: candidate_source(1))
+
+    expect(run.fetch('exit_code')).not_to eq(0)
+    expect(store.read(output)).to include('LoadError', 'missing_selection_fixture', '0 examples')
+    expect(run.fetch('failed').to_i).to eq(0)
+  end
+
   it 'rejects an execution condition change or a source change during a capture' do
     prepare_plan
     ready_candidate
@@ -653,6 +815,21 @@ RSpec.describe ComprehensionWorkflow::Artifacts do
       expect { gate.run(input) }.to raise_error(error, /Candidate files changed/)
       expect(git('rev-parse', 'HEAD')).to eq(head)
       expect(git('diff', '--cached', '--name-only')).to be_empty
+    end
+
+    it 'requires the latest acceptance plan to be prepared before running the commit gate' do
+      original = "#{base}/test-plans/1.json"
+      revision = "#{base}/test-plans/2.json"
+      revised = store.record(original).merge('supersedes' => original, 'prepared_at' => nil)
+      head = git('rev-parse', 'HEAD')
+      artifacts.write(revision, revised)
+
+      expect { gate.run(input) }.to raise_error(error, /Complete the current Test Plan/)
+      expect(git('rev-parse', 'HEAD')).to eq(head)
+      expect(git('diff', '--cached', '--name-only')).to be_empty
+
+      artifacts.write(revision, revised.merge('prepared_at' => time))
+      expect(gate.run(input)).to include('source' => include('kind' => 'git_commit'))
     end
 
     it 'honors a rejecting commit hook and leaves the attempt in progress' do

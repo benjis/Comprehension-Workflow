@@ -47,6 +47,22 @@ module ComprehensionWorkflow
       [requirements, plan]
     end
 
+    # @param current [Hash] checked workflow status
+    # @param requested [String, nil] baseline report supplied for the new attempt
+    # @return [void]
+    def authorize_refinement(current, requested)
+      action = current.fetch('action')
+      baseline = current['refines']
+      verification = current['verification']
+      if action == 'record_completion' || (action == 'refresh_candidate' && verification && requested == verification)
+        baseline = verification
+        report = @checks.check(baseline)
+        assert(report['result'] == 'conformant' && !@checks.legacy_evidence?(report),
+               'refines requires conformant source-bound verification')
+      end
+      assert(requested == baseline, 'refines must reference the conformant verification for this refinement')
+    end
+
     # @param version [String] requested new Design Draft version
     # @param bytes [String] exact Markdown to save
     # @return [void] whether the new draft follows the saved review decision
@@ -154,7 +170,11 @@ module ComprehensionWorkflow
       implementation = @checks.check(latest)
       fields = { 'implementation' => latest, 'requirements' => implementation['requirements'],
                  'test_plan' => implementation['test_plan'] }
-      return state('implementation', 'resume_attempt', version, fields) if implementation['status'] == 'in_progress'
+      fields['refines'] = implementation['refines'] if implementation.key?('refines')
+      if implementation['status'] == 'in_progress'
+        fields['requirements'], fields['test_plan'] = current_inputs(base)
+        return state('implementation', 'resume_attempt', version, fields)
+      end
 
       report_path, report = latest_report(base, latest)
       fields['verification'] = report_path if report_path

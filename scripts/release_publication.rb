@@ -152,19 +152,32 @@ module ComprehensionWorkflow
     end
 
     def verify_installation(commit)
-      checksums = git('show', "#{commit}:#{SkillPackage::DIRECTORY}/#{SkillPackage::CHECKSUMS}")
       Dir.mktmpdir('cw-verify-release-') do |directory|
         env = isolated_env(directory)
         @commands.run('npx', '--yes', SKILLS_CLI, 'add', "#{@repo}@#{@tag}", '--agent', 'codex', '--yes',
                       env:, directory:)
-        installed = File.join(directory, '.agents/skills', SkillPackage::NAME)
-        verify_installed_files(installed, checksums)
-        output = @commands.run(RbConfig.ruby, File.join(installed, SkillPackage::LAUNCHER),
-                               '--project', directory, '--slice', 'release-smoke', 'status', directory:)
-        next if JSON.parse(output)['action'] == 'initialize'
+        root = File.join(directory, '.agents/skills')
+        SkillPackage::DIRECTORIES.each do |package|
+          checksums = git('show', "#{commit}:#{package}/#{SkillPackage::CHECKSUMS}")
+          verify_installed_files(File.join(root, File.basename(package)), checksums)
+        end
+        verify_installed_commands(directory, root, env)
+      end
+    end
 
+    def verify_installed_commands(directory, root, env)
+      launcher = File.join(root, SkillPackage::NAME, SkillPackage::LAUNCHER)
+      output = @commands.run(RbConfig.ruby, launcher, '--project', directory, '--slice', 'release-smoke', 'status',
+                             directory:)
+      unless JSON.parse(output)['action'] == 'initialize'
         raise ArgumentError, "The #{@tag} installed Controller did not return the expected status"
       end
+
+      policy = File.join(root, SkillPackage::WALKTHROUGH_NAME, SkillPackage::POLICY_LAUNCHER)
+      output = @commands.run(RbConfig.ruby, policy, '--project', directory, 'walkthrough', env:, directory:)
+      return if JSON.parse(output) == []
+
+      raise ArgumentError, "The #{@tag} installed Walkthrough did not use policy defaults"
     end
 
     def verify_installed_files(installed, checksums)
@@ -181,7 +194,7 @@ module ComprehensionWorkflow
       {
         'HOME' => File.join(directory, 'home'), 'XDG_CONFIG_HOME' => File.join(directory, 'config'),
         'XDG_DATA_HOME' => File.join(directory, 'data'), 'XDG_STATE_HOME' => File.join(directory, 'state'),
-        'CODEX_HOME' => nil, 'INSTALL_INTERNAL_SKILLS' => nil,
+        'CODEX_HOME' => nil, 'INSTALL_INTERNAL_SKILLS' => nil, 'CW_PERSONAL_POLICY_DIR' => nil,
         'npm_config_cache' => File.join(directory, 'npm'), 'DISABLE_TELEMETRY' => '1'
       }
     end

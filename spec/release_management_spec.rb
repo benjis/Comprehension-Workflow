@@ -111,7 +111,8 @@ RSpec.describe ComprehensionWorkflow::ReleaseManagement do
 
     destination = File.join(options.fetch(:directory), '.agents/skills')
     FileUtils.mkdir_p(destination)
-    FileUtils.cp_r(File.join(@root, package), destination)
+    packages = ComprehensionWorkflow::SkillPackage::DIRECTORIES.map { |path| File.join(@root, path) }
+    FileUtils.cp_r(packages, destination)
     ''
   end
 
@@ -120,7 +121,7 @@ RSpec.describe ComprehensionWorkflow::ReleaseManagement do
 
   def commit_prepared_release
     prepare
-    git('add', '--', 'VERSION', 'CHANGELOG.md', package)
+    git('add', '--', 'VERSION', 'CHANGELOG.md', *ComprehensionWorkflow::SkillPackage::DIRECTORIES)
     git('commit', '-m', "Release fixture #{tag}")
   end
 

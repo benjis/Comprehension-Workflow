@@ -33,11 +33,21 @@ module ComprehensionWorkflow
       report = report_path && @checks.check(report_path)
       delivery = read_delivery(path, report_path, report, @discoveries.extend_focus(path, focus))
       { 'design' => design, 'implementation' => path, 'verification' => report_path,
-        'functional_conformance' => report ? report.fetch('result') : 'pending',
+        'functional_conformance' => functional_result(report, version),
         'comprehension_delivery' => delivery }
     end
 
     private
+
+    def functional_result(report, version)
+      return 'pending' unless report
+
+      result = report.fetch('result')
+      live = @store.versions.last == version && !@store.exist?('completion.json')
+      return 'pending' if result == 'conformant' && live && !SourceIdentity.new(@store).current?(report.fetch('source'))
+
+      result
+    end
 
     def candidate_paths(base, design)
       if @store.exist?('completion.json')

@@ -167,6 +167,16 @@ RSpec.describe ComprehensionWorkflow::ComprehensionDelivery do
     expect(artifacts.status).to include('action' => 'record_completion')
   end
 
+  it 'reports pending conformance for a changed workspace while retaining the saved historical report' do
+    prepare_tests
+    report(ready, explain: false)
+    File.write(File.join(@project, source_path), "def subject\n  2\nend\n")
+
+    expect(result).to include('functional_conformance' => 'pending', 'verification' => "#{base}/verification/1.json")
+    expect(store.record("#{base}/verification/1.json")).to include('result' => 'conformant')
+    expect(artifacts.status).to include('action' => 'refresh_candidate')
+  end
+
   it 'uses explicit empty overrides, leaves unrated Blocks unselected and retains partial Rationale levels' do
     select_focus
     prepare_tests
