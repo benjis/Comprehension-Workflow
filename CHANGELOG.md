@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.5.0
+
+### Personal preferences
+
+- Keep Design, Implementation, and Walkthrough preferences in a Markdown directory you own. Set `CW_PERSONAL_POLICY_DIR` to use it across projects or worktrees. The workflow can propose updates based on feedback, and you decide which changes to save.
+
+### Walkthroughs and verified changes
+
+- Install **Comprehension Walkthrough** as a standalone Skill. Ask it to explain a file, method, selection, commit, diff, or Workflow slice using the actual source.
+- After independent verification, choose **Review / Explain**, **Refine**, or **Finish**. A refinement that preserves the approved behavior uses the existing tests and gets fresh independent verification. The Completion Walkthrough remains available on request.
+
+### Design and implementation
+
+- Use the updated Design Standard and template to show who owns each important operation, its inputs and results, its effects, and the trade-offs behind significant choices.
+- Use **RED → GREEN → REFACTOR** for genuinely new executable behavior at both the acceptance and unit test levels. Reuse prepared acceptance tests, record existing passing tests as a baseline, and explain when additional unit tests are unnecessary. Independent verification checks the applicable suites against the same source version.
+
 ## 0.4.1
 
 - Add multiple inline annotations to a single Design Review target. Each comment keeps its own category and can be edited or removed individually before submission.
