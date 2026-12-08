@@ -155,26 +155,23 @@ module ComprehensionWorkflow
       Dir.mktmpdir('cw-verify-release-') do |directory|
         env = isolated_env(directory)
         @commands.run('npx', '--yes', SKILLS_CLI, 'add', "#{@repo}@#{@tag}", '--agent', 'codex', '--yes',
-                      env:, directory:)
-        root = File.join(directory, '.agents/skills')
-        SkillPackage::DIRECTORIES.each do |package|
-          checksums = git('show', "#{commit}:#{package}/#{SkillPackage::CHECKSUMS}")
-          verify_installed_files(File.join(root, File.basename(package)), checksums)
-        end
-        verify_installed_commands(directory, root, env)
+                      '--skill', SkillPackage::NAME, env:, directory:)
+        installed = File.join(directory, '.agents/skills', SkillPackage::NAME)
+        checksums = git('show', "#{commit}:#{SkillPackage::DIRECTORY}/#{SkillPackage::CHECKSUMS}")
+        verify_installed_files(installed, checksums)
+        verify_installed_commands(directory, installed, env)
       end
     end
 
-    def verify_installed_commands(directory, root, env)
-      launcher = File.join(root, SkillPackage::NAME, SkillPackage::LAUNCHER)
-      output = @commands.run(RbConfig.ruby, launcher, '--project', directory, '--slice', 'release-smoke', 'status',
-                             directory:)
-      unless JSON.parse(output)['action'] == 'initialize'
+    def verify_installed_commands(directory, installed, env)
+      launcher = File.join(installed, SkillPackage::LAUNCHER)
+      output = @commands.run(RbConfig.ruby, launcher, '--project', directory, 'interact', env:, directory:)
+      unless JSON.parse(output)['current'] == 'Not Started'
         raise ArgumentError, "The #{@tag} installed Controller did not return the expected status"
       end
 
-      policy = File.join(root, SkillPackage::WALKTHROUGH_NAME, SkillPackage::POLICY_LAUNCHER)
-      output = @commands.run(RbConfig.ruby, policy, '--project', directory, 'walkthrough', env:, directory:)
+      output = @commands.run(RbConfig.ruby, launcher, '--project', directory, 'personal-policy', 'walkthrough',
+                             env:, directory:)
       return if JSON.parse(output) == []
 
       raise ArgumentError, "The #{@tag} installed Walkthrough did not use policy defaults"

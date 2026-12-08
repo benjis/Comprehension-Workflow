@@ -11,7 +11,7 @@ module ComprehensionWorkflow
     class RequestError < StandardError; end
     MAX_BODY = 1_048_576
     RESUME_HINT = 'If the Coding Agent does not continue automatically, return to your conversation and say ' \
-                  '“Resume Comprehension Workflow”.'
+                  '“cw resume”.'
     RESPONSES = {
       200 => 'OK', 400 => 'Bad Request', 403 => 'Forbidden', 404 => 'Not Found',
       405 => 'Method Not Allowed', 409 => 'Conflict', 500 => 'Internal Server Error'

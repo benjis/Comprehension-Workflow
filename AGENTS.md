@@ -218,7 +218,7 @@ Do not assume a particular Ruby version, version manager, gemset, or container e
 
 # Comprehension Workflow
 
-- Load the [Comprehension Workflow Skill](.agents/skills/comprehension-workflow/SKILL.md) to start or resume a selected Implementation Slice.
+- Load the [Comprehension Workflow Skill](skill/cw.md) to start or resume a selected Implementation Slice.
 - Write designs, reviews, and developer-facing summaries in natural, easy-to-understand language. Explain important design choices with a concrete Before → Design Choice → After example.
 
 ## Local artifacts and test fixtures

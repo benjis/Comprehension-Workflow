@@ -43,7 +43,7 @@ Show a representative value when useful. Explain absence, ownership, and updates
 
 ## Structured Behavioral Pseudocode <!-- cw:structured-pseudocode -->
 
-[Structured Behavioral Pseudocode specification](../.agents/skills/comprehension-design/references/behavioral-pseudocode-specification.md)
+[Structured Behavioral Pseudocode specification](../skill/references/behavioral-pseudocode-specification.md)
 
 <!--
 Use Behavior-Oriented Natural Language. State the required behavior and significant design decisions.

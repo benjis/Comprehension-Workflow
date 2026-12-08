@@ -1,0 +1,155 @@
+# frozen_string_literal: true
+
+require 'fileutils'
+require 'open3'
+require 'tmpdir'
+require_relative '../lib/comprehension_workflow/artifacts'
+
+RSpec.describe 'CW interaction commands' do
+  around do |example|
+    Dir.mktmpdir('cw-interaction') do |directory|
+      @project = File.join(directory, 'project')
+      @worktree = File.join(directory, 'linked workspace')
+      Dir.mkdir(@project)
+      example.run
+    end
+  end
+
+  def route(*args, slice: nil)
+    cli = File.expand_path('../bin/comprehension-artifacts', __dir__)
+    selection = slice ? ['--slice', slice] : []
+    environment = { 'HOME' => File.join(@project, 'home'), 'CW_PERSONAL_POLICY_DIR' => nil }
+    output, error, status = Open3.capture3(environment, RbConfig.ruby, cli, '--project', @project, *selection,
+                                           'interact', *args)
+    expect(status).to be_success, error
+    JSON.parse(output)
+  end
+
+  def save_slice(id, pending: false, project: @project)
+    artifacts = ComprehensionWorkflow::Artifacts.new(project, id)
+    artifacts.create('slice_id' => id, 'title' => id, 'goal' => 'Show an order', 'scope' => 'Order display',
+                     'created_at' => '2026-12-09T00:00:00Z')
+    if pending
+      artifacts.draft('v1.0', "# Show order\n\n## Purpose\n\nShow the selected order.\n")
+      artifacts.review('v1.0')
+    end
+    artifacts
+  end
+
+  def git(*args)
+    output, status = Open3.capture2e('git', '-C', @project, *args)
+    expect(status).to be_success, output
+  end
+
+  it 'shows the public commands and a full workflow before any records exist' do
+    commands = %w[help status start resume design refine walkthrough learn policy init]
+    expect(route('help').fetch('commands').keys).to contain_exactly(*commands)
+    state = route('status')
+    expect(route).to eq(state)
+    expect(state).to include('current' => 'Not Started', 'mode' => 'Idle')
+    expect(state.fetch('phases').map { |phase| phase.fetch('label') }).to eq(
+      ['Design', 'Design Review', 'Requirements', 'Test Preparation', 'Implementation', 'Independent Verification',
+       'Verified Review', 'Completed']
+    )
+    expect(state.fetch('actions')).to include('cw start', 'cw walkthrough', 'cw policy')
+    expect(Dir.children(@project)).to be_empty
+  end
+
+  it 'routes an explicit new slice through the existing start procedure' do
+    expect(route('start', slice: 'new-orders')).to include('route' => 'start', 'slice_id' => 'new-orders')
+    expect(route('design')).to include('route' => 'start')
+    expect(route('resume')).to include('route' => 'unavailable')
+    expect(Dir.children(@project)).to be_empty
+  end
+
+  it 'selects the checked pending review and gives only valid state-specific commands' do
+    slice = save_slice('order-display', pending: true)
+    status = route('status')
+    expect(route).to eq(status)
+    expect(status).to include('slice_id' => 'order-display', 'current' => 'Design Review', 'mode' => 'Human Decision')
+    expect(status.fetch('actions')).to include('Review / Approve', 'Submit feedback', 'Reject with reason')
+    expect(status.fetch('actions')).not_to include('Finish', 'cw refine')
+    expect(status.fetch('references')).to include('review' => 'versions/v1.0/review.json')
+    expect(route('resume')).to include('route' => 'resume')
+    expect(route('design')).to include('route' => 'design_review')
+    expect(route('refine')).to include('route' => 'unavailable')
+    expect(route('start', slice: slice.store.slice_id)).to include('route' => 'unavailable')
+    expect(slice.status).to include('action' => 'decide')
+  end
+
+  it 'requires selection when two slices are active and honors the selected one' do
+    save_slice('first-order')
+    save_slice('second-order', pending: true)
+    status = route('status')
+    expect(route).to eq(status)
+    expect(status).to include('route' => 'select', 'current' => 'Select a slice')
+    expect(status.fetch('slices').map { |entry| entry.fetch('slice_id') }).to eq(%w[first-order second-order])
+    expect(route('status', slice: 'second-order')).to include('current' => 'Design Review')
+    expect(route('design', slice: 'first-order')).to include('route' => 'design')
+    expect(route('walkthrough', 'Order#show')).to include('route' => 'walkthrough', 'arguments' => ['Order#show'])
+  end
+
+  it 'reports an integrity error without advancing or rewriting a damaged slice' do
+    slice = save_slice('damaged', pending: true)
+    original = slice.store.read('versions/v1.0/draft.md')
+    File.write(slice.store.path('versions/v1.0/draft.md'), 'damaged')
+    status = route('status')
+    expect(status).to include('current' => 'Integrity Error', 'mode' => 'Human Decision')
+    expect(status.fetch('blocker')).to match(/Integrity error:.*SHA-256/)
+    expect(route('resume')).to include('route' => 'unavailable')
+    expect(slice.store.read('versions/v1.0/draft.md')).to eq('damaged')
+    File.write(slice.store.path('versions/v1.0/draft.md'), original)
+    File.unlink(slice.store.path('slice.json'))
+    expect(route('status').fetch('blocker')).to match(/slice\.json is missing/)
+  end
+
+  it 'reports a misplaced file in the slice directory as an integrity error' do
+    root = File.join(@project, '.comprehension-workflow/implementation-slices')
+    FileUtils.mkdir_p(root)
+    path = File.join(root, 'order-display')
+    File.write(path, 'unrelated file')
+
+    expect(route('status')).to include('current' => 'Integrity Error', 'slice_id' => 'order-display')
+    expect(route('start', slice: 'order-display')).to include('route' => 'unavailable')
+    expect(File.read(path)).to eq('unrelated file')
+  end
+
+  it 'finds a saved slice in a registered Git worktree from the original project' do
+    git('init', '-b', 'main')
+    git('-c', 'user.name=CW Test', '-c', 'user.email=cw@example.test', '-c', 'commit.gpgSign=false',
+        '-c', "core.hooksPath=#{File::NULL}", 'commit', '--allow-empty', '-m', 'Baseline')
+    git('worktree', 'add', '-b', 'feat/implementation/orders', @worktree)
+    slice = save_slice('orders', pending: true, project: @worktree)
+
+    expect(route('status')).to include('project' => slice.store.project, 'current' => 'Design Review')
+    expect(route('resume', slice: 'orders')).to include('route' => 'resume', 'project' => slice.store.project)
+    expect(route('start', slice: 'orders')).to include('route' => 'unavailable')
+    save_slice('separate-task')
+    expect(route('status').fetch('slices')).to contain_exactly(
+      include('slice_id' => 'orders', 'project' => slice.store.project),
+      include('slice_id' => 'separate-task', 'project' => File.realpath(@project))
+    )
+  end
+
+  it 'routes learning and setup independently of slice state and shows policy configuration without writing' do
+    expected = { 'configured' => false, 'directory' => File.join(@project, 'home/.config/comprehension-workflow') }
+    learn = route('learn', 'walkthrough: use a concrete trace')
+    expect(learn).to include('route' => 'learn', 'arguments' => ['walkthrough: use a concrete trace'])
+    expect(learn.fetch('policy')).to include(expected)
+    expect(route('policy', 'walkthrough').fetch('policy')).to include(expected.merge('rules' => []))
+    expect(route('init')).to include('route' => 'init')
+    expect(route('init').fetch('policy')).to include(expected)
+    expect(Dir.children(@project)).to be_empty
+  end
+
+  it 'keeps obsolete Focus and completion commands outside the public interaction' do
+    cli = File.expand_path('../bin/comprehension-artifacts', __dir__)
+    %w[prepare-focus-review capture-comprehension serve-completion-review completion-answer].each do |command|
+      output, error, status = Open3.capture3(RbConfig.ruby, cli, '--project', @project, '--slice', 'example', command)
+      expect(status).not_to be_success
+      expect(output).to be_empty
+      expect(error).to include('Unknown command')
+    end
+    expect(Dir.children(@project)).to be_empty
+  end
+end

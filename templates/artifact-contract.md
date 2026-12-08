@@ -23,8 +23,8 @@ These files record the work on one Implementation Slice. Each section specifies 
 - Resolve artifact paths relative to the slice directory. Resolve paths to source, tests, and command working directories relative to the target project. Keep each reference within its base directory.
 - Use ISO 8601 timestamps with a time zone. Start `<n>` at 1 and append records in numeric order. A given number identifies one actual attempt or event within its record type.
 - The CLI maintains `.sequence-index.json` for published record numbers. Keep it with the slice artifacts. Restore missing originals on an integrity error so a previously used reference keeps its identity.
-- Use the [artifact CLI](../.agents/skills/comprehension-workflow/references/implementation-workflow.md#artifact-cli) to save and check records. Preserve presented drafts, review records, decisions, and completed verification records. Save revisions and later verification passes as new records.
-- Use the [working language](../.agents/skills/comprehension-workflow/references/implementation-workflow.md#language) for prose. Use the schema keys, enum values, IDs, and paths defined here. Keep verbatim responses and command output in their original form.
+- Use the [artifact CLI](../skill/references/implementation-workflow.md#artifact-cli) to save and check records. Preserve presented drafts, review records, decisions, and completed verification records. Save revisions and later verification passes as new records.
+- Use the [working language](../skill/references/implementation-workflow.md#language) for prose. Use the schema keys, enum values, IDs, and paths defined here. Keep verbatim responses and command output in their original form.
 
 ## Slice
 

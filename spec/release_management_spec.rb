@@ -38,7 +38,7 @@ RSpec.describe ComprehensionWorkflow::ReleaseManagement do
 
   def prepare_repository
     source = File.realpath('..', __dir__)
-    inputs = %w[.agents bin lib scripts templates].map { |path| File.join(source, path) }
+    inputs = %w[bin lib scripts skill templates].map { |path| File.join(source, path) }
     FileUtils.cp_r(inputs, @root)
     File.write(File.join(@root, 'VERSION'), "#{baseline}\n")
     File.write(File.join(@root, 'CHANGELOG.md'), "# Changelog\n\n## #{baseline}\n\n- Original fixture.\n")
@@ -105,14 +105,13 @@ RSpec.describe ComprehensionWorkflow::ReleaseManagement do
   end
 
   def mock_install(args, options)
-    expect(args).to include("#{github}@#{tag}", 'codex')
+    expect(args).to include("#{github}@#{tag}", 'codex', '--skill', 'cw')
     @installation_attempts += 1
     raise ArgumentError, 'fixture install verification failed' if @fail_install
 
     destination = File.join(options.fetch(:directory), '.agents/skills')
     FileUtils.mkdir_p(destination)
-    packages = ComprehensionWorkflow::SkillPackage::DIRECTORIES.map { |path| File.join(@root, path) }
-    FileUtils.cp_r(packages, destination)
+    FileUtils.cp_r(File.join(@root, package), destination)
     ''
   end
 
@@ -121,7 +120,7 @@ RSpec.describe ComprehensionWorkflow::ReleaseManagement do
 
   def commit_prepared_release
     prepare
-    git('add', '--', 'VERSION', 'CHANGELOG.md', *ComprehensionWorkflow::SkillPackage::DIRECTORIES)
+    git('add', '--', 'VERSION', 'CHANGELOG.md', package)
     git('commit', '-m', "Release fixture #{tag}")
   end
 

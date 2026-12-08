@@ -9,6 +9,7 @@ require_relative '../lib/comprehension_workflow/review_server'
 require_relative '../lib/comprehension_workflow/implementation_discoveries'
 require_relative '../lib/comprehension_workflow/source_commit'
 require_relative '../lib/comprehension_workflow/personal_policy_command'
+require_relative '../lib/comprehension_workflow/interaction'
 
 module ComprehensionWorkflow
   # Reads CLI arguments and writes artifact results to standard output.
@@ -16,6 +17,7 @@ module ComprehensionWorkflow
     HELP = <<~TEXT
       Commands:
         version
+        interact [COMMAND [ARGS]]
         status
         create [JSON_FILE|-]
         prepare-source WORKTREE [BASE_BRANCH]
@@ -25,7 +27,7 @@ module ComprehensionWorkflow
         review VERSION
         design-index VERSION EXPECTED_SHA256
         serve-review VERSION EXPECTED_SHA256 [--open]
-        personal-policy design|implementation|walkthrough|propose|apply [ARGS]
+        personal-policy design|implementation|walkthrough|inspect|init|propose|apply [ARGS]
         implementation-escalations [JSON_FILE|-]
         record-implementation-discovery [JSON_FILE|-]
         decision VERSION PRESENTED_SHA approve|feedback|reject [JSON_FILE|-]
@@ -39,16 +41,13 @@ module ComprehensionWorkflow
     # @return [Integer] process exit status
     def run(argv)
       args = argv.dup
-      options = { project: Dir.pwd }
+      options = {}
       parser = option_parser(options)
       parser.order!(args)
       return 0 if options[:help]
       return print_version if options[:version] || args == ['version']
 
-      raise ArtifactError, '--slice is required' unless options[:slice]
-
-      artifacts = Artifacts.new(options.fetch(:project), options.fetch(:slice))
-      puts JSON.pretty_generate(dispatch(artifacts, args))
+      puts JSON.pretty_generate(result(options, args))
       0
     rescue ArtifactError, OptionParser::ParseError, JSON::ParserError, SystemCallError => e
       warn e.message
@@ -56,6 +55,31 @@ module ComprehensionWorkflow
     end
 
     private
+
+    def result(options, args)
+      projects = options.fetch(:projects, [])
+      raise ArtifactError, 'Supply exactly one explicit --project DIR' unless projects.one?
+
+      project = File.realpath(projects.first)
+      installation = File.expand_path('../..', __dir__)
+      if File.basename(File.dirname(__dir__)) == 'runtime' &&
+         (project == installation || project.start_with?("#{installation}/"))
+        raise ArtifactError, 'The target must be outside the installed Skill'
+      end
+
+      slice = options[:slice]
+      return Interaction.new(project, slice).run(args.drop(1)) if args.first == 'interact'
+      return personal_policy(project, slice, args.drop(1)) if args.first == 'personal-policy'
+
+      raise ArtifactError, '--slice is required' unless slice
+
+      dispatch(Artifacts.new(project, slice), args)
+    end
+
+    def personal_policy(project, slice, args)
+      store = ArtifactStore.new(project, slice) if slice
+      PersonalPolicyCommand.new(store, project:).run(args)
+    end
 
     def print_version
       puts PackageVersion.read
@@ -66,8 +90,8 @@ module ComprehensionWorkflow
 
     def option_parser(options)
       OptionParser.new do |parser|
-        parser.banner = 'Usage: comprehension-artifacts --project DIR --slice ID COMMAND [ARGS]'
-        parser.on('--project DIR', 'Target project directory') { |project| options[:project] = project }
+        parser.banner = 'Usage: comprehension-artifacts --project DIR [--slice ID] COMMAND [ARGS]'
+        parser.on('--project DIR', 'Target project directory') { |project| (options[:projects] ||= []) << project }
         parser.on('--slice ID', 'Slice identifier') { |slice| options[:slice] = slice }
         parser.on('--version', 'Print the version from VERSION') { options[:version] = true }
         parser.on('-h', '--help', 'Show commands') do
@@ -86,7 +110,6 @@ module ComprehensionWorkflow
       when 'check' then with_count(args, 1..2) { check(artifacts, *args) }
       when 'draft', 'evidence' then with_count(args, 1..2) { save_bytes(artifacts, command, *args) }
       when 'review', 'design-index', 'serve-review', 'decision' then design_operation(artifacts, command, args)
-      when 'personal-policy' then PersonalPolicyCommand.new(artifacts.store).run(args)
       when 'implementation-escalations', 'record-implementation-discovery', 'prepare-source', 'commit-source'
         implementation_operation(artifacts, command, args)
       when 'write' then with_count(args, 1..2) { artifacts.write(args[0], json_input(args[1])) }

@@ -17,6 +17,6 @@ export CW_PERSONAL_POLICY_DIR="/absolute/path/to/my-comprehension-policy"
 
 Add a file such as `policies/javascript.md` for another language. Use lowercase language names and hyphens where needed. Add a rule, reason, or example whenever it helps communicate your intent. Rename or delete any optional file to stop applying it. Keep the `policies/` directory while the package is configured.
 
-Preferences operate within the Approved Design and project requirements. See the [Personal Comprehension Policy guide](../../.agents/skills/comprehension-workflow/references/personal-comprehension-policy.md) for selection and conflict handling.
+Preferences operate within the Approved Design and project requirements. See the [Personal Comprehension Policy guide](../../skill/references/personal-comprehension-policy.md) for selection and conflict handling.
 
 The agent can suggest an edit when developer feedback reveals a reusable preference. Review the proposed diff and accept it explicitly before the agent applies it. Keep your personal files outside the verified source scope.

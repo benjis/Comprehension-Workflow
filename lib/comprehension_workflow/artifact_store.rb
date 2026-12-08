@@ -13,8 +13,23 @@ module ComprehensionWorkflow
     SLICE_ID = /\A[a-z0-9]+(?:-[a-z0-9]+)*\z/
     VERSION = /\Av[1-9]\d*\.(?:0|[1-9]\d*)\z/
     DIGEST = /\A[0-9a-f]{64}\z/
+    SLICE_DIRECTORY = '.comprehension-workflow/implementation-slices'
 
     attr_reader :project, :slice_id, :root
+
+    # @param project [String] target project directory
+    # @return [Array<String>] possible slice IDs in display order
+    def self.slice_ids(project)
+      directory = File.realpath(project)
+      SLICE_DIRECTORY.split('/').each do |part|
+        directory = File.join(directory, part)
+        stat = File.lstat(directory)
+        raise ArtifactError, "Expected a directory for workflow records: #{directory}" unless stat.directory?
+      end
+      Dir.children(directory).grep(SLICE_ID).sort
+    rescue Errno::ENOENT
+      []
+    end
 
     # @param project [String] existing target project directory
     # @param slice_id [String] identifier used as the slice directory name
@@ -25,7 +40,8 @@ module ComprehensionWorkflow
       raise ArtifactError, 'Target project must be a directory' unless File.directory?(@project)
 
       @slice_id = slice_id
-      @root = safe_path(@project, ".comprehension-workflow/implementation-slices/#{slice_id}")
+      @root = safe_path(@project, "#{SLICE_DIRECTORY}/#{slice_id}")
+      raise ArtifactError, "Expected a slice directory: #{@root}" if File.exist?(@root) && !File.directory?(@root)
     end
 
     # @yieldreturn [Object] result of a single serialized artifact mutation

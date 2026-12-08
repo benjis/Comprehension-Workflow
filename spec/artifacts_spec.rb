@@ -2,6 +2,7 @@
 
 require 'tmpdir'
 require_relative '../lib/comprehension_workflow/artifacts'
+require_relative '../lib/comprehension_workflow/interaction'
 require_relative '../lib/comprehension_workflow/source_commit'
 
 RSpec.describe ComprehensionWorkflow::Artifacts do
@@ -126,6 +127,10 @@ RSpec.describe ComprehensionWorkflow::Artifacts do
     )
   end
 
+  def interaction(*args)
+    ComprehensionWorkflow::Interaction.new(@project, 'example').run(args)
+  end
+
   it 'leaves review, approval and completion artifacts readable and unchanged' do
     expect(artifacts.status).to include('action' => 'initialize')
     prepare_plan
@@ -141,6 +146,7 @@ RSpec.describe ComprehensionWorkflow::Artifacts do
                                      'check', 'verification', 'record_completion')
     expect(status).to be_success
     expect(JSON.parse(stdout)).to include('verification' => "#{base}/verification/1.json")
+    expect(interaction.fetch('actions')).to include('Finish', 'Walkthrough / Explain')
     artifacts.write('completion.json', completion(verification))
     reader = described_class.new(@project, 'example')
     records = ["#{base}/draft.md", "#{base}/review.json", "#{base}/decision.json", 'completion.json']
@@ -215,6 +221,11 @@ RSpec.describe ComprehensionWorkflow::Artifacts do
     artifacts.write("#{base}/verification/1.json", verification)
     File.write(File.join(@project, 'spec/example_spec.rb'), '# changed')
     expect(artifacts.status).to include('action' => 'refresh_candidate')
+    display = interaction
+    expect(display).to include('current' => 'Implementation', 'mode' => 'Autonomous', 'source' => candidate['source'])
+    expect(display.fetch('verification')).to match(/historical/)
+    expect(display.fetch('actions')).not_to include('Finish')
+    expect(interaction('refine')).to include('route' => 'refine')
     expect { artifacts.write('completion.json', completion(verification)) }.to raise_error(error, /conformant/)
     File.write(store.path(run['output']), 'altered')
     expect { artifacts.status }.to raise_error(error, /command output SHA-256/)
@@ -222,16 +233,35 @@ RSpec.describe ComprehensionWorkflow::Artifacts do
 
   it 'refines a verified candidate and finishes only after fresh conformant verification' do
     prepare_plan
+    display = interaction
+    expect(display).to include('current' => 'Implementation', 'mode' => 'Autonomous')
+    expect(display.fetch('actions')).to include('cw resume', 'Inspect current artifacts')
+    expect(interaction('design')).to include('route' => 'unavailable')
     original = report(ready_candidate, capture)
+    expect(interaction).to include('current' => 'Independent Verification', 'mode' => 'Autonomous')
     baseline = "#{base}/verification/1.json"
     artifacts.write(baseline, original)
     expect(artifacts.resume).to include('action' => 'record_completion', 'verification' => baseline)
+    display = interaction
+    expect(display).to include('current' => 'Verified Review', 'mode' => 'Human Decision')
+    expect(display.fetch('actions')).to include('Walkthrough / Explain', 'cw refine', 'Finish', 'cw learn')
+    expect(display.fetch('phases').map { |phase| phase.fetch('id') }).not_to include('walkthrough')
+    2.times do
+      expect(interaction('walkthrough', 'spec/example_spec.rb')).to include('route' => 'walkthrough')
+    end
+    expect(interaction).to eq(display)
+    expect(interaction('refine')).to include('route' => 'refine')
     expect(store).not_to be_exist('completion.json')
     expect { artifacts.write("#{base}/implementation/2.json", attempt) }.to raise_error(error, /refines/)
 
     refinement = attempt.merge('refines' => baseline)
     artifacts.write("#{base}/implementation/2.json", refinement)
     expect(artifacts.resume).to include('action' => 'resume_attempt', 'refines' => baseline)
+    display = interaction
+    expect(display).to include('current' => 'In-progress Refinement', 'mode' => 'Autonomous')
+    expect(display.fetch('references')).to include('refines' => baseline)
+    expect(display.fetch('actions')).not_to include('Finish')
+    expect(interaction('refine')).to include('route' => 'resume_refinement')
     expect { artifacts.write('completion.json', completion(original)) }.to raise_error(error, /current conformant/)
 
     File.open(File.join(@project, 'spec/example_spec.rb'), 'a') { |file| file.puts('# Clarify selection test') }
@@ -244,6 +274,7 @@ RSpec.describe ComprehensionWorkflow::Artifacts do
     failed_path = "#{base}/verification/2.json"
     artifacts.write(failed_path, failed)
     expect(artifacts.status).to include('action' => 'repair', 'refines' => baseline)
+    expect(interaction.fetch('blocker')).to match(/repair needed/)
     expect { artifacts.write('completion.json', completion(original)) }.to raise_error(error, /current conformant/)
 
     repair = refinement.merge('responds_to' => { 'report' => failed_path, 'finding_ids' => ['F-001'] })
@@ -257,6 +288,12 @@ RSpec.describe ComprehensionWorkflow::Artifacts do
     expect(artifacts.resume).to include('action' => 'record_completion')
     artifacts.write('completion.json', completion(fixed, 3))
     expect(artifacts.resume).to include('phase' => 'complete', 'action' => 'done')
+    display = interaction
+    expect(display).to include('current' => 'Completed', 'mode' => 'Complete', 'source' => fixed['source'])
+    expect(display).to eq(interaction('status'))
+    expect(display.fetch('phases').map { |phase| phase.fetch('state') }.uniq).to eq(['completed'])
+    expect(display.fetch('actions')).to include('cw walkthrough', 'Inspect completed artifacts', 'cw start')
+    expect(display.fetch('actions')).not_to include('cw refine', 'Finish')
     expect(store.record(baseline)).to eq(original)
   end
 
@@ -324,10 +361,16 @@ RSpec.describe ComprehensionWorkflow::Artifacts do
     expect(status).not_to be_success
     expect(stderr).to match(/overlaps.*Source Identity/)
     expect(File.read(File.join(local, 'policies/implementation.md'))).to eq('Show units.')
-    launcher = File.expand_path('../bin/comprehension-personal-policy', __dir__)
+    launcher = File.expand_path('../bin/comprehension-artifacts', __dir__)
     _, stderr, status = Open3.capture3({ 'CW_PERSONAL_POLICY_DIR' => local }, RbConfig.ruby, launcher,
-                                       '--project', @project, 'apply', proposal.fetch('approval_sha256'),
-                                       stdin_data: JSON.generate(proposal))
+                                       '--project', @project, 'personal-policy', 'init')
+    expect(status).not_to be_success
+    expect(stderr).to match(/overlaps.*Source Identity/)
+    expect(Dir.children(File.join(local, 'policies'))).to eq(['implementation.md'])
+
+    _, stderr, status = Open3.capture3({ 'CW_PERSONAL_POLICY_DIR' => local }, RbConfig.ruby, launcher,
+                                       '--project', @project, 'personal-policy', 'apply',
+                                       proposal.fetch('approval_sha256'), stdin_data: JSON.generate(proposal))
     expect(status).not_to be_success
     expect(stderr).to match(/overlaps.*Source Identity/)
     expect(artifacts.status).to include('action' => 'record_completion',
@@ -413,6 +456,9 @@ RSpec.describe ComprehensionWorkflow::Artifacts do
     artifacts.write(path, block)
     restored = described_class.new(@project, 'example')
     expect(restored.status).to include('action' => 'resolve_block', 'block' => path)
+    expect(interaction).to include('current' => 'Blocked', 'mode' => 'Human Decision',
+                                   'blocker' => 'Unknown test environment Confirm the runtime setting')
+    expect(interaction).to eq(interaction('status'))
     restored.write(path, block.merge('resolved_at' => time, 'resolution' => 'The user confirmed the runtime setting.'))
     expect(restored.status).to include('action' => 'repair_after_block', 'block_resolution' => path)
     repair = { 'report' => report_path, 'finding_ids' => ['F-001'], 'block_resolution' => path }

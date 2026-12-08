@@ -11,6 +11,28 @@ module ComprehensionWorkflow
 
     attr_reader :project, :branch
 
+    # @param project [String] target project directory
+    # @return [Hash<String, String, nil>] registered worktree paths and branch refs
+    def self.worktrees(project)
+      root, _, root_status = git(project, 'rev-parse', '--show-toplevel')
+      return {} unless root_status.success? && File.realpath(root.chomp) == project
+
+      output, error, status = git(project, 'worktree', 'list', '--porcelain', '-z')
+      raise ArtifactError, "Git worktree list failed: #{error.strip}" unless status.success?
+
+      output.force_encoding(Encoding.find('filesystem')).split("\0\0").to_h do |record|
+        path, *fields = record.split("\0")
+        branch = fields.find { |field| field.start_with?('branch ') }
+        [path.delete_prefix('worktree '), branch&.delete_prefix('branch ')]
+      end
+    rescue Errno::ENOENT
+      {}
+    end
+
+    def self.git(project, *)
+      Open3.capture3(SourceIdentity::GIT_ENV, 'git', '--literal-pathspecs', '-C', project, *, binmode: true)
+    end
+
     # @param store [ArtifactStore] project root and slice identifier
     def initialize(store)
       @store = store
@@ -59,7 +81,7 @@ module ComprehensionWorkflow
     # @param args [Array<String>] Git arguments
     # @return [String] binary standard output, or raise with Git's error
     def run(*args)
-      stdout, stderr, status = git(*args)
+      stdout, stderr, status = self.class.git(project, *args)
       return stdout if status.success?
 
       detail = stderr.strip
@@ -69,7 +91,7 @@ module ComprehensionWorkflow
     # @param args [Array<String>] Git arguments
     # @return [String, nil] binary standard output on success
     def query(*)
-      stdout, _, status = git(*)
+      stdout, _, status = self.class.git(project, *)
       stdout if status.success?
     end
 
@@ -126,20 +148,10 @@ module ComprehensionWorkflow
       defaults.first if defaults.one?
     end
 
-    def branch_worktree
-      run('worktree', 'list', '--porcelain', '-z').split("\0\0").each do |record|
-        fields = record.split("\0")
-        return fields.first.delete_prefix('worktree ') if fields.include?("branch #{branch_ref}")
-      end
-      nil
-    end
+    def branch_worktree = self.class.worktrees(project).key(branch_ref)
 
     def branch_ref = "refs/heads/#{branch}"
 
     def checkout(path) = { 'kind' => 'git_commit', 'project' => path, 'branch' => branch }
-
-    def git(*)
-      Open3.capture3(SourceIdentity::GIT_ENV, 'git', '--literal-pathspecs', '-C', project, *, binmode: true)
-    end
   end
 end

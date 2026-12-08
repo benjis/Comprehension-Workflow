@@ -2,8 +2,7 @@ AllCops:
   NewCops: enable
   TargetRubyVersion: 3.3
   Exclude:
-    - 'skills/comprehension-workflow/**/*'
-    - 'skills/comprehension-walkthrough/**/*'
+    - 'skills/cw/**/*'
     - 'vendor/**/*'
 
 Metrics/AbcSize:

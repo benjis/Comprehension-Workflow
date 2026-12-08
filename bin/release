@@ -29,7 +29,6 @@ begin
 
   package = ComprehensionWorkflow::SkillPackage.new(source)
   puts package.publish(check: package_mode == :check)
-  puts package.publish(check: package_mode == :check, walkthrough: true)
 rescue ArgumentError, OptionParser::ParseError, KeyError, SystemCallError => e
   warn e.message
   exit 1

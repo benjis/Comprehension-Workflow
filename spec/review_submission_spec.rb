@@ -94,7 +94,7 @@ RSpec.describe ComprehensionWorkflow::ReviewSubmission do
   end
 
   it 'recovers a saved approval and later progress with no decision stdout' do
-    expect(submit_in_browser(approval)).to include('Design approval saved.', 'Resume Comprehension Workflow')
+    expect(submit_in_browser(approval)).to include('Design approval saved.', 'cw resume')
     expect(resume_in_new_process).to include('phase' => 'requirement_extraction', 'action' => 'extract')
     path = "#{base}/decision.json"
     expect(store.record(path)).to include('decision' => 'approve', 'design' => @design)
@@ -108,7 +108,7 @@ RSpec.describe ComprehensionWorkflow::ReviewSubmission do
 
   it 'recovers a saved rejection and its reason with no decision stdout' do
     message = submit_in_browser(rejection)
-    expect(message).to include('Design rejection saved.', 'must revise the design', 'Resume Comprehension Workflow')
+    expect(message).to include('Design rejection saved.', 'must revise the design', 'cw resume')
     path = "#{base}/decision.json"
     expect(resume_in_new_process).to include('phase' => 'design', 'action' => 'revise', 'rejection' => path)
     expect(store.record(path)).to include('decision' => 'reject', 'reason' => rejection.fetch('reason'))
@@ -120,7 +120,7 @@ RSpec.describe ComprehensionWorkflow::ReviewSubmission do
     annotations = [annotation, annotation.merge('comment' => 'Include the failure case.'), annotation.dup]
     message = submit_in_browser(valid.merge('decision' => 'feedback', 'annotations' => annotations,
                                             'overall_feedback' => 'How is the existing refund found?'))
-    expect(message).to include('Design feedback saved.', 'next minor revision', 'Resume Comprehension Workflow')
+    expect(message).to include('Design feedback saved.', 'next minor revision', 'cw resume')
     path = "#{base}/decision.json"
     expect(resume_in_new_process).to include('phase' => 'design', 'action' => 'revise', 'feedback' => path)
     expect(store.record(path)).to include('annotations' => annotations, 'design' => @design)
@@ -146,7 +146,7 @@ RSpec.describe ComprehensionWorkflow::ReviewSubmission do
   end
 
   it 'serves the Design Review with all assets from the packaged controller' do
-    cli = File.expand_path('../skills/comprehension-workflow/runtime/bin/comprehension-artifacts', __dir__)
+    cli = File.expand_path('../skills/cw/runtime/bin/comprehension-artifacts', __dir__)
     with_review(executable: cli) do |uri, _server|
       response = Net::HTTP.get_response(uri)
       expect(response.code).to eq('200')

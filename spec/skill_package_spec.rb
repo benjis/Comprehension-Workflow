@@ -10,7 +10,7 @@ require_relative '../scripts/skill_package'
 RSpec.describe ComprehensionWorkflow::SkillPackage do
   let(:source) { File.realpath('..', __dir__) }
   let(:package) { File.join(source, described_class::DIRECTORY) }
-  let(:walkthrough_package) { File.join(source, described_class::WALKTHROUGH_DIRECTORY) }
+  let(:workflow_guide) { 'references/implementation-workflow.md' }
 
   def files_at(root)
     Dir.glob('**/*', File::FNM_DOTMATCH, base: root).filter_map do |path|
@@ -20,11 +20,17 @@ RSpec.describe ComprehensionWorkflow::SkillPackage do
     end.to_h
   end
 
-  def check_status(cli, project, cwd)
-    output, status = Open3.capture2e(RbConfig.ruby, cli, '--project', project, '--slice', 'packaging-smoke',
-                                     'status', chdir: cwd)
+  def installed_command(cli, project, *args, env: {}, input: nil)
+    output, status = Open3.capture2e(env, RbConfig.ruby, cli, '--project', project, *args,
+                                     chdir: File.dirname(project), stdin_data: input.to_s)
     expect(status).to be_success, output
-    expect(JSON.parse(output)).to include('action' => 'initialize')
+    JSON.parse(output)
+  end
+
+  def check_status(cli, project)
+    default = installed_command(cli, project, 'interact')
+    expect(default).to include('current' => 'Not Started')
+    expect(default).to eq(installed_command(cli, project, 'interact', 'status'))
   end
 
   def check_implementation_guidance(skill)
@@ -44,9 +50,17 @@ RSpec.describe ComprehensionWorkflow::SkillPackage do
     expect(described_class.new(source).publish(check: true)).to eq(package)
     files = files_at(package)
     expect(files.keys.grep(%r{(?:\A|/)SKILL\.md\z})).to eq(['SKILL.md'])
-    expect(files.fetch('SKILL.md')).not_to include('internal:')
+    expect(files.fetch('SKILL.md')).to include("name: cw\n", 'With no subcommand or other request, show status')
+    expect(Dir.children(File.join(source, 'skills'))).to eq(['cw'])
     expect(files).to include('assets/artifact-contract.md', 'assets/design-draft.md',
-                             'runtime/lib/comprehension_workflow/review_submission.js')
+                             'runtime/lib/comprehension_workflow/review_submission.js', 'references/walkthrough.md',
+                             'references/personal-comprehension-policy.md')
+    expect(files.keys.grep(/(?:focus|completion-review|comprehension-artifacts-core)/)).to be_empty
+    interaction = files.fetch("#{File.dirname(workflow_guide)}/interaction.md")
+    expect(interaction).to include(described_class::LAUNCHER, 'interact [COMMAND]', 'flowchart TD',
+                                   'Personal Policy Learning (optional)', 'Walkthrough / Explain (optional)',
+                                   'walkthrough -.->|Return to review| verified_review',
+                                   'verified_review -->|Finish| complete')
     files.each do |path, contents|
       expect(contents).not_to include(source)
       next unless path.end_with?('.md')
@@ -59,33 +73,10 @@ RSpec.describe ComprehensionWorkflow::SkillPackage do
     end
   end
 
-  it 'ships a standalone Walkthrough Skill with portable instructions and the shared quality standard' do
-    expect(described_class.new(source).publish(check: true, walkthrough: true)).to eq(walkthrough_package)
-    files = files_at(walkthrough_package)
-    expect(files.keys.grep(%r{(?:\A|/)SKILL\.md\z})).to eq(['SKILL.md'])
-    expect(files.fetch('SKILL.md')).to include('name: comprehension-walkthrough')
-    expect(files.fetch('SKILL.md')).not_to include('internal:')
-    expect(files).to include(described_class::POLICY_LAUNCHER, 'references/personal-comprehension-policy.md')
-    expect(files).not_to have_key(described_class::LAUNCHER)
-    files.each do |path, contents|
-      next unless path.end_with?('.md')
-
-      contents.scan(%r{\]\((?![a-z]+:|/|#)([^\s)#]+)(?:#[^)]*)?\)}i).each do |link|
-        target = File.expand_path(link.first, File.dirname(File.join(walkthrough_package, path)))
-        expect(target).to start_with("#{walkthrough_package}/")
-        expect(File).to be_file(target)
-      end
-    end
-    standard = 'references/walkthrough-standard.md'
-    copied_standard = File.join(package, 'references/comprehension-walkthrough', standard)
-    expect(files.fetch(standard)).to eq(File.binread(copied_standard))
-    expect(File.read(File.join(package, described_class::GUIDE))).to include('comprehension-walkthrough/phase.md')
-  end
-
   it 'publishes all six targets and a source-grounded, read-only explanation procedure' do
-    entry = File.read(File.join(walkthrough_package, 'SKILL.md'))
-    targets = File.read(File.join(walkthrough_package, 'references/source-targets.md'))
-    standard = File.read(File.join(walkthrough_package, 'references/walkthrough-standard.md'))
+    entry = File.read(File.join(package, 'references/walkthrough.md'))
+    targets = File.read(File.join(package, 'references/source-targets.md'))
+    standard = File.read(File.join(package, 'references/walkthrough-standard.md'))
 
     expect(entry).to include('Begin with the source the developer requested', 'read-only by default',
                              'explicit approval of the exact edit',
@@ -112,11 +103,14 @@ RSpec.describe ComprehensionWorkflow::SkillPackage do
       File.rename(original, moved)
       check_implementation_guidance(moved)
       moved_cli = File.join(moved, described_class::LAUNCHER)
-      check_status(moved_cli, project, directory)
+      check_status(moved_cli, project)
 
       cli = File.join(directory, 'launcher')
       File.symlink(moved_cli, cli)
-      check_status(cli, project, directory)
+      check_status(cli, project)
+      output, status = Open3.capture2e(RbConfig.ruby, cli, '--project', moved, 'interact', 'status', chdir: directory)
+      expect(status).not_to be_success
+      expect(output).to include('outside the installed Skill')
       expect(Dir.children(project)).to be_empty
     end
   end
@@ -124,19 +118,18 @@ RSpec.describe ComprehensionWorkflow::SkillPackage do
   it 'ships the pseudocode specification and links to it from each authoring entry' do
     files = files_at(package)
     reference = 'behavioral-pseudocode-specification.md'
-    design = 'references/comprehension-design'
 
-    expect(files).to have_key("#{design}/references/#{reference}")
-    expect(files.fetch("#{design}/phase.md")).to include("](references/#{reference})")
-    expect(files.fetch("#{design}/references/design-standard.md")).to include("](#{reference})")
-    expect(files.fetch('assets/design-draft.md')).to include("](../#{design}/references/#{reference})")
+    expect(files).to have_key("references/#{reference}")
+    expect(files.fetch('references/design.md')).to include("](#{reference})")
+    expect(files.fetch('references/design-standard.md')).to include("](#{reference})")
+    expect(files.fetch('assets/design-draft.md')).to include("](../references/#{reference})")
   end
 
   it 'ships the draft annotation markers and the Design Review revision contract' do
     files = files_at(package)
     draft = files.fetch('assets/design-draft.md').dup.force_encoding(Encoding::UTF_8)
-    guidance = files.fetch('references/comprehension-design/phase.md')
-    gate = files.fetch('references/comprehension-design-review/references/human-decision-gate.md')
+    guidance = files.fetch('references/design.md')
+    gate = files.fetch('references/human-decision-gate.md')
 
     expect(draft.scan(/^### ([A-Z-]+-001) ·/).flatten).to eq(
       %w[CONCEPT-001 RESPONSIBILITY-001 DATA-STRUCTURE-001 DATA-FLOW-001 RATIONALE-001]
@@ -148,9 +141,9 @@ RSpec.describe ComprehensionWorkflow::SkillPackage do
 
   it 'loads personal preferences from the active authoring instructions within the approval boundaries' do
     files = files_at(package)
-    workflow = File.dirname(described_class::GUIDE)
-    design = files.fetch('references/comprehension-design/phase.md')
-    implementation = files.fetch(described_class::GUIDE).split(/^## Implementation$/).last.split(/^## /).first
+    workflow = File.dirname(workflow_guide)
+    design = files.fetch('references/design.md')
+    implementation = files.fetch(workflow_guide).split(/^## Implementation$/).last.split(/^## /).first
     guide = files.fetch("#{workflow}/personal-comprehension-policy.md")
 
     expect(design).to include('run `personal-policy design`', 'Apply any returned preferences to the draft')
@@ -161,13 +154,13 @@ RSpec.describe ComprehensionWorkflow::SkillPackage do
                              'Tell the developer which preference conflicts',
                              'keep that interface even if the personal policy prefers a nullable fee')
     %w[requirements test-preparation verification].each do |phase|
-      expect(files.fetch("references/comprehension-#{phase}/phase.md")).not_to include('personal-policy')
+      expect(files.fetch("references/#{phase}.md")).not_to include('personal-policy')
     end
   end
 
   it 'requires prepared Acceptance Tests and small-batch Unit Tests in one test-first cycle' do
-    workflow = File.read(File.join(package, described_class::GUIDE))
-    preparation = File.read(File.join(package, 'references/comprehension-test-preparation/phase.md'))
+    workflow = File.read(File.join(package, workflow_guide))
+    preparation = File.read(File.join(package, 'references/test-preparation.md'))
 
     expect(preparation).to include('before implementing the corresponding behavior', 'Behavioral Requirement IDs')
     expect(workflow).to include('TDD is mandatory for both levels', 'two required test levels',
@@ -177,7 +170,7 @@ RSpec.describe ComprehensionWorkflow::SkillPackage do
   end
 
   it 'distinguishes real RED from setup failure and records already-green and inapplicable cases' do
-    workflow = File.read(File.join(package, described_class::GUIDE))
+    workflow = File.read(File.join(package, workflow_guide))
 
     expect(workflow).to include('already GREEN before implementation', 'Fix the test environment before proceeding',
                                 'expected behavior was missing or wrong', 'Unit Testing Assessment',
@@ -185,7 +178,7 @@ RSpec.describe ComprehensionWorkflow::SkillPackage do
   end
 
   it 'has the independent verifier check both test levels, actual TDD evidence and candidate identity' do
-    verification = File.read(File.join(package, 'references/comprehension-verification/phase.md'))
+    verification = File.read(File.join(package, 'references/verification.md'))
 
     expect(verification).to include('prepared executable Acceptance Tests', 'Unit Testing Assessment',
                                     'source-bound RED and GREEN outputs', 'setup failure supplies no RED evidence',
@@ -194,41 +187,42 @@ RSpec.describe ComprehensionWorkflow::SkillPackage do
 
   it 'delivers verified source for review, refinement, or finish and makes walkthroughs optional' do
     entry = File.read(File.join(package, 'SKILL.md'))
-    workflow = File.read(File.join(package, described_class::GUIDE))
+    workflow = File.read(File.join(package, workflow_guide))
 
-    expect(entry).to include('when the developer chooses Finish')
-    expect(workflow).to include('Link the actual source or diff', '**Review / Explain**', '**Refine**', '**Finish**',
-                                'Keep the current branch and worktree', 'same independent verification',
+    expect(entry).to include('After human Design Approval, continue through Requirements',
+                             'when the developer explicitly chooses Finish')
+    expect(workflow).to include('Link the actual source or diff', '**Walkthrough / Explain**', '**Refine**',
+                                '**Finish**', 'Keep the current branch and worktree', 'same independent verification',
                                 'add relevant characterization or regression tests before edits',
-                                'Comprehension Walkthrough Skill')
+                                'Walkthrough guide')
   end
 
   it 'uses the same explicitly accepted policy edit after Design Approval and verified refinement' do
-    workflow = File.read(File.join(package, described_class::GUIDE))
-    design = File.read(File.join(package, 'references/comprehension-design-review/phase.md'))
-    policy_path = File.join(package, File.dirname(described_class::GUIDE), 'personal-comprehension-policy.md')
+    workflow = File.read(File.join(package, workflow_guide))
+    design = File.read(File.join(package, 'references/design-review.md'))
+    policy_path = File.join(package, File.dirname(workflow_guide), 'personal-comprehension-policy.md')
     guide = File.read(policy_path)
 
     expect(workflow).to include('propose a reusable policy improvement',
                                 'personal-comprehension-policy.md#grow-a-personal-policy')
     expect(design).to include('personal-comprehension-policy.md#grow-a-personal-policy', 'regardless of the proposal')
     expect(guide).to include('**Accept**, **Edit / Clarify**, or **Decline**', 'After explicit acceptance',
-                             'verification requirements, and project rules authoritative')
+                             'Approved behavioral requirements and required workflow guarantees', 'Decline leaves')
   end
 
   it 'uses recorded Design Review feedback at the non-blocking approval handoff, including on resume' do
-    review = File.read(File.join(package, 'references/comprehension-design-review/phase.md'))
-    workflow = File.read(File.join(package, described_class::GUIDE))
+    review = File.read(File.join(package, 'references/design-review.md'))
+    workflow = File.read(File.join(package, workflow_guide))
 
     expect(review).to include('## After Design Approval', 'Follow `supersedes`', 'submitted annotations',
                               'sender-level FIFO changes the business contract', 'Skip the proposal',
                               'separate approval of the exact policy edit', 'source feedback, proposed rule and reason')
-    expect(workflow).to include('`requirement_extraction / extract`', 'phase.md#after-design-approval',
+    expect(workflow).to include('`requirement_extraction / extract`', 'design-review.md#after-design-approval',
                                 'for a handoff that has yet to be handled')
   end
 
   it 'applies Design preferences before drafting while preserving the mandatory design information' do
-    design = File.read(File.join(package, 'references/comprehension-design/phase.md'))
+    design = File.read(File.join(package, 'references/design.md'))
 
     expect(design).to include('Before drafting or revising, run `personal-policy design`',
                               'Continue with the Design Standard when no policy applies',
@@ -253,7 +247,7 @@ RSpec.describe ComprehensionWorkflow::SkillPackage do
       'CODEX_HOME' => nil,
       'INSTALL_INTERNAL_SKILLS' => nil,
       'npm_config_cache' => File.join(File.dirname(directory), 'npm'),
-      'DISABLE_TELEMETRY' => '1'
+      'DISABLE_TELEMETRY' => '1', 'CW_PERSONAL_POLICY_DIR' => nil
     }
   end
 
@@ -270,45 +264,62 @@ RSpec.describe ComprehensionWorkflow::SkillPackage do
     project = File.join(directory, 'project')
     other_skills = [existing_skill(home, 'other-skill'), existing_skill(project, 'other-skill')]
     # A project install must leave the existing global installation in place.
-    other_skills << existing_skill(home, 'comprehension-workflow') unless global
     flags = []
     flags << '--global' if global
     flags << '--copy' if copy
     skills(env, project, '--yes', '--agent', 'codex', '--agent', 'claude-code',
-           '--agent', 'opencode', '--agent', 'cursor', '--agent', 'gemini-cli', *flags)
+           '--agent', 'opencode', '--agent', 'cursor', '--agent', 'gemini-cli', '--skill', 'cw', *flags)
     root = global ? home : project
     verify_installed_payload(root, project, directory, copy:)
-    verify_installed_walkthrough(root, project, directory)
     other_skills.each { |path| expect(File.read(path)).to eq('Existing Skill') }
     expect(File).not_to be_exist(File.join(project, '.comprehension-workflow'))
   end
 
   def verify_installed_payload(root, project, directory, copy:)
-    canonical = File.join(root, '.agents/skills/comprehension-workflow')
-    claude = File.join(root, '.claude/skills/comprehension-workflow')
+    canonical = installed_cw(root)
+    claude = File.join(root, '.claude/skills/cw')
     expect(File.symlink?(claude)).to eq(!copy)
     expect(File.realpath(claude)).to eq(File.realpath(canonical)) unless copy
     [canonical, claude].each do |skill|
       expect(files_at(File.realpath(skill))).to eq(files_at(package))
-      check_status(File.join(skill, described_class::LAUNCHER), project, directory)
+      check_status(File.join(skill, described_class::LAUNCHER), project)
     end
     moved = File.join(directory, 'relocated skill')
     File.rename(canonical, moved)
-    check_status(File.join(moved, described_class::LAUNCHER), project, directory)
+    check_status(File.join(moved, described_class::LAUNCHER), project)
   end
 
-  def verify_installed_walkthrough(root, project, directory)
-    walkthrough = File.join(root, '.agents/skills', described_class::WALKTHROUGH_NAME)
-    expect(files_at(File.realpath(walkthrough))).to eq(files_at(walkthrough_package))
-    verify_standalone_policy(walkthrough, project, directory)
+  def installed_cw(root)
+    parent = File.join(root, '.agents/skills')
+    expect(Dir.children(parent)).to contain_exactly('cw', 'other-skill')
+    File.join(parent, 'cw')
   end
 
-  def verify_standalone_policy(walkthrough, project, directory)
-    launcher = File.join(walkthrough, described_class::POLICY_LAUNCHER)
-    output, status = Open3.capture2e({ 'CW_PERSONAL_POLICY_DIR' => nil }, RbConfig.ruby, launcher,
-                                     '--project', project, 'walkthrough', chdir: directory)
-    expect(status).to be_success, output
-    expect(JSON.parse(output)).to eq([])
+  def verify_policy_and_walkthrough(cli, project, env)
+    walkthrough = installed_command(cli, project, 'interact', 'walkthrough', 'Payment#process', env:)
+    expect(walkthrough).to include('route' => 'walkthrough', 'arguments' => ['Payment#process'])
+    expect(installed_command(cli, project, 'personal-policy', 'walkthrough', env:)).to eq([])
+    setup = installed_command(cli, project, 'personal-policy', 'init', env:)
+    expect(setup.fetch('created').size).to eq(3)
+
+    learn = installed_command(cli, project, 'interact', 'learn', 'Trace states.', env:)
+    expect(learn).to include('route' => 'learn')
+    expect(learn.fetch('policy')).to include('configured' => true)
+    verify_approved_policy_edit(cli, project, env)
+  end
+
+  def verify_approved_policy_edit(cli, project, env)
+    content = "# Walkthrough\n\nTrace state changes.\n"
+
+    request = JSON.generate('target' => 'policies/walkthrough.md', 'operation' => 'add', 'content' => content)
+    proposal = installed_command(cli, project, 'personal-policy', 'propose', '-', env:, input: request)
+    expect(File.read(proposal.fetch('path'))).to eq("# Walkthrough\n")
+    approved = proposal.fetch('approval_sha256')
+    result = installed_command(cli, project, 'personal-policy', 'apply', approved, '-',
+                               env:, input: JSON.generate(proposal))
+    expect(result).to include('status' => 'applied')
+    expect(installed_command(cli, project, 'personal-policy', 'walkthrough', env:).first)
+      .to include('content' => content)
   end
 
   it 'discovers and installs the package via Skills CLI in both scopes and modes' do
@@ -318,11 +329,12 @@ RSpec.describe ComprehensionWorkflow::SkillPackage do
       env = isolated_environment(File.join(directory, 'discovery'))
       project = FileUtils.mkdir_p(File.join(directory, 'discovery/project')).first
       output = skills(env, project, '--list').gsub(/\e\[[\d;]*m/, '')
-      expect(output).to match(/Found 2 skills\b/)
-      skills(env, project, '--skill', described_class::WALKTHROUGH_NAME, '--agent', 'codex', '--yes')
+      expect(output).to match(/Found 1 skill\b/)
+      skills(env, project, '--skill', 'cw', '--agent', 'codex', '--yes')
       root = File.join(project, '.agents/skills')
-      expect(File).not_to exist(File.join(root, described_class::NAME))
-      verify_standalone_policy(File.join(root, described_class::WALKTHROUGH_NAME), project, directory)
+      expect(Dir.children(root)).to eq(['cw'])
+      cli = File.join(root, 'cw', described_class::LAUNCHER)
+      verify_policy_and_walkthrough(cli, project, env)
       [false, true].repeated_permutation(2).each do |global, copy|
         verify_install(File.join(directory, "#{global}-#{copy}"), global:, copy:)
       end

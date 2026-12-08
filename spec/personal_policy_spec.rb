@@ -10,6 +10,8 @@ RSpec.describe 'personal-policy' do
   let(:cli) { File.expand_path('../bin/comprehension-artifacts', __dir__) }
   let(:project) { File.join(@workspace, 'target project') }
   let(:package) { File.join(@workspace, 'personal preferences') }
+  let(:policy_home) { File.join(@workspace, 'home') }
+  let(:default_package) { File.join(policy_home, '.config/comprehension-workflow') }
   let(:starter) { File.expand_path('../examples/personal-comprehension-policy', __dir__) }
 
   around do |example|
@@ -22,7 +24,7 @@ RSpec.describe 'personal-policy' do
   before { FileUtils.mkdir_p(project) }
 
   def query(*args, directory: nil, executable: cli, input: '')
-    Open3.capture3({ 'CW_PERSONAL_POLICY_DIR' => directory }, RbConfig.ruby, executable,
+    Open3.capture3({ 'HOME' => policy_home, 'CW_PERSONAL_POLICY_DIR' => directory }, RbConfig.ruby, executable,
                    '--project', project, '--slice', 'example', 'personal-policy', *args,
                    chdir: @workspace, stdin_data: input)
   end
@@ -118,7 +120,7 @@ RSpec.describe 'personal-policy' do
   end
 
   it 'loads the starter package through the public skill launcher' do
-    executable = File.expand_path('../skills/comprehension-workflow/runtime/bin/comprehension-artifacts', __dir__)
+    executable = File.expand_path('../skills/cw/runtime/bin/comprehension-artifacts', __dir__)
     design = selected('design', directory: starter, executable:)
     implementation = selected('implementation', 'ruby', directory: starter, executable:)
 
@@ -218,12 +220,13 @@ RSpec.describe 'personal-policy' do
 
   context 'with the standalone Walkthrough launcher' do
     let(:launcher) do
-      File.expand_path('../skills/comprehension-walkthrough/runtime/bin/comprehension-personal-policy', __dir__)
+      File.expand_path('../skills/cw/runtime/bin/comprehension-artifacts', __dir__)
     end
 
     def standalone(*args, directory: nil, data: nil)
-      Open3.capture3({ 'CW_PERSONAL_POLICY_DIR' => directory }, RbConfig.ruby, launcher,
-                     '--project', project, *args, chdir: @workspace, stdin_data: data ? JSON.generate(data) : '')
+      input = data ? JSON.generate(data) : ''
+      Open3.capture3({ 'HOME' => policy_home, 'CW_PERSONAL_POLICY_DIR' => directory }, RbConfig.ruby, launcher,
+                     '--project', project, 'personal-policy', *args, chdir: @workspace, stdin_data: input)
     end
 
     def standalone_result(*, **)
@@ -243,6 +246,50 @@ RSpec.describe 'personal-policy' do
       write_policy('design', '# Design only')
       expect(standalone_result('walkthrough', directory: package)).to eq([])
       expect(Dir.children(project)).to be_empty
+    end
+
+    it 'inspects an empty configuration without writes and initializes the default location on request' do
+      expect(standalone_result('inspect')).to include('configured' => false, 'source' => 'default',
+                                                      'directory' => default_package, 'files' => [])
+      expect(File).not_to exist(policy_home)
+
+      setup = standalone_result('init')
+      paths = %w[design implementation walkthrough].map { |name| File.join(default_package, 'policies', "#{name}.md") }
+      expect(setup).to include('configured' => true, 'directory' => default_package, 'created' => paths)
+      first = paths.to_h { |path| [path, File.read(path)] }
+      expect(first.values).to eq(["# Design\n", "# Implementation\n", "# Walkthrough\n"])
+      File.write(paths.last, "Trace state changes.\n")
+
+      expect(selected('walkthrough')).to eq([{ 'path' => paths.last, 'content' => "Trace state changes.\n" }])
+      expect(standalone_result('init').fetch('created')).to be_empty
+      expect(standalone_result('inspect', 'walkthrough').fetch('rules'))
+        .to eq([{ 'path' => paths.last, 'content' => "Trace state changes.\n" }])
+      expect(Dir.children(project)).to be_empty
+    end
+
+    it 'gives an environment override precedence and preserves existing policy bytes during setup' do
+      standalone_result('init')
+      design = write_policy('design', "# Custom\n")
+      config = standalone_result('init', directory: package)
+      expect(config).to include('configured' => true, 'directory' => package, 'source' => 'environment')
+      expect(config.fetch('created')).to contain_exactly(File.join(package, 'policies/implementation.md'),
+                                                         File.join(package, 'policies/walkthrough.md'))
+      expect(File.read(design)).to eq("# Custom\n")
+      expect(standalone_result('inspect', 'design', directory: '../personal preferences').fetch('rules'))
+        .to eq([{ 'path' => design, 'content' => "# Custom\n" }])
+      expect(File.read(File.join(default_package, 'policies/design.md'))).to eq("# Design\n")
+    end
+
+    it 'reports missing directories and unreadable rules through read-only inspection' do
+      missing = standalone_result('inspect', directory: package)
+      expect(missing).to include('directory' => package, 'source' => 'environment', 'configured' => true)
+      expect(missing.fetch('errors').join).to include('policies')
+      expect(File).not_to exist(package)
+      path = write_policy('ruby', "\xFF".b)
+      report = standalone_result('inspect', 'implementation', 'ruby', directory: package)
+      expect(report.fetch('applies_to').fetch('implementation')).to include(path)
+      expect(report.fetch('errors').join).to include(path, 'valid UTF-8')
+      expect(File.binread(path)).to eq("\xFF".b)
     end
 
     it 'uses approved shared edits without a workflow and keeps other policies separate' do

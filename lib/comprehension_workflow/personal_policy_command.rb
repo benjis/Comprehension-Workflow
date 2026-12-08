@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require 'digest'
+require 'fileutils'
 require 'json'
 require 'tempfile'
 require_relative 'artifact_store'
@@ -16,6 +17,8 @@ module ComprehensionWorkflow
 
     TARGET = %r{\Apolicies/[a-z][a-z0-9]*(?:-[a-z0-9]+)*\.md\z}
     OPERATIONS = %w[add clarify replace consolidate retire].freeze
+    STARTER_FILES = { 'design' => "# Design\n", 'implementation' => "# Implementation\n",
+                      'walkthrough' => "# Walkthrough\n" }.freeze
 
     # @param store [ArtifactStore, nil] selected slice, if available
     # @param project [String] target project for a standalone policy operation
@@ -31,6 +34,8 @@ module ComprehensionWorkflow
     def run(args)
       action, *parameters = args
       case action
+      when 'inspect' then @policy.report(*parameters)
+      when 'init' then initialize_package(parameters)
       when 'propose' then propose(json_document(parameters))
       when 'apply' then apply(parameters.shift, json_document(parameters))
       else @policy.read(*args)
@@ -40,6 +45,36 @@ module ComprehensionWorkflow
     end
 
     private
+
+    def initialize_package(parameters)
+      assert(parameters.empty?, 'Use init without arguments. Set CW_PERSONAL_POLICY_DIR to choose another directory.')
+      path = File.join(@policy.configuration.fetch('directory'), 'policies')
+      directory = resolve_for_creation(path)
+      protect_distribution(directory)
+      files = STARTER_FILES.to_h { |name, contents| [File.join(directory, "#{name}.md"), contents] }
+      missing = files.reject { |file, _contents| File.exist?(file) || File.symlink?(file) }
+      missing.each_key { |file| protect_candidate(file) }
+      FileUtils.mkdir_p(directory, mode: 0o700)
+      assert(File.realpath(path) == directory, 'The Personal Policy directory changed during initialization')
+      created = missing.filter_map { |file, contents| create_starter(file, contents) }
+      @policy.report.merge('created' => created)
+    end
+
+    def resolve_for_creation(path)
+      tail = []
+      until File.exist?(path) || File.symlink?(path)
+        tail.unshift(File.basename(path))
+        path = File.dirname(path)
+      end
+      File.join(File.realpath(path), *tail)
+    end
+
+    def create_starter(path, contents)
+      File.open(path, File::WRONLY | File::CREAT | File::EXCL, 0o600) { |file| file.write(contents) }
+      path
+    rescue Errno::EEXIST
+      nil
+    end
 
     def json_document(parameters)
       assert(parameters.size <= 1, 'Expected one Personal Policy JSON file or standard input')
@@ -95,7 +130,7 @@ module ComprehensionWorkflow
       target = input['target']
       assert(target.is_a?(String) && TARGET.match?(target), 'Target must be policies/<name>.md')
       configured = @policy.policy_directory
-      assert(configured, 'Set CW_PERSONAL_POLICY_DIR to your Personal Policy directory')
+      assert(configured, 'Set up a Personal Policy with cw init or set CW_PERSONAL_POLICY_DIR')
       directory = File.realpath(configured)
       assert(File.directory?(directory), "#{directory}: expected a policies directory")
       protect_distribution(directory)
@@ -124,8 +159,7 @@ module ComprehensionWorkflow
     def candidate_stores
       return [@store] if @store
 
-      root = File.join(@project, '.comprehension-workflow/implementation-slices')
-      Dir.glob('*', base: root).grep(ArtifactStore::SLICE_ID).map { |id| ArtifactStore.new(@project, id) }
+      ArtifactStore.slice_ids(@project).map { |id| ArtifactStore.new(@project, id) }
     end
 
     def latest_scope(store)
