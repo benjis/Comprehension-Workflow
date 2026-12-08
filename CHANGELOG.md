@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.1
+
+- Install the `cw` Skill for the full workflow, refinement, and on-demand walkthroughs. Invoking it without a subcommand shows checked status.
+- Set up and inspect optional Personal Policy with `cw init` and `cw policy`. Use `cw learn` to propose a reusable preference for approval.
+
 ## 0.5.0
 
 ### Personal preferences
