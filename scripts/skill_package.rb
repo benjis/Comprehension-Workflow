@@ -7,7 +7,7 @@ require 'tmpdir'
 require_relative '../lib/comprehension_workflow/package_version'
 
 module ComprehensionWorkflow
-  # Builds the same portable package for Skills CLI and for the local installer.
+  # Builds the two portable packages for Skills CLI.
   class SkillPackage
     NAME = 'comprehension-workflow'
     DIRECTORY = "skills/#{NAME}".freeze
@@ -102,8 +102,7 @@ module ComprehensionWorkflow
     end
 
     def runtime_paths
-      paths = files_under(@source, 'lib/comprehension_workflow') +
-              %w[VERSION config/comprehension-policy.yml config/comprehension-policy-examples.yml]
+      paths = files_under(@source, 'lib/comprehension_workflow') + ['VERSION']
       paths.to_h { |path| [path, "runtime/#{path}"] }.merge(
         'CHANGELOG.md' => 'CHANGELOG.md', 'bin/comprehension-artifacts' => CORE,
         'scripts/artifact_launcher.rb' => LAUNCHER, 'bin/comprehension-personal-policy' => POLICY_LAUNCHER

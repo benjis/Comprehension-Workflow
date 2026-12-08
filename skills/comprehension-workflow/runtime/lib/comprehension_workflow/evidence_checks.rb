@@ -14,12 +14,11 @@ module ComprehensionWorkflow
     # @param entries [Array<Hash>] commands executed during one attempt
     # @param directory [String] artifact directory for the command outputs
     # @param binding [Hash] expected source and implementation reference
-    # @param live [Boolean] whether fresh evidence is required
     # @return [Array<String>] IDs of runs with successful, unskipped results
-    def runs(entries, directory, binding, live: false)
+    def runs(entries, directory, binding)
       unique_ids(entries)
       entries.filter_map do |entry|
-        check_run(entry, directory, binding, live)
+        check_run(entry, directory, binding)
         entry['id'] if self.class.passing_run?(entry)
       end
     end
@@ -29,17 +28,6 @@ module ComprehensionWorkflow
     def self.passing_run?(entry)
       entry['exit_code'].zero? && entry['passed'].to_i.positive? &&
         entry['failed']&.zero? && entry['skipped']&.zero?
-    end
-
-    # @param record [Hash] saved implementation or verification containing evidence
-    # @return [Boolean] whether recorded outcome evidence predates source binding
-    def legacy?(record)
-      return true if items(record, 'test_runs').any? { |run| !bound?(run) }
-
-      record.fetch('checks', []).any? do |check|
-        path = check['evidence']
-        path && check['result'] == 'passed' && !bound?(capture_metadata(path))
-      end
     end
 
     # @param record [Hash] independent verification report
@@ -61,12 +49,12 @@ module ComprehensionWorkflow
 
     private
 
-    def check_run(entry, directory, binding, live)
+    def check_run(entry, directory, binding)
       text(entry, 'command')
       @store.project_path(text(entry, 'cwd'))
       assert(entry['exit_code'].is_a?(Integer) && entry['exit_code'] >= 0, 'exit_code: expected a nonnegative integer')
       check_counts(entry)
-      check_output(entry, directory, binding, live)
+      check_output(entry, directory, binding)
     end
 
     def check_counts(entry)
@@ -78,18 +66,14 @@ module ComprehensionWorkflow
       text(entry, 'counts_note') if entry.values_at('passed', 'failed', 'skipped').any?(&:nil?)
     end
 
-    def check_output(entry, directory, binding, live)
+    def check_output(entry, directory, binding)
       output = text(entry, 'output')
       assert(output.start_with?("#{directory}/"), 'command output belongs to another attempt')
       bytes = @store.read(output)
-      if entry.key?('output_sha256')
-        assert(entry['output_sha256'] == Digest::SHA256.hexdigest(bytes), 'command output SHA-256 changed')
-      end
+      assert(entry['output_sha256'] == Digest::SHA256.hexdigest(bytes), 'command output SHA-256 changed')
       captured = capture_metadata(output)
-      assert(!captured || captured == entry, 'command result does not match captured metadata')
-      return unless live || entry.key?('source')
-
       assert(bound?(captured), 'capture has no source binding; run the command again for this candidate')
+      assert(captured == entry, 'command result does not match captured metadata')
       assert(entry.slice('source', 'implementation') == binding, 'evidence source or implementation candidate mismatch')
     end
 
@@ -108,7 +92,7 @@ module ComprehensionWorkflow
       checks = items(record, 'checks')
       ids = unique_ids(test_runs + checks)
       binding = record.slice('source', 'implementation')
-      positive = runs(test_runs, directory, binding, live: live)
+      positive = runs(test_runs, directory, binding)
       checks.each do |check|
         positive << check['id'] if validate_check(check, directory, binding, live) == 'passed'
       end
@@ -119,20 +103,20 @@ module ComprehensionWorkflow
       text(check, 'description')
       result = enum(check, 'result', %w[passed failed inconclusive])
       if check.key?('evidence')
-        check_evidence_file(text(check, 'evidence'), directory, binding, result, live)
+        check_evidence_file(text(check, 'evidence'), directory, binding, result)
       else
         check_source_location(object(check['source_location']), binding.fetch('source'), live)
       end
       result
     end
 
-    def check_evidence_file(path, directory, binding, result, live)
+    def check_evidence_file(path, directory, binding, result)
       @store.read(path)
       capture = capture_metadata(path)
-      return unless bound?(capture) || (live && (capture || result == 'passed'))
+      return unless capture || result == 'passed'
 
       assert(bound?(capture) && capture['output'] == path, 'passing file evidence requires a source-bound capture')
-      check_run(capture, directory, binding, true)
+      check_run(capture, directory, binding)
       return unless result == 'passed'
 
       assert(capture['exit_code'].zero? && capture['skipped'].to_i.zero? && capture['failed'].to_i.zero?,

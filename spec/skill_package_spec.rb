@@ -46,8 +46,7 @@ RSpec.describe ComprehensionWorkflow::SkillPackage do
     expect(files.keys.grep(%r{(?:\A|/)SKILL\.md\z})).to eq(['SKILL.md'])
     expect(files.fetch('SKILL.md')).not_to include('internal:')
     expect(files).to include('assets/artifact-contract.md', 'assets/design-draft.md',
-                             'runtime/config/comprehension-policy.yml',
-                             'runtime/config/comprehension-policy-examples.yml')
+                             'runtime/lib/comprehension_workflow/review_submission.js')
     files.each do |path, contents|
       expect(contents).not_to include(source)
       next unless path.end_with?('.md')
@@ -88,8 +87,7 @@ RSpec.describe ComprehensionWorkflow::SkillPackage do
     targets = File.read(File.join(walkthrough_package, 'references/source-targets.md'))
     standard = File.read(File.join(walkthrough_package, 'references/walkthrough-standard.md'))
 
-    expect(entry).to include('without a slice, approval, verification report, or focus selection',
-                             'read-only by default', 'End naturally without a comprehension sign-off',
+    expect(entry).to include('Begin with the source the developer requested', 'read-only by default',
                              'explicit approval of the exact edit',
                              'existing Refine and Independent Re-verification procedure')
     expect(targets.scan(/^## (.*)$/).flatten).to eq(
@@ -144,7 +142,7 @@ RSpec.describe ComprehensionWorkflow::SkillPackage do
       %w[CONCEPT-001 RESPONSIBILITY-001 DATA-STRUCTURE-001 DATA-FLOW-001 RATIONALE-001]
     )
     expect(guidance).to include('Incorporate each clarification into the new Markdown draft',
-                                'new review and Focus Basis')
+                                'present it with its own review')
     expect(gate.scan(/^- \*\*([^*]+)\*\*/).flatten).to eq(['Approve Design', 'Submit Feedback', 'Reject with Reason'])
   end
 
@@ -198,11 +196,11 @@ RSpec.describe ComprehensionWorkflow::SkillPackage do
     entry = File.read(File.join(package, 'SKILL.md'))
     workflow = File.read(File.join(package, described_class::GUIDE))
 
-    expect(entry).to include('when the developer chooses Finish', 'only when the developer requests')
+    expect(entry).to include('when the developer chooses Finish')
     expect(workflow).to include('Link the actual source or diff', '**Review / Explain**', '**Refine**', '**Finish**',
                                 'Keep the current branch and worktree', 'same independent verification',
                                 'add relevant characterization or regression tests before edits',
-                                'A walkthrough, Focus selection, and comprehension sign-off are optional')
+                                'Comprehension Walkthrough Skill')
   end
 
   it 'uses the same explicitly accepted policy edit after Design Approval and verified refinement' do
@@ -222,7 +220,7 @@ RSpec.describe ComprehensionWorkflow::SkillPackage do
     review = File.read(File.join(package, 'references/comprehension-design-review/phase.md'))
     workflow = File.read(File.join(package, described_class::GUIDE))
 
-    expect(review).to include('## After Design Approval', 'Follow `supersedes`', 'saved `clarifications/`',
+    expect(review).to include('## After Design Approval', 'Follow `supersedes`', 'submitted annotations',
                               'sender-level FIFO changes the business contract', 'Skip the proposal',
                               'separate approval of the exact policy edit', 'source feedback, proposed rule and reason')
     expect(workflow).to include('`requirement_extraction / extract`', 'phase.md#after-design-approval',
@@ -271,7 +269,7 @@ RSpec.describe ComprehensionWorkflow::SkillPackage do
     home = env.fetch('HOME')
     project = File.join(directory, 'project')
     other_skills = [existing_skill(home, 'other-skill'), existing_skill(project, 'other-skill')]
-    # A project install can coexist with a preserved legacy user installation.
+    # A project install must leave the existing global installation in place.
     other_skills << existing_skill(home, 'comprehension-workflow') unless global
     flags = []
     flags << '--global' if global

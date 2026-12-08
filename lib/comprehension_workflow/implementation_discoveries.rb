@@ -1,16 +1,14 @@
 # frozen_string_literal: true
 
 require_relative 'implementation_escalation_query'
-require_relative 'focus_exchange'
+require_relative 'unique_json_object'
 
 module ComprehensionWorkflow
-  # Registers compatible discoveries and joins them to the attempt's Design Focus.
+  # Records compatible implementation findings against the Approved Design.
   class ImplementationDiscoveries
     include RecordFields
 
-    TYPE = 'implementation_discovery'
     DIRECTORY = 'implementation-discoveries'
-    LEVELS = %w[summary walkthrough].freeze
 
     # @param artifacts [Artifacts] slice containing the current attempt
     def initialize(artifacts)
@@ -26,24 +24,6 @@ module ComprehensionWorkflow
       @store.synchronize { register_locked(input, object(entries.first)) }
     end
 
-    # @param attempt [String] checked Implementation Attempt path
-    # @param focus [Hash] checked Design Focus result
-    # @return [Hash] Focus result with attempt-local targets and their digest
-    def extend_focus(attempt, focus)
-      return focus unless attempt
-
-      registered = records(attempt, focus)
-      return focus if registered.empty?
-
-      targets = registered.map { |entry| target(entry) }
-      focus.merge('effective_focus' => focus.fetch('effective_focus') + targets,
-                  'discovery_sha256' => PolicySnapshot.digest(registered))
-    end
-
-    # @param attempt [String] checked Implementation Attempt path
-    # @return [Boolean] whether registration has added a target for finalization
-    def any?(attempt) = @store.numbered(directory(attempt)).any?
-
     private
 
     def directory(attempt) = "#{attempt.delete_suffix('.json')}/#{DIRECTORY}"
@@ -52,58 +32,40 @@ module ComprehensionWorkflow
       context = ImplementationEscalationQuery.context(@artifacts, input)
       design = context.fetch(:design)
       attempt = context.fetch(:implementation)
-      focus = FocusExchange.new(@artifacts).read(*design.values_at('version', 'sha256'))
-      registered = records(attempt, focus)
+      registered = records(attempt, design)
       previous = registered.find { |entry| entry.dig('record', 'finding', 'id') == candidate['id'] }
-      digest = PolicySnapshot.digest(candidate)
-      return registration_result(design, attempt, previous) if previous&.dig('record', 'input_sha256') == digest
+      if previous
+        assert(previous.dig('record', 'finding').except('status') == candidate,
+               "Discovery #{candidate['id']} already has a different registration in this attempt")
+        return registration_result(design, attempt, previous)
+      end
 
-      result = ImplementationEscalationQuery.evaluate(@artifacts, context, [candidate])
-      save_escalation(result, focus, digest, registered.size + 1, previous)
-    end
-
-    def save_escalation(result, focus, digest, number, previous)
-      return result unless result['action'] == 'continue'
-
+      result = ImplementationEscalation.build(context, [candidate])
       finding = result.fetch('candidates').first
-      assert(!previous, "Discovery #{finding['id']} already has a different registration in this attempt")
-      return result unless finding['status'] == 'escalated'
+      return result unless finding['status'] == 'compatible'
 
-      check_focus(focus)
       assert(canonical_id?(finding['id']), 'Use a canonical discovery ID such as IMPL-001')
-      entry = publish(result.fetch('implementation'), focus, finding, digest, number)
+      entry = publish(attempt, design, finding, registered.size + 1)
       remember(entry)
       result.merge('discovery' => entry)
     end
 
-    def records(attempt, focus)
-      paths = @store.numbered(directory(attempt))
-      return [] if paths.empty?
-
-      check_focus(focus)
-      entries = paths.map do |path|
+    def records(attempt, design)
+      entries = @store.numbered(directory(attempt)).map do |path|
         record = @store.record(path, object_class: UniqueJsonObject)
-        check_record(record, attempt, focus)
+        check_record(record, attempt, design)
         { 'path' => path, 'record' => record }
       end
       unique_ids(entries.map { |entry| entry.dig('record', 'finding') })
       entries
     end
 
-    def check_focus(focus)
-      assert(focus['effective_focus'].is_a?(Array) && focus.dig('active_basis', 'policy_sha256'),
-             'Implementation discovery requires a resolved Focus Selection and frozen Policy')
-    end
-
-    def check_record(record, attempt, focus)
-      policy_sha = focus.dig('active_basis', 'policy_sha256')
-      assert(record['schema_version'].eql?(1) && record['implementation'] == attempt &&
-             record['design'] == focus['design'] && record['policy_sha256'] == policy_sha,
-             'Discovery does not match the Attempt, Design or Policy Snapshot')
+    def check_record(record, attempt, design)
+      assert(record['schema_version'].eql?(1) && record['implementation'] == attempt && record['design'] == design,
+             'Discovery does not match the Attempt or Approved Design')
       finding = object(record['finding'])
-      assert(canonical_id?(finding['id']) && finding['relation'] == 'new_compatible' &&
-             finding['status'] == 'escalated' && LEVELS.include?(finding['level']),
-             'Discovery must be a compatible escalated Focus Target')
+      assert(canonical_id?(finding['id']) && finding.values_at('relation', 'status') == %w[new_compatible compatible],
+             'Discovery must be a compatible implementation finding')
       %w[fact comparison].each { |key| text(finding, key) }
       items(record, 'related')
     end
@@ -113,22 +75,21 @@ module ComprehensionWorkflow
         id == format('IMPL-%03d', id.delete_prefix('IMPL-').to_i)
     end
 
-    def publish(attempt, focus, finding, digest, number)
+    def publish(attempt, design, finding, number)
       record = {
-        'schema_version' => 1, 'implementation' => attempt, 'design' => focus.fetch('design'),
-        'policy_sha256' => focus.dig('active_basis', 'policy_sha256'), 'input_sha256' => digest,
-        'finding' => finding, 'related' => related(focus, finding), 'recorded_at' => Time.now.utc.iso8601
+        'schema_version' => 1, 'implementation' => attempt, 'design' => design,
+        'finding' => finding, 'related' => related(design, finding), 'recorded_at' => Time.now.utc.iso8601
       }
       path = "#{directory(attempt)}/#{number}.json"
       @store.save(path, "#{JSON.pretty_generate(record)}\n")
       { 'path' => path, 'record' => record }
     end
 
-    def related(focus, finding)
+    def related(design, finding)
       blocks = finding.fetch('block_ids', [])
       return [] if blocks.empty?
 
-      index = @artifacts.design_index(*focus.fetch('design').values_at('version', 'sha256'))
+      index = @artifacts.design_index(*design.values_at('version', 'sha256'))
       rationales = index.fetch('blocks').flat_map do |block|
         blocks.include?(block['id']) ? block.fetch('rationale_ids', []) : []
       end
@@ -143,14 +104,6 @@ module ComprehensionWorkflow
 
     def remember(entry)
       RecoveryChecks.new(@store, RecordChecks.new(@store)).remember(entry.fetch('path'))
-    end
-
-    def target(entry)
-      record = entry.fetch('record')
-      finding = record.fetch('finding')
-      { 'target_type' => TYPE, 'target_id' => finding.fetch('id'), 'level' => finding.fetch('level'),
-        'title' => finding.fetch('fact'), 'comparison' => finding.fetch('comparison'),
-        'related' => record.fetch('related'), 'discovery' => entry.fetch('path') }
     end
   end
 end

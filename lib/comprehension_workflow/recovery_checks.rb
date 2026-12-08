@@ -6,7 +6,7 @@ module ComprehensionWorkflow
     INDEX = '.sequence-index.json'
     ATTEMPT_JOURNAL = %r{
       \Aversions/(v[^/]+)/implementation/[1-9]\d*/
-      (?:comprehension-captures|implementation-discoveries)/[1-9]\d*\.json\z
+      implementation-discoveries/[1-9]\d*\.json\z
     }x
 
     # @param store [ArtifactStore] slice file store

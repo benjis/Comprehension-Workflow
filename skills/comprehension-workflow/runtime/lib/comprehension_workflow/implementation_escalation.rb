@@ -2,7 +2,6 @@
 
 require_relative 'artifact_store'
 require_relative 'design_block_index'
-require_relative 'policy_assessment_levels'
 require_relative 'record_fields'
 
 module ComprehensionWorkflow
@@ -13,23 +12,22 @@ module ComprehensionWorkflow
     FIELDS = %w[id relation fact comparison source design_line].freeze
     RELATION_STATUS = {
       'already_designed' => 'unchanged',
+      'new_compatible' => 'compatible',
       'design_conflict' => 'design_defect_required',
       'needs_context' => 'needs_context'
     }.freeze
     ID = /\AIMPL-[0-9]{3,}\z/
 
     # @param checked_context [Hash] verified approved draft and current attempt
-    # @param policy [Hash] effective project policy
     # @param candidates [Array<Hash>] submitted implementation findings
     # @return [Hash] resolved findings and suggested next action
     # @raise [ArtifactError] if any finding or reference is invalid
-    def self.build(checked_context, policy, candidates)
-      new(checked_context, policy).build(candidates)
+    def self.build(checked_context, candidates)
+      new(checked_context).build(candidates)
     end
 
-    def initialize(context, policy)
+    def initialize(context)
       @context = context
-      @assessment_levels = PolicyAssessmentLevels.new(policy)
       @checked_sources = {}
     end
 
@@ -49,23 +47,14 @@ module ComprehensionWorkflow
 
     def resolve(candidate, field, seen)
       validate_candidate(candidate, field, seen)
-      relation = candidate.fetch('relation')
-      unless relation == 'new_compatible'
-        return candidate.merge('status' => RELATION_STATUS.fetch(relation), 'level' => nil)
-      end
-
-      assessments = @assessment_levels.resolve(candidate['assessments'], "#{field}.assessments")
-      level = @assessment_levels.deepest(assessments)
-      status = level == 'agent_managed' ? 'unchanged' : 'escalated'
-      candidate.merge('status' => status, 'level' => level, 'assessments' => assessments)
+      candidate.merge('status' => RELATION_STATUS.fetch(candidate.fetch('relation')))
     end
 
     def validate_candidate(candidate, field, seen)
       assert(candidate.is_a?(Hash), "#{field}: expected an object")
       relation = candidate['relation']
-      fields = relation == 'new_compatible' ? FIELDS + ['assessments'] : FIELDS
-      check_keys(candidate, field, fields, optional: ['block_ids'])
-      assert(RELATION_STATUS.key?(relation) || relation == 'new_compatible', "#{field}.relation: unknown relation")
+      check_keys(candidate, field, FIELDS, optional: ['block_ids'])
+      assert(RELATION_STATUS.key?(relation), "#{field}.relation: unknown relation")
       validate_id(candidate['id'], field, seen)
       %w[fact comparison].each { |key| validate_text(candidate[key], "#{field}.#{key}") }
       validate_source(candidate['source'], "#{field}.source")

@@ -1,13 +1,9 @@
 # frozen_string_literal: true
 
-require 'fileutils'
-require 'open3'
-require 'rbconfig'
 require 'tmpdir'
-require_relative '../lib/comprehension_workflow/artifacts'
+require_relative '../lib/comprehension_workflow/review_server'
 
 module ReviewHtmlSpecFixtures
-  CLI = File.expand_path('../bin/comprehension-artifacts', __dir__)
   RETRY_DRAFT = File.join(__dir__, 'fixtures/review_html/retry-review.md')
   DRAFT = <<~MARKDOWN
     # Refund <review>
@@ -51,7 +47,7 @@ module ReviewHtmlSpecFixtures
   MARKDOWN
 end
 
-RSpec.describe 'review-html' do
+RSpec.describe ComprehensionWorkflow::ReviewHtml do
   around do |example|
     Dir.mktmpdir do |project|
       @project = project
@@ -62,39 +58,18 @@ RSpec.describe 'review-html' do
     end
   end
 
-  def run_cli(version, digest)
-    Open3.capture3(RbConfig.ruby, ReviewHtmlSpecFixtures::CLI, '--project', @project, '--slice', 'review-spec',
-                   'review-html', version, digest)
+  def render(identity)
+    version, digest = identity.values_at('version', 'sha256')
+    index = @artifacts.design_index(version, digest)
+    described_class.render(@artifacts.store.read_design(version).last, index)
   end
 
-  def slice_files
-    Dir.glob('**/*', File::FNM_DOTMATCH, base: @artifacts.store.root).sort.to_h do |path|
-      absolute = File.join(@artifacts.store.root, path)
-      [path, File.file?(absolute) ? File.binread(absolute) : :directory]
-    end
-  end
-
-  it 'renders the specified draft even after it has been superseded' do
-    first = @artifacts.draft('v1.0', ReviewHtmlSpecFixtures::DRAFT)
-    second = @artifacts.draft('v2.0', ReviewHtmlSpecFixtures::DRAFT.sub('Refund <review>', 'Revised refund'))
-
-    [[first, 'Refund &lt;review&gt;'], [second, 'Revised refund']].each do |identity, title|
-      html, error, status = run_cli(*identity.values_at('version', 'sha256'))
-      expect(status).to be_success, error
-      expect(html).to include(identity.fetch('sha256'), 'review-spec', identity.fetch('version'), title)
-    end
-  end
-
-  it 'renders an approved multilingual design from its saved identity' do
+  it 'renders a multilingual design from its saved identity' do
     draft = File.read(ReviewHtmlSpecFixtures::RETRY_DRAFT, encoding: 'UTF-8')
-    version, digest = @artifacts.draft('v1.0', draft).values_at('version', 'sha256')
-    review = @artifacts.review(version)
-    @artifacts.decision(version, digest, 'approve',
-                        'human_response' => 'Approve', 'policy_sha256' => review.dig('policy_snapshot', 'sha256'))
-    html, error, status = run_cli(version, digest)
+    identity = @artifacts.draft('v1.0', draft)
+    html = render(identity)
 
-    expect(status).to be_success, error
-    expect(html).to include(digest, 'review-spec', '在锁内检查历史', 'id="BLOCK-003"', 'id="RATIONALE-003"',
+    expect(html).to include(identity.fetch('sha256'), 'review-spec', '在锁内检查历史', 'id="BLOCK-003"', 'id="RATIONALE-003"',
                             '在决定中保存请求摘要')
     expect(html.scan(/<pre\b/).length).to be >= 3
   end
@@ -109,7 +84,8 @@ RSpec.describe 'review-html' do
       identity = @artifacts.draft('v1.0', draft)
 
       expect(@artifacts.review('v1.0').fetch('design')).to eq(identity)
-      html = @artifacts.review_html('v1.0', identity.fetch('sha256'))
+      html = render(identity)
+      expect(html).to include(*targets.map { |id| %(data-annotate="#{id}") })
       expect(html).to include(*targets.map { |id| %(id="#{id}") })
       expect(html.scan('<table>').size).to eq(table_count)
     end
@@ -117,9 +93,8 @@ RSpec.describe 'review-html' do
 
   it 'keeps the full method together and links blocks and rationales both ways' do
     identity = @artifacts.draft('v1.0', ReviewHtmlSpecFixtures::DRAFT)
-    html, error, status = run_cli('v1.0', identity.fetch('sha256'))
-    expect(status).to be_success, error
-    expect(html).to include('<h2>Purpose</h2>', 'Read a', '<h2>Critical Invariants</h2>', 'Preserve the first result.')
+    html = render(identity)
+    expect(html).to include('Purpose</h2>', 'Read a', 'Critical Invariants</h2>', 'Preserve the first result.')
 
     code = html.match(%r{<pre\b[^>]*>(.*?)</pre>}m)[1]
     expect(code).to include("    with payment.lock\n      if payment.refund\n        return payment.refund\n      " \
@@ -133,53 +108,14 @@ RSpec.describe 'review-html' do
 
   it 'outputs a self-contained UTF-8 document and displays active markup as text' do
     identity = @artifacts.draft('v1.0', ReviewHtmlSpecFixtures::DRAFT)
-    html, error, status = run_cli('v1.0', identity.fetch('sha256'))
-    expect(status).to be_success, error
+    html = render(identity)
     expect(html).to start_with('<!doctype html>')
     expect(html).to include('charset="utf-8"', '<style>', '&lt;script&gt;', '&lt;img src=', '![remote]',
                             '[external](https://example.test/page)')
-    expect(html).not_to match(/<(script|img|iframe|link|form)\b/i)
+    expect(html).not_to match(/<(img|iframe|link)\b/i)
+    script = html[%r{<script>(.*?)</script>}m, 1]
+    expect(html).to include("sha256-#{Digest::SHA256.base64digest(script)}")
+    expect(html.scan('<script>').size).to eq(1)
     expect(html.scan(/href="([^"]+)"/).flatten).to all(start_with('#'))
-  end
-
-  it 'only reads artifacts and puts nothing on stdout when a saved version and digest do not match' do
-    first = @artifacts.draft('v1.0', ReviewHtmlSpecFixtures::DRAFT)
-    second = @artifacts.draft('v2.0', ReviewHtmlSpecFixtures::DRAFT.sub('Refund <review>', 'Revised refund'))
-    @artifacts.review('v2.0')
-    before = [@artifacts.status, slice_files]
-
-    expect(run_cli('v2.0', second.fetch('sha256')).last).to be_success
-    html, error, status = run_cli('v2.0', first.fetch('sha256'))
-    expect(status).not_to be_success
-    expect(html).to be_empty
-    expect(error).to include('SHA-256')
-    expect([@artifacts.status, slice_files]).to eq(before)
-  end
-
-  it 'preserves text review for older drafts without blocks and reports index errors' do
-    identity = @artifacts.draft('v1.0', ReviewHtmlSpecFixtures::DRAFT.gsub(/.*BLOCK-00[12].*\n/, ''))
-    review = @artifacts.review('v1.0')
-    before = [@artifacts.status, slice_files]
-
-    html, error, status = run_cli('v1.0', identity.fetch('sha256'))
-    expect(status).not_to be_success
-    expect(html).to be_empty
-    expect(error).to include('No indexable Logical Blocks')
-    expect(@artifacts.review('v1.0')).to eq(review)
-    expect([@artifacts.status, slice_files]).to eq(before)
-  end
-
-  it 'stops before rendering when a published historical draft is corrupted' do
-    identity = @artifacts.draft('v1.0', ReviewHtmlSpecFixtures::DRAFT)
-    @artifacts.review('v1.0')
-    File.write(File.join(@artifacts.store.root, identity.fetch('path')),
-               ReviewHtmlSpecFixtures::DRAFT.sub('Purpose', 'Changed'))
-    before = slice_files
-
-    html, error, status = run_cli('v1.0', identity.fetch('sha256'))
-    expect(status).not_to be_success
-    expect(html).to be_empty
-    expect(error).to include('Integrity error', 'SHA-256')
-    expect(slice_files).to eq(before)
   end
 end

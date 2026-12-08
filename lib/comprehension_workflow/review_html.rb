@@ -1,37 +1,33 @@
 # frozen_string_literal: true
 
 require 'cgi'
-require 'erb'
+require 'digest'
+require 'json'
 require_relative 'design_index_document'
-require_relative 'review_focus'
+require_relative 'human_review_layout'
 require_relative 'review_annotations'
 
 module ComprehensionWorkflow
-  # Lays out the checked design for offline reading using its original line positions.
+  # Lays out the checked design for browser review using its original line positions.
   class ReviewHtml
-    TEMPLATE = File.join(__dir__, 'review_html.erb')
     BULLET = /\A {0,3}[-+*][ \t]+(.+)\z/
     TABLE_SEPARATOR = /\A[ \t]*\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)+\|?[ \t]*\z/
     INLINE = /(?<code>`+)(?=[^`]).*?\k<code>(?!`)|\*\*[^*]+\*\*/
 
     # @param markdown [String] the exact UTF-8 bytes of the saved design
     # @param index [Hash] the validated Block and Rationale index for those bytes
-    # @param focus [ReviewFocus, nil] checked Focus presentation for a pending review
-    # @param typed_focus [TypedReviewFocus, nil] optional typed Focus presentation
     # @return [String] the complete standalone HTML document
-    def self.render(markdown, index, focus = nil, typed_focus: nil)
-      new(markdown, index, focus, typed_focus).render
+    def self.render(markdown, index)
+      new(markdown, index).render
     end
 
-    def initialize(markdown, index, focus, typed_focus)
+    def initialize(markdown, index)
       document = DesignIndexDocument.new(markdown)
       @lines = document.lines
       @headings = document.headings.to_h { |heading| [heading.fetch(:line), heading] }
       @fences = document.fences.to_h { |fence| [fence.fetch(:start), fence] }
       @design = index.fetch('design')
-      @focus = focus
-      @typed_focus = typed_focus
-      @annotations = ReviewAnnotations.new(index, @lines) if typed_focus&.submission_enabled
+      @annotations = ReviewAnnotations.new(index, @lines)
       @target_ids_by_line = index.fetch('annotation_targets').to_h do |target|
         [target.dig('range', 'start_line'), target.fetch('id')]
       end
@@ -42,11 +38,25 @@ module ComprehensionWorkflow
 
     # @return [String] a UTF-8 HTML document ready for standard output
     def render
-      template = @typed_focus ? TypedReviewFocus::TEMPLATE : TEMPLATE
-      ERB.new(File.read(template, encoding: 'UTF-8'), trim_mode: '-').result(binding)
+      HumanReviewLayout.template('review_html').result(binding)
     end
 
     private
+
+    def script
+      @script ||= ReviewAnnotations.script + File.read(File.join(__dir__, 'review_submission.js'), encoding: 'UTF-8')
+    end
+
+    def outline
+      items = @headings.filter_map do |line, heading|
+        next unless heading[:level] == 2
+
+        entries = { pseudocode: @blocks, rationale: @rationales.values }.fetch(heading[:role], [])
+        children = entries.map { |entry| HumanReviewLayout.target_item(*entry.values_at('id', 'title')) }
+        { anchor: "section-#{line}", title: heading.fetch(:title), children: children }
+      end
+      items << { anchor: 'review-submission', title: 'Design Review Decision' }
+    end
 
     def body
       parts = []
@@ -80,14 +90,13 @@ module ComprehensionWorkflow
       level = heading.fetch(:level)
       attributes = heading_attributes(reason, level, line)
       html = "<h#{level}#{attributes}>#{inline(text)}</h#{level}>"
-      html = decorate_heading(html, reason, @target_ids_by_line[line])
+      html = decorate_heading(html, @target_ids_by_line[line])
       html += rationale_backlinks(reason) if reason
       [html, last + 1]
     end
 
-    def decorate_heading(html, reason, annotation_id)
-      return @typed_focus.rationale(html, reason.fetch('id')) if reason && @typed_focus
-      return html unless @annotations && annotation_id
+    def decorate_heading(html, annotation_id)
+      return html unless annotation_id
 
       %(<div class="annotation-heading">#{html}#{ReviewAnnotations.button(annotation_id)}</div>)
     end
@@ -99,15 +108,29 @@ module ComprehensionWorkflow
         marker = @markers[line]
         marker ? block_marker(@lines[line], marker) : escape(@lines[line])
       end
-      source = lines.join("\n")
-      html = @typed_focus ? @typed_focus.code(source, range) : "<pre><code>#{source}</code></pre>"
-      [html, finish + 1]
+      [annotated_code(lines.join("\n"), range), finish + 1]
+    end
+
+    def annotated_code(source, range)
+      rail = range.filter_map do |line|
+        next unless (block = @markers[line])
+
+        %(<div style="grid-row:#{line - range.begin + 1}">#{ReviewAnnotations.button(block.fetch('id'))}</div>)
+      end
+      return "<pre><code>#{source}</code></pre>" if rail.empty?
+
+      <<~HTML.strip
+        <div class="review-code" style="--rows:#{range.size}">
+          <pre tabindex="0" aria-label="Pseudocode, horizontally scrollable"><code>#{source}</code></pre>
+          <div class="annotation-rail" aria-label="Logical Block annotations">#{rail.join("\n")}</div>
+        </div>
+      HTML
     end
 
     def heading_attributes(reason, level, line)
       return %( id="#{escape(reason.fetch('id'))}") if reason
       return %( id="#{@target_ids_by_line.fetch(line)}") if @target_ids_by_line.key?(line)
-      return %( id="section-#{line}") if @typed_focus && level == 2
+      return %( id="section-#{line}") if level == 2
 
       ''
     end
@@ -117,7 +140,6 @@ module ComprehensionWorkflow
       # Limit links to the reference field even when the title names a Rationale.
       linked = escape(references).gsub(/RATIONALE-[0-9]{3,}/) { |id| anchor(id) }
       marker = escape(label + separator)
-      marker = @focus.trigger(marker, block) if @focus
       %(<span class="block-marker" id="#{escape(block.fetch('id'))}">#{marker}#{linked}</span>)
     end
 

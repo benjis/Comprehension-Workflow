@@ -1,9 +1,8 @@
-body:has(#annotation-panel) {
+body {
   grid-template-columns: minmax(0, 1fr) minmax(0, 0fr);
   transition: grid-template-columns .2s ease;
 }
-body:has(#annotation-panel).annotation-open { grid-template-columns: minmax(0, 62fr) minmax(0, 38fr); }
-body:has(#annotation-panel) #focus-evidence { grid-column: 1 / -1; }
+body.annotation-open { grid-template-columns: minmax(0, 62fr) minmax(0, 38fr); }
 #annotation-panel {
   min-width: 0; min-height: 0; overflow: auto; overscroll-behavior: contain;
   padding: 1rem clamp(.9rem, 2vw, 2rem); background: var(--surface);
@@ -36,7 +35,6 @@ body:has(#annotation-panel) #focus-evidence { grid-column: 1 / -1; }
 .annotate:hover, .annotate[aria-expanded="true"], .annotate[data-saved] { background: var(--note-bg); }
 .annotation-heading { display: flex; gap: .6rem; align-items: center; margin-block: 1.15rem .3rem; }
 .annotation-heading h3 { min-width: 0; }
-.focus-control:has(.annotate) { grid-template-columns: auto var(--evidence-width) var(--focus-width); }
 .annotation-selected { background: var(--target); }
 #annotation-overview { border-top: 1px solid var(--rule); margin-top: 1rem; padding-top: .7rem; }
 #annotation-overview h2 { font-size: 1rem; margin: 0; }
@@ -44,10 +42,10 @@ body:has(#annotation-panel) #focus-evidence { grid-column: 1 / -1; }
 #annotation-list p { margin: .15rem 0 .55rem; white-space: pre-wrap; }
 
 @media (max-width: 980px) {
-  body:has(#annotation-panel) { grid-template-columns: minmax(0, 1fr); transition: none; }
-  body:has(#annotation-panel).annotation-open { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto auto; }
+  body { grid-template-columns: minmax(0, 1fr); transition: none; }
+  body.annotation-open { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }
   #annotation-panel { grid-column: 1 / -1; max-height: 52dvh; border-inline-start: 0; border-top: 1px solid var(--rule); }
 }
 @media (prefers-reduced-motion: reduce) {
-  body:has(#annotation-panel) { transition: none; }
+  body { transition: none; }
 }

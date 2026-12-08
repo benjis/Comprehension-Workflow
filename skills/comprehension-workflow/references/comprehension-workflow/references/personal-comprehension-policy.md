@@ -1,6 +1,6 @@
 # Personal Comprehension Policy
 
-A developer can keep their Design, Implementation, and Walkthrough preferences in a Markdown directory they own. The supplied standards apply by default. The separate Workflow Project Policy governs review focus and explanation depth for its recorded targets.
+A developer can keep their Design, Implementation, and Walkthrough preferences in a Markdown directory they own. The supplied standards apply by default.
 
 ## Configure the directory
 
@@ -29,7 +29,7 @@ Use lowercase language names such as `ruby`, `javascript`, or `c-sharp`. Pass on
 
 Walkthrough preferences can include language-specific notes scoped within `walkthrough.md`. Separate language filenames such as `ruby.md` remain implementation guidance. Read the Walkthrough preferences before explaining source.
 
-An unset variable or an absent applicable file yields no preferences for that part of the phase. Use the workflow defaults without prompting. If a configured package or selected file cannot be read, report the diagnostic and say the phase is using the defaults. The selection commands only read files. Personal preferences are separate from persisted review records and the Project Policy snapshot.
+An unset variable or an absent applicable file yields no preferences for that part of the phase. Use the workflow defaults without prompting. If a configured package or selected file cannot be read, report the diagnostic and say the phase is using the defaults. The selection commands only read files. Personal preferences are separate from persisted review records.
 
 ## Resolve conflicts
 

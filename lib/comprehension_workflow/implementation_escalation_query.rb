@@ -12,7 +12,7 @@ module ComprehensionWorkflow
     # @return [Hash] checked identity, findings, and suggested next action
     # @raise [ArtifactError] if the input or its workflow references cannot be used
     def self.read(artifacts, input)
-      evaluate(artifacts, context(artifacts, input), input.fetch('candidates'))
+      ImplementationEscalation.build(context(artifacts, input), input.fetch('candidates'))
     end
 
     # @param artifacts [Artifacts] slice containing the current attempt
@@ -26,16 +26,6 @@ module ComprehensionWorkflow
       assert(missing.empty? && unknown.empty?, "input keys: missing #{missing.inspect}, unknown #{unknown.inspect}")
 
       checked_context(artifacts.status, artifacts.store, input)
-    end
-
-    # @param artifacts [Artifacts] slice containing the Approved Design
-    # @param context [Hash] checked attempt and Approved Design context
-    # @param candidates [Array<Hash>] submitted findings
-    # @return [Hash] Policy outcomes for the findings
-    def self.evaluate(artifacts, context, candidates)
-      design = context.fetch(:design)
-      policy = artifacts.policy_for_design(design.fetch('version'), design.fetch('sha256')).fetch('policy')
-      ImplementationEscalation.build(context, policy, candidates)
     end
 
     def self.checked_context(state, store, input)

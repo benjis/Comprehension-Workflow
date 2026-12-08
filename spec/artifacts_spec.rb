@@ -20,29 +20,25 @@ RSpec.describe ComprehensionWorkflow::Artifacts do
   end
 
   def initialize_slice
-    artifacts.write('slice.json', {
-                      'slice_id' => 'example', 'title' => 'Example', 'goal' => 'Show an ID',
-                      'scope' => 'Selection output', 'created_at' => time
-                    })
+    artifacts.create({
+                       'slice_id' => 'example', 'title' => 'Example', 'goal' => 'Show an ID',
+                       'scope' => 'Selection output', 'created_at' => time
+                     })
   end
 
   def present
     initialize_slice
-    identity = artifacts.draft('v1.0', draft)
-    store.save("#{base}/review.json", JSON.generate('design' => identity, 'prepared_at' => time)) if legacy_review
+    artifacts.draft('v1.0', draft)
     artifacts.review('v1.0')
   end
 
-  let(:legacy_review) { false }
-
   def approve
     review = present
-    artifacts.decision('v1.0', review.dig('design', 'sha256'), 'approve', response(review, 'Approved'))
+    artifacts.decision('v1.0', review.dig('design', 'sha256'), 'approve', response('Approved'))
   end
 
-  def response(review, message, reason: nil)
-    digest = review.dig('policy_snapshot', 'sha256')
-    { 'human_response' => message, 'reason' => reason, 'policy_sha256' => digest }.compact
+  def response(message, reason: nil)
+    { 'human_response' => message, 'reason' => reason }.compact
   end
 
   def approval_fields
@@ -154,24 +150,6 @@ RSpec.describe ComprehensionWorkflow::Artifacts do
     expect(reader.resume).to include('phase' => 'complete')
   end
 
-  context 'with a completed slice reviewed before Policy snapshots' do
-    let(:legacy_review) { true }
-
-    it 'reads completed legacy policy history without rewriting the artifacts' do
-      prepare_plan
-      candidate = ready_candidate
-      verification = report(candidate, capture)
-      artifacts.write("#{base}/verification/1.json", verification)
-      artifacts.write('completion.json', completion(verification))
-
-      files = store.persisted_paths.to_h { |path| [path, store.read(path)] }
-      policy = artifacts.policy_for_design('v1.0', candidate.dig('design', 'sha256'))
-      expect(policy).to include('policy_source' => 'legacy_live', 'policy_sha256' => nil)
-      expect(artifacts.resume).to include('phase' => 'complete')
-      expect(store.persisted_paths.to_h { |path| [path, store.read(path)] }).to eq(files)
-    end
-  end
-
   context 'with an indexable completed design' do
     let(:draft) { File.binread(File.join(__dir__, 'fixtures/design_index/refund-design-draft.md')) }
 
@@ -201,17 +179,13 @@ RSpec.describe ComprehensionWorkflow::Artifacts do
     expect(store).not_to be_exist("#{base}/decision.json")
   end
 
-  it 'persists clarification and rejection, then requires a new review for the revised version' do
+  it 'persists rejection and requires a new review for the revised version' do
     reviewed = present
-    artifacts.write("#{base}/clarifications/1.json", {
-                      'design' => reviewed['design'], 'question' => 'Which ID?', 'answer' => 'The selected one.',
-                      'recorded_at' => time
-                    })
     expect(artifacts.status).to include('action' => 'decide', 'version' => 'v1.0')
-    expect { artifacts.decision('v1.0', reviewed.dig('design', 'sha256'), 'reject', response(reviewed, 'Reject')) }
+    expect { artifacts.decision('v1.0', reviewed.dig('design', 'sha256'), 'reject', response('Reject')) }
       .to raise_error(error, /reason/)
     artifacts.decision('v1.0', reviewed.dig('design', 'sha256'), 'reject',
-                       response(reviewed, 'Reject', reason: 'Specify the formatted output.'))
+                       response('Reject', reason: 'Specify the formatted output.'))
     expect(artifacts.status).to include('action' => 'revise')
     artifacts.draft('v2.0', "#{draft}\nShow the ID on one line.\n")
     expect(artifacts.review('v2.0')).to include('supersedes' => "#{base}/decision.json")
@@ -222,7 +196,7 @@ RSpec.describe ComprehensionWorkflow::Artifacts do
     present
     expect { artifacts.write("#{base}/requirements/1.json", {}) }.to raise_error(error, /preparation/)
     reviewed = artifacts.review('v1.0')
-    artifacts.decision('v1.0', reviewed.dig('design', 'sha256'), 'approve', response(reviewed, 'Approve'))
+    artifacts.decision('v1.0', reviewed.dig('design', 'sha256'), 'approve', response('Approve'))
     persist_requirements
     input = plan
     expect { artifacts.write("#{base}/test-plans/1.json", input.merge('prepared_at' => time)) }
@@ -452,7 +426,7 @@ RSpec.describe ComprehensionWorkflow::Artifacts do
     workers = %w[approve reject].map do |choice|
       Thread.new do
         isolated = described_class.new(@project, 'example')
-        isolated.decision('v1.0', digest, choice, response(review, choice, reason: 'Decision reason'))
+        isolated.decision('v1.0', digest, choice, response(choice, reason: 'Decision reason'))
       rescue ComprehensionWorkflow::ArtifactError => e
         e.message
       end
@@ -517,19 +491,6 @@ RSpec.describe ComprehensionWorkflow::Artifacts do
     expect(store).not_to be_exist(path)
     File.binwrite(store.path(path), original)
     expect(artifacts.status).to include('action' => 'prepare')
-  end
-
-  it 'does not reuse the number of a deleted last clarification' do
-    review = present
-    path = "#{base}/clarifications/1.json"
-    record = { 'design' => review['design'], 'question' => 'Which ID?', 'answer' => 'The selected one.',
-               'recorded_at' => time }
-    artifacts.write(path, record)
-    File.unlink(store.path(path))
-
-    expect { artifacts.write(path, record.merge('question' => 'A new question?')) }
-      .to raise_error(error, %r{integrity.*clarifications/1\.json}i)
-    expect(store).not_to be_exist(path)
   end
 
   it 'fails resume for an absent slice and rejects creation with an existing ID' do
@@ -673,26 +634,7 @@ RSpec.describe ComprehensionWorkflow::Artifacts do
     ENV[key] = original
   end
 
-  it 'preserves a completed legacy pass but requires fresh evidence to complete an open slice' do
-    prepare_plan
-    candidate = ready_candidate
-    run = capture
-    result = report(candidate, run)
-    path = "#{base}/verification/1.json"
-    artifacts.write(path, result)
-
-    legacy_run = run.except('source', 'implementation', 'execution_sha256')
-    result['test_runs'] = [legacy_run]
-    File.write(store.path(path), JSON.generate(result))
-    File.write(store.path("#{run['output']}.run.json"), JSON.generate(legacy_run))
-    expect(artifacts.status).to include('action' => 'verify')
-    expect { artifacts.write('completion.json', completion(result)) }.to raise_error(error, /conformant/)
-
-    File.write(store.path('completion.json'), JSON.generate(completion(result)))
-    expect(artifacts.resume).to include('phase' => 'complete')
-  end
-
-  it 'rejects a missing explicit reference even in a legacy slice without a sequence index' do
+  it 'rejects a missing explicit reference without a sequence index' do
     prepare_plan
     candidate = ready_candidate
     result = report(candidate, capture)
@@ -705,6 +647,30 @@ RSpec.describe ComprehensionWorkflow::Artifacts do
     expect { artifacts.resume }.to raise_error(error, %r{integrity.*implementation/1\.json}i)
     File.binwrite(store.path(path), original)
     expect(artifacts.resume).to include('action' => 'record_completion')
+  end
+
+  it 'rejects a verification report with fields outside the current contract' do
+    prepare_plan
+    result = report(ready_candidate, capture)
+    path = "#{base}/verification/1.json"
+
+    expect { artifacts.write(path, result.merge('target_coverage' => {})) }
+      .to raise_error(error, /unsupported fields: target_coverage/)
+    expect(store).not_to be_exist(path)
+    expect(artifacts.status).to include('action' => 'verify')
+  end
+
+  it 'requires source-bound command evidence when reading a saved report' do
+    prepare_plan
+    candidate = ready_candidate
+    run = capture
+    unbound = run.except('execution_sha256')
+    path = "#{base}/verification/1.json"
+    artifacts.write(path, report(candidate, run))
+    File.write(store.path(path), JSON.generate(report(candidate, unbound)))
+    File.write(store.path("#{run.fetch('output')}.run.json"), JSON.generate(unbound))
+
+    expect { artifacts.resume }.to raise_error(error, /capture has no source binding/)
   end
 
   it 'requires the original output when a saved capture references a missing log' do

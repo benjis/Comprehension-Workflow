@@ -72,7 +72,7 @@ RSpec.describe ComprehensionWorkflow::SliceGit do
     expect(workspace.prepare(@worktree, 'integration')).to include('branch' => branch)
   end
 
-  it 'falls back outside Git and when a legacy slice has records in the starting checkout' do
+  it 'falls back outside Git and when a slice already has records in the starting checkout' do
     expect(workspace.prepare(@worktree)).to include('fallback' => 'file_manifest', 'reason' => /usable Git/)
     repository
     store.synchronize { store.save('slice.json', '{}') }

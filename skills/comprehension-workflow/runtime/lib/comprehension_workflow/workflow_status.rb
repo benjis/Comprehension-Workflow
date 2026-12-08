@@ -57,7 +57,7 @@ module ComprehensionWorkflow
       if action == 'record_completion' || (action == 'refresh_candidate' && verification && requested == verification)
         baseline = verification
         report = @checks.check(baseline)
-        assert(report['result'] == 'conformant' && !@checks.legacy_evidence?(report),
+        assert(report['result'] == 'conformant',
                'refines requires conformant source-bound verification')
       end
       assert(requested == baseline, 'refines must reference the conformant verification for this refinement')
@@ -123,11 +123,8 @@ module ComprehensionWorkflow
       end
 
       @checks.check(review)
-      unanswered = unanswered_clarifications(base)
       unless store.exist?(decision)
-        fields = { 'design' => design, 'review' => review }
-        fields['unanswered_clarifications'] = unanswered unless unanswered.empty?
-        return state('design_review', 'decide', version, fields)
+        return state('design_review', 'decide', version, 'design' => design, 'review' => review)
       end
 
       case @checks.check(decision)['decision']
@@ -135,10 +132,6 @@ module ComprehensionWorkflow
       when 'reject' then state('design', 'revise', version, 'rejection' => decision)
       else approved_status(version, base)
       end
-    end
-
-    def unanswered_clarifications(base)
-      store.numbered("#{base}/clarifications").reject { |path| @checks.check(path).key?('answer') }
     end
 
     def approved_status(version, base)
@@ -181,11 +174,11 @@ module ComprehensionWorkflow
       action = report_action(report_path, report, base, fields)
       return state(*action, version, fields) if action
 
-      if @checks.legacy_evidence?(implementation) || !@source.current?(implementation['source'])
+      unless @source.current?(implementation['source'])
         return state('implementation', 'refresh_candidate', version,
                      fields)
       end
-      return state('verification', 'verify', version, fields) if !report || @checks.legacy_evidence?(report)
+      return state('verification', 'verify', version, fields) unless report
 
       state('verification', 'record_completion', version, fields)
     end

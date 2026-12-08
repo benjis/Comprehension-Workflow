@@ -34,7 +34,7 @@ Start with an **Implementation Slice**: a coherent set of behaviors small enough
 
 The agent prepares a **Design Draft** with **Structured Behavioral Pseudocode**, important component responsibilities, method contracts, data shapes, outcomes, invariants, and design rationale. A small change gets a small design; consequential behavior receives enough detail for an informed decision.
 
-You can ask questions, annotate, request changes, reject a proposal, or approve a specific design version. The **Approved Design** becomes the behavioral contract for implementation and verification.
+In the Design Review browser, annotate specific parts of the draft as you read. Choose **Submit Feedback** to ask for clarification or request changes, **Reject with Reason** to revisit the approach, or **Approve Design** to accept the exact version shown. The **Approved Design** becomes the behavioral contract for implementation and verification.
 
 ### 2. Implement with tests
 

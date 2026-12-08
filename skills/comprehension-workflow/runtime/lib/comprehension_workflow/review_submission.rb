@@ -1,7 +1,6 @@
 # frozen_string_literal: true
 
 require_relative 'artifacts'
-require_relative 'focus_exchange'
 
 module ComprehensionWorkflow
   # Checks and applies a browser review using the existing Workflow transitions.
@@ -10,12 +9,15 @@ module ComprehensionWorkflow
 
     COMMON = %w[schema_version design decision].freeze
     FIELDS = {
-      'approve' => %w[policy_sha256 basis_sha256 overrides],
-      'clarify' => ['question'],
+      'approve' => [],
       'feedback' => [],
       'reject' => ['reason']
     }.freeze
-    ACTIONS = { 'approve' => 'approved', 'feedback' => 'feedback_submitted', 'reject' => 'rejected' }.freeze
+    OUTCOMES = {
+      'approve' => ['approved', 'Approve Design'],
+      'feedback' => ['feedback_submitted', 'Submit Feedback'],
+      'reject' => ['rejected', 'Reject with Reason']
+    }.freeze
     OPTIONAL = {
       'feedback' => %w[annotations overall_feedback],
       'reject' => %w[annotations]
@@ -25,23 +27,13 @@ module ComprehensionWorkflow
     def initialize(artifacts)
       @artifacts = artifacts
       @store = artifacts.store
-      @checks = RecordChecks.new(@store)
     end
 
     # @param input [Hash] human's submitted review
-    # @param replace [String, nil] expected current Focus Selection digest for explicit replacement
     # @return [Hash] recorded decision and next action
-    def submit(input, replace: nil)
-      decision = validate(input)
-      @store.synchronize do
-        design = checked_design(input)
-        # Older clients can still send a question. It now requests a draft revision.
-        if decision == 'clarify'
-          input = input.merge('decision' => 'feedback',
-                              'overall_feedback' => input.fetch('question')).except('question')
-        end
-        decide(design, input, replace)
-      end
+    def submit(input)
+      validate(input)
+      @store.synchronize { decide(checked_design(input), input) }
     end
 
     private
@@ -54,8 +46,6 @@ module ComprehensionWorkflow
       allowed = required + OPTIONAL.fetch(decision, [])
       assert((required - input.keys).empty? && (input.keys - allowed).empty?,
              "Expected review submission fields: #{allowed.join(', ')}")
-      text(input, 'question') if decision == 'clarify'
-      decision
     end
 
     def checked_design(input)
@@ -67,22 +57,14 @@ module ComprehensionWorkflow
       actual
     end
 
-    def decide(design, input, replace)
+    def decide(design, input)
       version, sha = design.values_at('version', 'sha256')
       decision = input.fetch('decision')
+      action, label = OUTCOMES.fetch(decision)
       response = input.slice('reason', 'annotations', 'overall_feedback')
-      response['human_response'] = PolicySnapshot.canonical_json(input)
-      if decision == 'approve'
-        response['policy_sha256'] = input['policy_sha256']
-        record = @artifacts.decision(version, sha, decision, response) do
-          FocusExchange.new(@artifacts).import(input.except('decision'), replace: replace)
-        end
-      else
-        review = @checks.check("versions/#{version}/review.json")
-        response['policy_sha256'] = review.dig('policy_snapshot', 'sha256') if review.key?('policy_snapshot')
-        record = @artifacts.decision(version, sha, decision, response)
-      end
-      { 'action' => ACTIONS.fetch(decision), 'record' => record }
+      response['human_response'] = label
+      record = @artifacts.decision(version, sha, decision, response)
+      { 'action' => action, 'record' => record }
     end
   end
 end

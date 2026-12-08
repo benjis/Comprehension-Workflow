@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require_relative 'review_submission'
+require_relative 'review_html'
 require_relative 'one_shot_review_server'
 
 module ComprehensionWorkflow
@@ -13,41 +14,43 @@ module ComprehensionWorkflow
     }.freeze
 
     # @param artifacts [Artifacts] target slice
-    # @param replace [String, nil] expected Focus Selection digest if replacement was explicitly authorized
-    def initialize(artifacts, replace: nil)
-      @exchange = FocusExchange.new(artifacts)
+    def initialize(artifacts)
+      @artifacts = artifacts
       @submission = ReviewSubmission.new(artifacts)
-      @replace = replace
     end
 
     # @param version [String] pending Design version
     # @param digest [String] saved Design SHA-256
     # @param open_browser [Boolean] whether to open the default browser
-    # @return [Hash] the committed Workflow decision or clarification record
+    # @return [Hash] the committed Workflow decision
     def run(version, digest, open_browser: false)
-      @html = @exchange.render(version, digest, submission_enabled: true) { |identity| @identity = identity }
-      OneShotReviewServer.new(@html, title: 'Design Review') do |input|
-        verify_presentation(input)
-        result = @submission.submit(input, replace: @replace)
+      design, markdown = checked_design(version, digest)
+      html = ReviewHtml.render(markdown, DesignBlockIndex.build(design, markdown))
+      OneShotReviewServer.new(html, title: 'Design Review') do |input|
+        unless input.is_a?(Hash) && input['design'] == design
+          raise OneShotReviewServer::RequestError,
+                'Design Identity does not match this review. Reopen the current review.'
+        end
+
+        result = @submission.submit(input)
         ["#{MESSAGES.fetch(result.fetch('action'))} #{OneShotReviewServer::RESUME_HINT}", result]
       end.run(open_browser:)
     end
 
     private
 
-    def require_request(condition, message)
-      raise OneShotReviewServer::RequestError, message unless condition
-    end
+    def checked_design(version, digest)
+      state = @artifacts.status
+      unless state.values_at('phase', 'action', 'version') == ['design_review', 'decide', version]
+        raise ArtifactError, 'The requested design is not pending a decision'
+      end
 
-    def verify_presentation(input)
-      require_request(input.is_a?(Hash) && input['design'] == @identity['design'],
-                      'Design Identity does not match this review. Reopen the current review.')
-      return unless input['decision'] == 'approve'
+      design, markdown = @artifacts.store.read_design(version)
+      unless state['design'] == design && design['sha256'] == digest
+        raise ArtifactError, 'Design SHA-256 does not match the pending review'
+      end
 
-      require_request(input['policy_sha256'] == @identity['policy_sha256'],
-                      'Policy Snapshot does not match this review. Reopen the current review.')
-      require_request(input['basis_sha256'] == @identity['basis_sha256'],
-                      'Focus Basis does not match this review. Reopen the current review.')
+      [design, markdown]
     end
   end
 end

@@ -2,10 +2,9 @@
 
 require 'cgi'
 require 'erb'
-require 'json'
 
 module ComprehensionWorkflow
-  # Shared shell, outline and decision form for the typed human review pages.
+  # Shell and outline for the browser Design Review.
   module HumanReviewLayout
     module_function
 
@@ -24,21 +23,11 @@ module ComprehensionWorkflow
       File.read(File.join(__dir__, 'human_review.css'), encoding: 'UTF-8') + stage_style
     end
 
-    # @param form [Hash] IDs, labels, radio options and conditional text fields for this stage
-    # @return [String] review form markup
-    def decision_form(form)
-      template('human_review_form').result(binding)
-    end
-
     def outline_items(items)
       template('human_review_outline').result(binding)
     end
 
-    def field_text(field)
-      template('human_review_field').result(binding)
-    end
-
-    # @param id [String] typed Focus Target ID
+    # @param id [String] indexed Logical Block or Design Rationale ID
     # @param title [String] visible target title
     # @return [Hash] outline item linked to its original ID
     def target_item(id, title)

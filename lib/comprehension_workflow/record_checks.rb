@@ -1,7 +1,5 @@
 # frozen_string_literal: true
 
-require_relative 'policy_snapshot'
-require_relative 'focus_records'
 require_relative 'design_feedback'
 
 module ComprehensionWorkflow
@@ -11,18 +9,25 @@ module ComprehensionWorkflow
 
     VERSION_RECORD = %r{
       \Aversions/([^/]+)/
-      (?:(review|decision|design-defect|policy-snapshot)\.json|
-      (clarifications|requirements|test-plans|implementation|verification|
-      focus-bases|focus-selections)/([1-9]\d*)\.json)\z
+      (?:(review|decision|design-defect)\.json|
+      (requirements|test-plans|implementation|verification)/([1-9]\d*)\.json)\z
     }x
     BLOCK_RECORD = %r{\Ablocks/[1-9]\d*\.json\z}
+    FIELDS = {
+      'review' => %w[design prepared_at supersedes],
+      'decision' => %w[design review decision human_response reason annotations overall_feedback recorded_at],
+      'implementation' => %w[design approval requirements test_plan started_at status responds_to refines
+                             recorded_at changes summary test_runs source],
+      'verification' => %w[design approval requirements test_plan implementation source verifier recorded_at
+                           environment design_review test_runs checks requirements_results findings follow_up result],
+      'completion' => %w[status completed_at design approval requirements test_plan implementation verification]
+    }.freeze
 
     # @param store [ArtifactStore] source of documents and artifact paths
     def initialize(store)
       @store = store
       @source = SourceIdentity.new(store)
       @evidence = EvidenceChecks.new(store)
-      @policy_snapshot = PolicySnapshot.new(store)
     end
 
     # @param path [String] relative path of a supported JSON artifact
@@ -32,7 +37,8 @@ module ComprehensionWorkflow
       return 'completion' if path == 'completion.json'
       return 'block' if BLOCK_RECORD.match?(path)
 
-      version_match(path)[2] || version_match(path)[3]
+      match = version_match(path)
+      match[2] || match[3]
     end
 
     # @param path [String] artifact path within the slice
@@ -40,11 +46,11 @@ module ComprehensionWorkflow
     # @param live [Boolean] whether referenced test files must exist in the current workspace
     # @return [Hash] validated record
     def check(path, candidate: nil, live: false)
-      return FocusRecords.new(@store).check(path, candidate) if FocusRecords::PATH.match?(path)
-
-      json_options = path.end_with?("/#{PolicySnapshot::FILENAME}") ? { object_class: UniqueJsonObject } : {}
-      record = object(candidate || @store.record(path, **json_options))
-      case type(path)
+      record = object(candidate || @store.record(path))
+      kind = type(path)
+      unknown = record.keys - FIELDS.fetch(kind, record.keys)
+      assert(unknown.empty?, "unsupported fields: #{unknown.join(', ')}")
+      case kind
       when 'slice' then check_slice(record)
       when 'block' then check_block(record)
       when 'completion' then check_completion(record, live)
@@ -54,10 +60,6 @@ module ComprehensionWorkflow
     rescue ArtifactError => e
       raise ArtifactError, "#{path}: #{e.message}"
     end
-
-    # @param record [Hash] validated implementation or verification record
-    # @return [Boolean] whether its archived evidence must be captured again before completion
-    def legacy_evidence?(record) = @evidence.legacy?(record)
 
     private
 
@@ -80,19 +82,16 @@ module ComprehensionWorkflow
       case match[2] || match[3]
       when 'review' then check_review(record, base)
       when 'decision' then check_decision(record, base)
-      when 'clarifications' then check_clarification(record, base)
       when 'requirements' then check_requirements(record, base, match[4].to_i)
       when 'test-plans' then check_plan(record, base, match[4].to_i, live)
       when 'implementation' then check_implementation(record, base, match[4].to_i, live)
       when 'verification' then check_verification(record, base, match[4].to_i, live)
       when 'design-defect' then check_defect(record, base)
-      when 'policy-snapshot' then @policy_snapshot.validate(record, record['design'], path)
       end
     end
 
     def check_review(record, base)
       timestamp(record, 'prepared_at')
-      @policy_snapshot.for_review(record, base)
       return unless record.key?('supersedes')
 
       relative = text(record, 'supersedes')
@@ -108,17 +107,10 @@ module ComprehensionWorkflow
 
     def check_decision(record, base)
       assert(record['review'] == "#{base}/review.json", 'decision must reference the review for this version')
-      PolicySnapshot.check_decision(check(record['review']), record)
+      check(record['review'])
       text(record, 'human_response')
       timestamp(record, 'recorded_at')
       DesignFeedback.new(@store, record.fetch('design')).validate(record)
-    end
-
-    def check_clarification(record, base)
-      check("#{base}/review.json")
-      text(record, 'question')
-      text(record, 'answer') if record.key?('answer')
-      timestamp(record, 'recorded_at')
     end
 
     def approved(record, base)
@@ -186,7 +178,7 @@ module ComprehensionWorkflow
       items(record, 'changes').each { |path| @store.project_path(path) }
       directory = "#{base}/implementation/#{number}"
       binding = { 'source' => record['source'], 'implementation' => "#{directory}.json" }
-      @evidence.runs(items(record, 'test_runs'), directory, binding, live: live)
+      @evidence.runs(items(record, 'test_runs'), directory, binding)
       @source.validate!(record['source'])
       check_test_scope(plan, record['source'], live)
     end

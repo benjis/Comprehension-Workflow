@@ -1,20 +1,18 @@
 #!/usr/bin/env ruby
 # frozen_string_literal: true
 
-require 'json'
 require 'optparse'
-require_relative '../scripts/local_release'
+require_relative '../scripts/skill_package'
+require_relative '../lib/comprehension_workflow/package_version'
 
 source = File.realpath(File.join(__dir__, '..'))
-agent_home = File.join(Dir.home, '.agents')
 package_mode = nil
 parser = OptionParser.new do |options|
-  options.banner = 'Usage: bin/release [--build | --check | --agent-home DIR]'
-  options.on('--agent-home DIR', 'Install in DIR/skills instead of ~/.agents/skills') { |value| agent_home = value }
+  options.banner = 'Usage: bin/release --build | --check | --version'
   options.on('--build', 'Rebuild the public Skill package') { package_mode = :build }
   options.on('--check', 'Check that the public Skill package matches its sources') { package_mode = :check }
   options.on('--version', 'Print the release version') do
-    puts ComprehensionWorkflow::LocalRelease.version(source)
+    puts ComprehensionWorkflow::PackageVersion.read(source)
     exit
   end
   options.on('-h', '--help', 'Show usage') do
@@ -27,15 +25,12 @@ begin
   parser.parse!
   raise ArgumentError, 'Unexpected positional arguments' unless ARGV.empty?
 
-  if package_mode
-    package = ComprehensionWorkflow::SkillPackage.new(source)
-    puts package.publish(check: package_mode == :check)
-    puts package.publish(check: package_mode == :check, walkthrough: true)
-  else
-    release = ComprehensionWorkflow::LocalRelease.new(source, agent_home)
-    puts JSON.pretty_generate(release.install)
-  end
-rescue ArgumentError, OptionParser::ParseError, JSON::ParserError, KeyError, SystemCallError => e
+  raise ArgumentError, 'Use --build or --check. See --help.' unless package_mode
+
+  package = ComprehensionWorkflow::SkillPackage.new(source)
+  puts package.publish(check: package_mode == :check)
+  puts package.publish(check: package_mode == :check, walkthrough: true)
+rescue ArgumentError, OptionParser::ParseError, KeyError, SystemCallError => e
   warn e.message
   exit 1
 end

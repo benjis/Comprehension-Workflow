@@ -9,7 +9,7 @@
 ### Walkthroughs and verified changes
 
 - Install **Comprehension Walkthrough** as a standalone Skill. Ask it to explain a file, method, selection, commit, diff, or Workflow slice using the actual source.
-- After independent verification, choose **Review / Explain**, **Refine**, or **Finish**. A refinement that preserves the approved behavior uses the existing tests and gets fresh independent verification. The Completion Walkthrough remains available on request.
+- After independent verification, choose **Review / Explain**, **Refine**, or **Finish**. Review / Explain uses the Walkthrough Skill. A refinement that preserves the approved behavior uses the existing tests and gets fresh independent verification.
 
 ### Design and implementation
 

@@ -95,7 +95,7 @@ RSpec.describe 'Design feedback and revisions' do
       feedback(@first, [row.merge('target_type' => 'responsibility')]),
       feedback(@first).merge('design' => @first.merge('sha256' => '0' * 64)),
       feedback(@first).merge('decision' => 'reject').except('overall_feedback'),
-      feedback(@first).merge('decision' => 'approve', 'overrides' => [], 'policy_sha256' => '', 'basis_sha256' => '')
+      feedback(@first).merge('decision' => 'approve')
     ]
     invalid.each { |payload| expect { submission.submit(payload) }.to raise_error(error) }
     expect(artifacts.resume).to include('phase' => 'design_review', 'action' => 'decide')
@@ -143,34 +143,11 @@ RSpec.describe 'Design feedback and revisions' do
     submission.submit(feedback(third, []).merge('overall_feedback' => 'Explain which rows count as accepted.'))
     fourth = save_review('v2.1', streaming.sub('valid contacts are sent', 'valid contacts with unseen emails are sent'))
     expect(artifacts.status).to include('action' => 'decide', 'design' => fourth)
-    review = artifacts.review('v2.1')
-    response = { 'human_response' => 'Approve Design', 'policy_sha256' => review.dig('policy_snapshot', 'sha256') }
+    response = { 'human_response' => 'Approve Design' }
     artifacts.decision(*fourth.values_at('version', 'sha256'), 'approve', response)
     expect(artifacts.resume).to include(
       'phase' => 'requirement_extraction', 'action' => 'extract', 'version' => 'v2.1'
     )
-  end
-
-  it 'recovers an old rejection without annotations or a Policy Snapshot' do
-    legacy = ComprehensionWorkflow::Artifacts.new(@project, 'legacy-import')
-    time = Time.now.utc.iso8601
-    legacy.create('slice_id' => 'legacy-import', 'title' => 'Import', 'goal' => 'Read rows',
-                  'scope' => 'Legacy import', 'created_at' => time)
-    draft = legacy.draft('v1.0', "# Legacy import\n")
-    review = 'versions/v1.0/review.json'
-    rejection = 'versions/v1.0/decision.json'
-    legacy.store.save(review, JSON.generate('design' => draft, 'prepared_at' => time))
-    decision = { 'design' => draft, 'review' => review, 'decision' => 'reject',
-                 'human_response' => 'Reject', 'reason' => 'Rework', 'recorded_at' => time }
-    legacy.store.save(rejection, JSON.generate(decision))
-    original = legacy.store.read(rejection)
-
-    expect(legacy.resume).to include('phase' => 'design', 'action' => 'revise', 'rejection' => rejection)
-    expect { legacy.draft('v1.1', "# Revised import\n") }.to raise_error(error, /invalid next design version/)
-    legacy.draft('v2.0', "# Redesigned import\n")
-    expect(legacy.review('v2.0')).to include('supersedes' => rejection)
-    expect(legacy.store.read(rejection)).to eq(original)
-    expect(legacy.resume).to include('phase' => 'design_review', 'action' => 'decide')
   end
 
   context 'with the shared Personal Policy commands' do
@@ -199,8 +176,8 @@ RSpec.describe 'Design feedback and revisions' do
     end
 
     def approve_design(design)
-      review = artifacts.review(design.fetch('version'))
-      response = { 'human_response' => 'Approve Design', 'policy_sha256' => review.dig('policy_snapshot', 'sha256') }
+      artifacts.review(design.fetch('version'))
+      response = { 'human_response' => 'Approve Design' }
       artifacts.decision(*design.values_at('version', 'sha256'), 'approve', response)
     end
 

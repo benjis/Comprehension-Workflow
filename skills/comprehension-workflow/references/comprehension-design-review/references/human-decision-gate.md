@@ -1,6 +1,6 @@
 # Human Decision Gate for Design Review
 
-Use the prepared HTML as the primary review surface. Open it with the one-shot Design Review server and wait for the developer to submit a decision. Use the developer's [working language](../../comprehension-workflow/references/implementation-workflow.md#language) when discussing the review.
+Open the checked draft using the Design Review server and wait for the developer to submit a decision. Use the developer's [working language](../../comprehension-workflow/references/implementation-workflow.md#language) when discussing the review.
 
 Developers can annotate a New Concept, Responsibility, Data Structure, Data Flow, Design Rationale, or Logical Block. The annotation action opens a side panel with the target ID and design excerpt. The developer can add, edit, and remove draft annotations while reading. The overview collects them near the final decision. Saving an annotation keeps it on the page until the developer submits the review.
 

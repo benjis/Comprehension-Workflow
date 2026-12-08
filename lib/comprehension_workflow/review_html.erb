@@ -3,121 +3,14 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'<%= "; script-src #{@focus.script_policy}" if @focus %>">
-  <title><%= escape(@design.fetch('slice_id')) %> · <%= escape(@design.fetch('version')) %> · Design Review</title>
-  <style>
-    :root {
-      color-scheme: light;
-      font-family: system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
-      color: #25312e;
-      background: #f5f4ef;
-      --accent: #176053;
-      --muted: #4d625a;
-      --rule: #d9dfd7;
-      --mono: ui-monospace, SFMono-Regular, Consolas, monospace;
-    }
-    * { box-sizing: border-box; }
-    body { margin: 0; }
-    .identity { background: #163c35; color: #f1f7ef; }
-    .identity-inner, .layout { width: min(86rem, 100%); margin: auto; padding-inline: clamp(1rem, 4vw, 3rem); }
-    .identity-inner { padding-block: 1.5rem; }
-    .identity p { margin: 0; color: #dcece4; }
-    .identity .identity-title { font-size: 1.2rem; font-weight: 650; margin-bottom: .65rem; }
-    .identity dl { display: flex; flex-wrap: wrap; gap: .6rem 1.7rem; margin: 0; }
-    .identity dl div { min-width: 0; }
-    .identity dt { font-size: .75rem; color: #c5ded1; }
-    .identity dd { margin: .15rem 0 0; font: .84rem/1.45 var(--mono); overflow-wrap: anywhere; }
-    .layout { display: grid; grid-template-columns: minmax(13rem, 17rem) minmax(0, 1fr); gap: clamp(1rem, 4vw, 3rem); }
-    nav { align-self: start; padding-block: 2.1rem; }
-    nav h2 { font-size: 1rem; margin: 0 0 .8rem; }
-    nav ol { padding: 0; margin: 0; list-style: none; }
-    nav li { padding: .8rem 0; border-top: 1px solid var(--rule); }
-    nav a { display: block; font-weight: 650; line-height: 1.45; }
-    nav a span { display: block; font: .78rem/1.6 var(--mono); }
-    nav small { display: block; margin-top: .25rem; color: var(--muted); overflow-wrap: anywhere; }
-    article { min-width: 0; padding: clamp(1.25rem, 4vw, 3rem); background: #fffefa; line-height: 1.8; }
-    article h1 { font-size: clamp(1.7rem, 4vw, 2.5rem); line-height: 1.24; margin: 0 0 1.25rem; }
-    article h2 { font-size: 1.4rem; line-height: 1.4; border-bottom: 1px solid var(--rule); padding-bottom: .35rem; margin: 2.35rem 0 .8rem; }
-    article h3 { color: #294d43; font-size: 1.08rem; line-height: 1.45; margin: 1.6rem 0 .35rem; }
-    article p, article ul { margin: .7rem 0 1rem; }
-    a { color: var(--accent); text-underline-offset: .18em; }
-    a:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
-    code { font-family: var(--mono); font-size: .9em; }
-    :not(pre) > code { background: #edf1eb; border-radius: .2rem; padding: .1em .25em; overflow-wrap: anywhere; }
-    pre { background: #f0f3ed; border: 1px solid var(--rule); border-radius: .45rem; padding: 1rem; overflow-x: auto; line-height: 1.65; tab-size: 4; }
-    [id] { scroll-margin: 1.4rem; }
-    .block-marker { color: #29594e; font-weight: 700; scroll-margin-block-start: clamp(4rem, 16vh, 9rem); }
-    :target { background: #f9e7a6; outline: .18rem solid #f9e7a6; border-radius: .12rem; }
-    .backlinks { display: flex; flex-wrap: wrap; align-items: baseline; gap: .45rem; }
-    .backlinks a { font: .79rem/1.5 var(--mono); background: #e9f0e7; border-radius: .25rem; padding: .15rem .42rem; }
-    .table-wrap { overflow-x: auto; }
-    table { border-collapse: collapse; width: 100%; font-size: .94em; }
-    td, th { text-align: left; vertical-align: top; padding: .55rem .75rem; border: 1px solid var(--rule); }
-    th { background: #edf1eb; }
-    <% if @focus -%>
-    .focus-trigger { border: 0; padding: 0; border-radius: .2rem; background: #cde7da; color: #0f5246; font: inherit; cursor: pointer; box-shadow: 0 0 0 2px #cde7da; }
-    .focus-trigger:hover { background: #b7dcc9; box-shadow: 0 0 0 2px #b7dcc9; }
-    .focus-trigger:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-    .identity .focus-guide { margin-top: 1rem; }
-    .focus-guide a { color: #e2fff0; font-weight: 650; }
-    #focus-script-unavailable { margin-top: .45rem; color: #ffe1a4; }
-    #focus-panel { position: fixed; z-index: 2; width: min(25rem, calc(100vw - 1.5rem)); overflow: auto; overscroll-behavior: contain; overflow-wrap: anywhere; padding: 1rem; border: 1px solid #8ca89c; border-radius: .65rem; background: #fffefa; box-shadow: 0 .65rem 2rem #14382a33; font-size: .9rem; line-height: 1.5; }
-    .focus-heading { display: flex; align-items: start; gap: .8rem; justify-content: space-between; margin-bottom: .8rem; }
-    .focus-heading h2 { margin: 0; font-size: 1rem; line-height: 1.4; color: #163c35; }
-    #focus-close, #focus-level { color: inherit; border: 1px solid #8ca89c; border-radius: .3rem; background: #f1f5ee; padding: .25rem .45rem; font: inherit; }
-    #focus-close { flex-shrink: 0; white-space: nowrap; cursor: pointer; }
-    #focus-level { display: block; width: 100%; margin-top: .2rem; }
-    #focus-panel ul { margin: .5rem 0; padding-left: 1.15rem; }
-    #focus-panel li { margin-bottom: .25rem; }
-    #focus-panel h3, .focus-recommendation { margin: .75rem 0 .2rem; font-size: .94rem; }
-    .focus-storage-note { margin: .75rem 0 0; color: var(--muted); font-size: .82rem; }
-    #focus-storage-status { margin: .45rem 0 0; color: #794514; font-weight: 650; }
-    <% end -%>
-    @media (min-width: 58rem) {
-      nav { position: sticky; top: 0; max-height: 100vh; overflow-y: auto; }
-    }
-    @media (max-width: 43rem) {
-      .layout { display: block; }
-      nav { padding-block: 1.25rem; }
-    }
-  </style>
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-<%= Digest::SHA256.base64digest(script) %>'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+  <title><%= escape(@headings.values.find { |heading| heading[:level] == 1 }&.fetch(:title) || 'Design Review') %></title>
+  <style><%= HumanReviewLayout.style(ReviewAnnotations.style) %></style>
 </head>
-<body>
-  <header class="identity">
-    <div class="identity-inner">
-      <p class="identity-title">Design Review</p>
-      <dl>
-        <div><dt>Slice ID</dt><dd><%= escape(@design.fetch('slice_id')) %></dd></div>
-        <div><dt>Version</dt><dd><%= escape(@design.fetch('version')) %></dd></div>
-        <div><dt>Design SHA-256</dt><dd><%= escape(@design.fetch('sha256')) %></dd></div>
-      </dl>
-      <% if @focus -%>
-      <p class="focus-guide">Click a highlighted Block ID in the pseudocode to choose a Focus level.
-        <a href="#<%= escape(@blocks.first.fetch('id')) %>">Go to first Block</a>
-      </p>
-      <p id="focus-script-unavailable">Focus editing requires JavaScript. Open the saved HTML in a browser with JavaScript enabled if the buttons do not respond.</p>
-      <% end -%>
-    </div>
-  </header>
-  <main class="layout">
-    <nav aria-labelledby="logical-blocks">
-      <h2 id="logical-blocks">Logical Blocks</h2>
-      <ol>
-        <% @blocks.each do |block| -%>
-          <li>
-            <a href="#<%= escape(block.fetch('id')) %>"><span><%= escape(block.fetch('id')) %></span><%= escape(block.fetch('title')) %></a>
-            <small><%= escape(block.fetch('component')) %> · <%= escape(block.fetch('method_signature')) %></small>
-          </li>
-        <% end -%>
-      </ol>
-    </nav>
-    <article>
-      <%= body %>
-    </article>
-  </main>
-  <% if @focus -%>
-  <%= @focus.panel %>
-  <script><%= @focus.script %></script>
-  <% end -%>
+<body data-design="<%= escape(JSON.generate(@design)) %>">
+  <%= HumanReviewLayout.wrap(title: 'Design Review', subtitle: "#{@design.fetch('version')} · Pending decision",
+                             outline: outline, content: HumanReviewLayout.template('review_body').result(binding)) %>
+  <%= HumanReviewLayout.template('review_annotation_panel').result(binding) %>
+  <script><%= script %></script>
 </body>
 </html>
