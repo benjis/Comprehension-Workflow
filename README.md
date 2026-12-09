@@ -128,6 +128,20 @@ See the [Walkthrough guide](skill/references/walkthrough.md) for supported targe
 
 ## Development
 
+Install the current checkout, including local changes, into a separate project for testing.
+
+```bash
+bin/dev-install ~/Sources/example-project
+cat ~/Sources/example-project/.agents/skills/cw-dev/DEV-BUILD
+bin/dev-uninstall ~/Sources/example-project
+```
+
+Run `bin/dev-install` again to update the managed copy. It validates the new bundle before replacing the previous one. Use `DEV-BUILD` to check the source commit, branch, working tree status, and content digest. The runtime reports the public CW version.
+
+Start a fresh session in the target project and select `$cw-dev` in Codex or `@cw-dev` in OpenCode. Both discover the project-local `.agents/skills/cw-dev` alongside user-wide `cw`. Other agents may use different Skill directories.
+
+To rebuild and check the public package, use the release commands below.
+
 ```bash
 ruby bin/release --build
 ruby bin/release --check

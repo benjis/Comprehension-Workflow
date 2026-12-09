@@ -1,0 +1,6 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+require_relative '../scripts/development_installation'
+
+exit ComprehensionWorkflow::DevelopmentInstallation.run(:uninstall, ARGV, source: File.realpath('..', __dir__))
