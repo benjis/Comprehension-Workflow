@@ -8,7 +8,7 @@ The workflow starts with a selected Implementation Slice. The human reviews its 
 - Store the files defined in the [Artifact Contract](../assets/artifact-contract.md) under `.comprehension-workflow/implementation-slices/<slice-id>/` in the target project. The contract defines the base for each relative path so later sessions can locate the same design, source, and evidence.
 - For a new slice, choose its [source workspace](#source-workspace), then use `create` with the chosen ID and metadata before drafting. In a new session for an existing slice, use `resume` with the same checkout and slice ID. Follow the [resume procedure](#resume-after-an-interruption) and load instructions for each phase as you enter it.
 
-The agent needs access to the project files and a runner for the Ruby CLI. The browser is the primary Design Review surface. The Design Review guide covers waiting, recovery, and explicit text-only decisions. Independent Verification can use a subagent or a separate fresh session.
+The agent needs access to the project files and a runner for the Ruby CLI. Markdown review in chat is the Design Review surface. Independent Verification can use a subagent or a separate fresh session.
 
 ### Source workspace
 
@@ -33,16 +33,15 @@ Keep that prefix and replace `status` with the operation you need. All artifact 
 | `create FILE` | Save the goal and scope under a new slice ID. An existing ID produces an error. |
 | `prepare-source WORKTREE [BASE_BRANCH]` | Open the dedicated slice branch without switching the starting checkout, or report why a snapshot may be needed. |
 | `resume` | Validate the history of an existing slice and return its next action. |
-| `draft VERSION FILE` | Save the exact Markdown bytes. The result includes the computed SHA-256. |
-| `review VERSION` | Create or read the checked review. Present the exact saved draft and retain the returned SHA-256 for the decision. |
-| `design-index VERSION EXPECTED_SHA256` | Validate and print the Block, Rationale, and annotation target locations in a saved draft as JSON. Use its version and SHA-256 from `draft` or `review`. This query also works on completed slices. |
-| `serve-review VERSION SHA --open` | Serve the pending Design Review in the default browser and wait for a committed decision. The command returns the saved artifact. |
+| `draft [FILE\|-]` | Save the exact Markdown bytes as the next integer version (`v1`, `v2`, ...) and return its SHA-256 and `absolute_path`. |
+| `diff [FROM_VERSION TO_VERSION]` | Generate an exact unified diff between two saved draft versions (defaults to the latest two) plus an editor diff command. |
+| `feedback [JSON_FILE\|-]` | Save human feedback for the pending Design Draft so the slice moves to `design / revise`. |
+| `approve [JSON_FILE\|-]` | Re-read the current draft from disk, recompute its final SHA-256, and lock it as the Approved Design. |
 | `personal-policy design`, `personal-policy implementation [LANGUAGE ...]`, or `personal-policy walkthrough` | Read [optional personal preferences](personal-comprehension-policy.md) for the selected activity. |
 | `personal-policy propose [JSON_FILE\|-]` | Prepare a read-only proposal for one developer-owned policy file. |
 | `personal-policy apply APPROVED_SHA256 [JSON_FILE\|-]` | Apply an exact proposal after the developer explicitly accepts it. |
 | `implementation-escalations [JSON_FILE\|-]` | Check implementation findings for the current in-progress attempt and print their contract classification and suggested next action. |
 | `record-implementation-discovery [JSON_FILE\|-]` | Check and register one compatible implementation discovery for the current attempt. |
-| `decision VERSION PRESENTED_SHA approve\|feedback\|reject FILE` | Save an explicit human decision for the presented review. Supply a JSON object with `human_response`, `reason` for rejection, and annotations or `overall_feedback` for feedback. |
 | `write ARTIFACT_PATH FILE` | Save and check a JSON artifact in the [contract layout](../assets/artifact-contract.md). Use the same path to finalize an unfinished plan, attempt, or block. |
 | `commit-source FILE` | Test and commit the exact selected paths in an in-progress attempt, then return the checked Git identity or a snapshot fallback reason. |
 | `capture OUTPUT_PATH ID CWD [--source JSON_FILE] -- EXECUTABLE [ARGS]` | Run a noninteractive command in a project-relative working directory. Supply the current source identity for an in-progress implementation attempt. Verification uses the ready candidate's recorded source. |
@@ -68,8 +67,8 @@ Keep schema keys, enum values, IDs, and paths as defined in the Artifact Contrac
 
 | Phase | Instructions | When to advance |
 | --- | --- | --- |
-| Design | [Design guide](design.md) | The complete draft is saved and ready for Design Review to present. |
-| Design Review | [Design Review guide](design-review.md) | The human explicitly approved the presented design, and the saved decision matches the draft hash. Submitted feedback, including clarification, returns to Design for a minor revision. Rejection with a reason returns to Design for a major revision. |
+| Design | [Design guide](design/design.md) | The complete draft is saved and ready for Design Review to present. |
+| Design Review | [Design Review guide](design/review.md) | The human explicitly approved the presented design, and the saved decision matches the draft hash. Submitted feedback returns to Design for the next integer revision (`vN+1`). |
 | Requirement Extraction | [Requirements guide](requirements.md) | The requirements are saved, each with its source location in the Approved Design. |
 | Test Preparation | [Test Preparation guide](test-preparation.md) | Test intents and actual test references or explicit gaps are saved. The referenced tests are ready. |
 | Implementation | [Implementation instructions](#implementation) | Code, tests, and the implementation record are saved. A source revision or snapshot is ready for independent verification. |
@@ -171,7 +170,7 @@ Use the following JSON format when assessing implementation findings against the
 
 - `design` is the exact approved identity and `implementation` is the current in-progress attempt path.
 - `candidates` is a list of findings, which can be empty. Give each finding a distinct ID such as `IMPL-001`, a `relation`, the observed `fact`, and a `comparison` with the approved behavior.
-- Reference the project-relative filename, current file SHA-256, and line number in `source`. Include the approved draft's `design_line` and any relevant `block_ids`.
+- Reference the project-relative filename, current file SHA-256, and line number in `source`. Include the approved draft's `design_line` and an optional `design_location` string (`"Section Heading — short quote"`).
 
 Choose each relation after comparing the actual effect with the approved contract.
 
@@ -207,6 +206,6 @@ If a report has several kinds of findings, address Design Defect or any Unresolv
 `cw resume` continues an existing project and slice. Run the controller's `resume` check with the selected identity before relaunching or repeating a step. The saved records remain authoritative if a review process or its output is lost.
 
 1. Read `slice.json` to confirm the goal and scope. If `completion.json` exists, check that its references lead to the design as approved, the source actually verified, and the evidence.
-2. Use the latest checked design reported by the controller. Address any open [block](../assets/artifact-contract.md#design-defects-and-blocks) first. Use the `feedback` decision path for a minor revision and the `rejection` or `design_defect` path for a major revision. At `design_review / decide`, continue the existing review session or reopen the exact pending draft.
-3. If the current design has been approved and its hash matches, find the first unmet exit condition. At `requirement_extraction / extract`, use [After Design Approval](design-review.md#after-design-approval) for a handoff that has yet to be handled. Continue extraction while any optional policy decision is pending. Before initial implementation, use the latest requirements for the current design and the latest test plan based on those requirements. Resume any unfinished preparation. Once an implementation attempt exists, resume it if it is in progress. If the latest attempt is ready, look for the latest independent report that references it and matches its source identity. Verify if no report matches. Follow the outcome of a matching report.
+2. Use the latest checked design reported by the controller. Address any open [block](../assets/artifact-contract.md#design-defects-and-blocks) first. At `design / revise`, read the saved `feedback` or `design_defect` record and draft the next integer version (`vN+1`). At `design_review / decide`, present the pending `vN.md` path in chat and wait for the developer's Approve or Feedback response.
+3. If the current design has been approved and its hash matches, find the first unmet exit condition. At `requirement_extraction / extract`, use [After Design Approval](design/review.md#after-design-approval) for a handoff that has yet to be handled. Continue extraction while any optional policy decision is pending. Before initial implementation, use the latest requirements for the current design and the latest test plan based on those requirements. Resume any unfinished preparation. Once an implementation attempt exists, resume it if it is in progress. If the latest attempt is ready, look for the latest independent report that references it and matches its source identity. Verify if no report matches. Follow the outcome of a matching report.
 4. Each implementation and verification record references the exact requirements and test plan it used. Save revisions as new records so earlier reports retain their original references. If the source or tests in scope change, save a new candidate and source identity before verifying again.

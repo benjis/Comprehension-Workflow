@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-require_relative 'design_feedback'
+require_relative 'design/decision_checks'
 
 module ComprehensionWorkflow
   # Checks the structure and cross-record links for each artifact type.
@@ -15,7 +15,8 @@ module ComprehensionWorkflow
     BLOCK_RECORD = %r{\Ablocks/[1-9]\d*\.json\z}
     FIELDS = {
       'review' => %w[design prepared_at supersedes],
-      'decision' => %w[design review decision human_response reason annotations overall_feedback recorded_at],
+      'decision' => %w[design review supersedes decision human_response reason annotations overall_feedback
+                       recorded_at],
       'implementation' => %w[design approval requirements test_plan started_at status responds_to refines
                              recorded_at changes summary test_runs source],
       'verification' => %w[design approval requirements test_plan implementation source verifier recorded_at
@@ -81,7 +82,7 @@ module ComprehensionWorkflow
       assert(record['design'] == @store.design(match[1]), 'design reference or SHA-256 does not match the saved draft')
       case match[2] || match[3]
       when 'review' then check_review(record, base)
-      when 'decision' then check_decision(record, base)
+      when 'decision' then check_decision(record, base, live: live)
       when 'requirements' then check_requirements(record, base, match[4].to_i)
       when 'test-plans' then check_plan(record, base, match[4].to_i, live)
       when 'implementation' then check_implementation(record, base, match[4].to_i, live)
@@ -92,25 +93,11 @@ module ComprehensionWorkflow
 
     def check_review(record, base)
       timestamp(record, 'prepared_at')
-      return unless record.key?('supersedes')
-
-      relative = text(record, 'supersedes')
-      earlier = @store.versions.take_while { |version| "versions/#{version}" != base }
-      valid = earlier.any? do |version|
-        %w[draft.md review.json decision.json design-defect.json].any? do |name|
-          relative == "versions/#{version}/#{name}"
-        end
-      end
-      assert(valid, 'supersedes must point to an earlier design record')
-      @store.read(relative)
+      Design::DecisionChecks.new(@store, self).check_supersedes(record, base) if record.key?('supersedes')
     end
 
-    def check_decision(record, base)
-      assert(record['review'] == "#{base}/review.json", 'decision must reference the review for this version')
-      check(record['review'])
-      text(record, 'human_response')
-      timestamp(record, 'recorded_at')
-      DesignFeedback.new(@store, record.fetch('design')).validate(record)
+    def check_decision(record, base, live: false)
+      Design::DecisionChecks.new(@store, self).validate(record, base, live: live)
     end
 
     def approved(record, base)

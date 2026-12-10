@@ -10,8 +10,8 @@ RSpec.describe ComprehensionWorkflow::Artifacts do
   let(:store) { artifacts.store }
   let(:error) { ComprehensionWorkflow::ArtifactError }
   let(:time) { '2026-11-24T10:00:00Z' }
-  let(:base) { 'versions/v1.0' }
-  let(:draft) { "# Example\n\n## Purpose\n\nShow the selected ID.\n" }
+  let(:base) { 'versions/v1' }
+  let(:draft) { "# Example\n\n## Goal & Scope\n\nShow the selected ID.\n" }
 
   around do |example|
     Dir.mktmpdir('comprehension-spec') do |project|
@@ -29,21 +29,16 @@ RSpec.describe ComprehensionWorkflow::Artifacts do
 
   def present
     initialize_slice
-    artifacts.draft('v1.0', draft)
-    artifacts.review('v1.0')
+    artifacts.draft(draft)
   end
 
   def approve
-    review = present
-    artifacts.decision('v1.0', review.dig('design', 'sha256'), 'approve', response('Approved'))
-  end
-
-  def response(message, reason: nil)
-    { 'human_response' => message, 'reason' => reason }.compact
+    present
+    artifacts.approve('human_response' => 'Approved')
   end
 
   def approval_fields
-    { 'design' => store.design('v1.0'), 'approval' => "#{base}/decision.json" }
+    { 'design' => store.design('v1'), 'approval' => "#{base}/decision.json" }
   end
 
   def save_requirements
@@ -149,60 +144,53 @@ RSpec.describe ComprehensionWorkflow::Artifacts do
     expect(interaction.fetch('actions')).to include('Finish', 'Walkthrough / Explain')
     artifacts.write('completion.json', completion(verification))
     reader = described_class.new(@project, 'example')
-    records = ["#{base}/draft.md", "#{base}/review.json", "#{base}/decision.json", 'completion.json']
+    records = ["#{base}/v1.md", "#{base}/decision.json", 'completion.json']
     before = records.map { |path| store.read(path) }
-    expect { reader.design_index('v1.0', candidate.dig('design', 'sha256')) }.to raise_error(error, /Design Rationale/)
     expect(records.map { |path| store.read(path) }).to eq(before)
     expect(reader.resume).to include('phase' => 'complete')
   end
 
-  context 'with an indexable completed design' do
-    let(:draft) { File.binread(File.join(__dir__, 'fixtures/design_index/refund-design-draft.md')) }
+  it 'reads legacy v1.0 slices with draft.md, review.json, and reject decisions' do
+    initialize_slice
+    legacy_base = 'versions/v1.0'
+    store.save("#{legacy_base}/draft.md", draft)
+    design_id = store.design('v1.0')
+    store.save("#{legacy_base}/review.json", "#{JSON.pretty_generate('design' => design_id, 'prepared_at' => time)}\n")
+    decision_record = { 'design' => design_id, 'review' => "#{legacy_base}/review.json", 'decision' => 'reject',
+                        'human_response' => 'Reject', 'reason' => 'Need more detail.', 'recorded_at' => time }
+    store.save("#{legacy_base}/decision.json", "#{JSON.pretty_generate(decision_record)}\n")
 
-    it 'queries a completed structured draft without adding any files' do
-      prepare_plan
-      candidate = ready_candidate
-      verification = report(candidate, capture)
-      artifacts.write("#{base}/verification/1.json", verification)
-      artifacts.write('completion.json', completion(verification))
-
-      files = store.persisted_paths.to_h { |path| [path, store.read(path)] }
-      reader = described_class.new(@project, 'example')
-      expect(reader.design_index('v1.0', candidate.dig('design', 'sha256')).fetch('blocks').length).to eq(5)
-      expect(store.persisted_paths.to_h { |path| [path, store.read(path)] }).to eq(files)
-      expect(reader.resume).to include('phase' => 'complete')
-    end
+    reader = described_class.new(@project, 'example')
+    expect(reader.status).to include('phase' => 'design', 'action' => 'revise', 'version' => 'v1.0',
+                                     'rejection' => "#{legacy_base}/decision.json")
+    expect(reader.draft("#{draft}\nAdded detail.\n")).to include('version' => 'v2', 'path' => 'versions/v2/v2.md')
   end
 
-  it 'binds an explicit decision to the presented bytes and preserves the review on mismatch' do
-    reviewed = present
-    expect(reviewed.dig('design', 'sha256')).to eq(Digest::SHA256.hexdigest(draft))
-    expect { artifacts.decision('v1.0', '0' * 64, 'approve', { 'human_response' => 'Approve' }) }
-      .to raise_error(error, /presented SHA-256/)
-    File.write(store.path("#{base}/draft.md"), "#{draft}\n")
-    expect { artifacts.review('v1.0') }.to raise_error(error, /SHA-256/)
-    expect(store.record("#{base}/review.json")).to eq(reviewed)
-    expect(store).not_to be_exist("#{base}/decision.json")
+  it 'detects tampering of a draft under review without a separate review.json' do
+    presented = present
+    expect(presented.fetch('sha256')).to eq(Digest::SHA256.hexdigest(draft))
+    expect(artifacts.status).to include('action' => 'decide', 'version' => 'v1')
+    File.write(store.path("#{base}/v1.md"), "#{draft}\n")
+    expect(artifacts.approve.dig('design', 'sha256')).to eq(Digest::SHA256.hexdigest("#{draft}\n"))
+    expect(store).to be_exist("#{base}/decision.json")
   end
 
-  it 'persists rejection and requires a new review for the revised version' do
-    reviewed = present
-    expect(artifacts.status).to include('action' => 'decide', 'version' => 'v1.0')
-    expect { artifacts.decision('v1.0', reviewed.dig('design', 'sha256'), 'reject', response('Reject')) }
-      .to raise_error(error, /reason/)
-    artifacts.decision('v1.0', reviewed.dig('design', 'sha256'), 'reject',
-                       response('Reject', reason: 'Specify the formatted output.'))
-    expect(artifacts.status).to include('action' => 'revise')
-    artifacts.draft('v2.0', "#{draft}\nShow the ID on one line.\n")
-    expect(artifacts.review('v2.0')).to include('supersedes' => "#{base}/decision.json")
-    expect(artifacts.status).to include('action' => 'decide', 'version' => 'v2.0')
+  it 'persists feedback and requires a revised draft before the next decision' do
+    present
+    expect(artifacts.status).to include('action' => 'decide', 'version' => 'v1')
+    expect { artifacts.feedback('feedback' => '  ') }.to raise_error(error, /nonempty text/)
+    artifacts.feedback('feedback' => 'Specify the formatted output.')
+    expect(artifacts.status).to include('action' => 'revise', 'version' => 'v1')
+    artifacts.draft("#{draft}\nShow the ID on one line.\n")
+    expect(artifacts.status).to include('action' => 'decide', 'version' => 'v2')
+    approval = artifacts.approve
+    expect(approval['supersedes']).to eq("#{base}/decision.json")
   end
 
   it 'requires approval and preserves test intents when a plan becomes ready' do
     present
     expect { artifacts.write("#{base}/requirements/1.json", {}) }.to raise_error(error, /preparation/)
-    reviewed = artifacts.review('v1.0')
-    artifacts.decision('v1.0', reviewed.dig('design', 'sha256'), 'approve', response('Approve'))
+    artifacts.approve('human_response' => 'Approve')
     persist_requirements
     input = plan
     expect { artifacts.write("#{base}/test-plans/1.json", input.merge('prepared_at' => time)) }
@@ -266,7 +254,7 @@ RSpec.describe ComprehensionWorkflow::Artifacts do
 
     File.open(File.join(@project, 'spec/example_spec.rb'), 'a') { |file| file.puts('# Clarify selection test') }
     changed = ready_candidate(2, refinement)
-    expect(artifacts.status).to include('action' => 'verify', 'version' => 'v1.0')
+    expect(artifacts.status).to include('action' => 'verify', 'version' => 'v1')
     expect(changed['source']).not_to eq(original['source'])
     finding = { 'id' => 'F-001', 'category' => 'verification_gap', 'requirement_ids' => ['BR-001'],
                 'description' => 'Refinement needs one more independent check', 'evidence_ids' => [] }
@@ -307,9 +295,10 @@ RSpec.describe ComprehensionWorkflow::Artifacts do
     artifacts.write("#{base}/design-defect.json", defect)
 
     expect(artifacts.resume).to include('phase' => 'design', 'action' => 'revise')
-    new_design = artifacts.draft('v2.0', "# New selection\n\nKeep the selected ID internal.\n")
-    expect(artifacts.review('v2.0')).to include('design' => new_design, 'supersedes' => "#{base}/design-defect.json")
+    new_design = artifacts.draft("# New selection\n\nKeep the selected ID internal.\n")
+    expect(new_design).to include('version' => 'v2', 'path' => 'versions/v2/v2.md')
     expect(artifacts.resume).to include('phase' => 'design_review', 'action' => 'decide')
+    expect(artifacts.approve).to include('supersedes' => "#{base}/design-defect.json")
   end
 
   it 'starts refinement from the recorded verification when the workspace has already changed' do
@@ -449,7 +438,7 @@ RSpec.describe ComprehensionWorkflow::Artifacts do
 
     path = 'blocks/1.json'
     block = {
-      'slice_id' => 'example', 'version' => 'v1.0', 'phase' => 'verification', 'reason' => 'Unknown test environment',
+      'slice_id' => 'example', 'version' => 'v1', 'phase' => 'verification', 'reason' => 'Unknown test environment',
       'attempts' => ['Ran the example'], 'evidence' => [report_path], 'needed' => 'Confirm the runtime setting',
       'recorded_at' => time, 'resolved_at' => nil
     }
@@ -467,12 +456,13 @@ RSpec.describe ComprehensionWorkflow::Artifacts do
   end
 
   it 'accepts only one of two concurrent decisions for the same review' do
-    review = present
-    digest = review.dig('design', 'sha256')
-    workers = %w[approve reject].map do |choice|
+    present
+    workers = [
+      ->(isolated) { isolated.approve('human_response' => 'Approve') },
+      ->(isolated) { isolated.feedback('feedback' => 'Needs work') }
+    ].map do |action|
       Thread.new do
-        isolated = described_class.new(@project, 'example')
-        isolated.decision('v1.0', digest, choice, response(choice, reason: 'Decision reason'))
+        action.call(described_class.new(@project, 'example'))
       rescue ComprehensionWorkflow::ArtifactError => e
         e.message
       end
@@ -531,8 +521,7 @@ RSpec.describe ComprehensionWorkflow::Artifacts do
     File.unlink(store.path(path))
 
     expect { artifacts.status }.to raise_error(error, /integrity.*decision\.json/i)
-    digest = store.design('v1.0').fetch('sha256')
-    expect { artifacts.decision('v1.0', digest, 'approve', { 'human_response' => 'Different approval' }) }
+    expect { artifacts.approve('human_response' => 'Different approval') }
       .to raise_error(error, /integrity.*decision\.json/i)
     expect(store).not_to be_exist(path)
     File.binwrite(store.path(path), original)

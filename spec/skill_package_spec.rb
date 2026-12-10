@@ -53,9 +53,10 @@ RSpec.describe ComprehensionWorkflow::SkillPackage do
     expect(files.fetch('SKILL.md')).to include("name: cw\n", 'With no subcommand or other request, show status')
     expect(Dir.children(File.join(source, 'skills'))).to eq(['cw'])
     expect(files).to include('assets/artifact-contract.md', 'assets/design-draft.md',
-                             'runtime/lib/comprehension_workflow/review_submission.js', 'references/walkthrough.md',
+                             'references/design/design.md', 'references/design/standard.md',
+                             'references/design/review.md', 'references/walkthrough.md',
                              'references/personal-comprehension-policy.md')
-    expect(files.keys.grep(/(?:focus|completion-review|comprehension-artifacts-core)/)).to be_empty
+    expect(files.keys.grep(/(?:focus|completion-review|comprehension-artifacts-core|legacy_web_review)/)).to be_empty
     interaction = files.fetch("#{File.dirname(workflow_guide)}/interaction.md")
     expect(interaction).to include(described_class::LAUNCHER, 'interact [COMMAND]', 'flowchart TD',
                                    'Personal Policy Learning (optional)', 'Walkthrough / Explain (optional)',
@@ -115,34 +116,34 @@ RSpec.describe ComprehensionWorkflow::SkillPackage do
     end
   end
 
-  it 'ships the pseudocode specification and links to it from each authoring entry' do
+  it 'ships the plain-English Design Standard and excludes pseudocode and manual IDs' do
     files = files_at(package)
     reference = 'behavioral-pseudocode-specification.md'
 
-    expect(files).to have_key("references/#{reference}")
-    expect(files.fetch('references/design.md')).to include("](#{reference})")
-    expect(files.fetch('references/design-standard.md')).to include("](#{reference})")
-    expect(files.fetch('assets/design-draft.md')).to include("](../references/#{reference})")
+    expect(files).not_to have_key("references/#{reference}")
+    expect(files.fetch('references/design/design.md')).to include('](standard.md)', '](review.md)')
+    expect(files.fetch('references/design/standard.md'))
+      .to include('Goal & Scope', 'Usage', 'Sketch & Data', 'Rules & Edge Cases', 'Trade-offs')
   end
 
-  it 'ships the draft annotation markers and the Design Review revision contract' do
+  it 'ships the five-section draft template and Markdown review contract' do
     files = files_at(package)
     draft = files.fetch('assets/design-draft.md').dup.force_encoding(Encoding::UTF_8)
-    guidance = files.fetch('references/design.md')
-    gate = files.fetch('references/human-decision-gate.md')
+    guidance = files.fetch('references/design/design.md')
+    review = files.fetch('references/design/review.md')
 
-    expect(draft.scan(/^### ([A-Z-]+-001) ·/).flatten).to eq(
-      %w[CONCEPT-001 RESPONSIBILITY-001 DATA-STRUCTURE-001 DATA-FLOW-001 RATIONALE-001]
+    expect(draft.scan(/^## (.*)$/).flatten).to eq(
+      ['Goal & Scope', 'Usage', 'Sketch & Data', 'Rules & Edge Cases', 'Trade-offs']
     )
-    expect(guidance).to include('Incorporate each clarification into the new Markdown draft',
-                                'present it with its own review')
-    expect(gate.scan(/^- \*\*([^*]+)\*\*/).flatten).to eq(['Approve Design', 'Submit Feedback', 'Reject with Reason'])
+    expect(draft).not_to include('CONCEPT-001', 'BLOCK-001')
+    expect(guidance).to include('diff', 'v(N+1).md')
+    expect(review).to include('**Approve**', '**Feedback**', 'edit `vN.md` directly on disk')
   end
 
   it 'loads personal preferences from the active authoring instructions within the approval boundaries' do
     files = files_at(package)
     workflow = File.dirname(workflow_guide)
-    design = files.fetch('references/design.md')
+    design = files.fetch('references/design/design.md')
     implementation = files.fetch(workflow_guide).split(/^## Implementation$/).last.split(/^## /).first
     guide = files.fetch("#{workflow}/personal-comprehension-policy.md")
 
@@ -199,36 +200,33 @@ RSpec.describe ComprehensionWorkflow::SkillPackage do
 
   it 'uses the same explicitly accepted policy edit after Design Approval and verified refinement' do
     workflow = File.read(File.join(package, workflow_guide))
-    design = File.read(File.join(package, 'references/design-review.md'))
+    design = File.read(File.join(package, 'references/design/review.md'))
     policy_path = File.join(package, File.dirname(workflow_guide), 'personal-comprehension-policy.md')
     guide = File.read(policy_path)
 
     expect(workflow).to include('propose a reusable policy improvement',
                                 'personal-comprehension-policy.md#grow-a-personal-policy')
-    expect(design).to include('personal-comprehension-policy.md#grow-a-personal-policy', 'regardless of the proposal')
+    expect(design).to include('personal-comprehension-policy.md#grow-a-personal-policy',
+                              'without blocking downstream work')
     expect(guide).to include('**Accept**, **Edit / Clarify**, or **Decline**', 'After explicit acceptance',
                              'Approved behavioral requirements and required workflow guarantees', 'Decline leaves')
   end
 
-  it 'uses recorded Design Review feedback at the non-blocking approval handoff, including on resume' do
-    review = File.read(File.join(package, 'references/design-review.md'))
+  it 'keeps Design Approval handoff quiet by default with a gentle cw learn reminder when warranted' do
+    review = File.read(File.join(package, 'references/design/review.md'))
     workflow = File.read(File.join(package, workflow_guide))
 
-    expect(review).to include('## After Design Approval', 'Follow `supersedes`', 'submitted annotations',
-                              'sender-level FIFO changes the business contract', 'Skip the proposal',
-                              'separate approval of the exact policy edit', 'source feedback, proposed rule and reason')
-    expect(workflow).to include('`requirement_extraction / extract`', 'design-review.md#after-design-approval',
+    expect(review).to include('## After Design Approval', 'Move quietly to Requirement Extraction',
+                              'Gentle `cw learn` reminder (only when warranted)')
+    expect(workflow).to include('`requirement_extraction / extract`', 'design/review.md#after-design-approval',
                                 'for a handoff that has yet to be handled')
   end
 
-  it 'applies Design preferences before drafting while preserving the mandatory design information' do
-    design = File.read(File.join(package, 'references/design.md'))
+  it 'applies Design preferences before drafting while preserving approved requirements' do
+    design = File.read(File.join(package, 'references/design/design.md'))
 
     expect(design).to include('Before drafting or revising, run `personal-policy design`',
-                              'Continue with the Design Standard when no policy applies',
-                              'Keep important fields and types, method contracts, business outcomes',
-                              'critical invariants, consequential decisions, and material assumptions',
-                              'keep the required information and explain the conflict')
+                              'keep the required behavior and explain the conflict')
   end
 
   def skills(env, project, *args)

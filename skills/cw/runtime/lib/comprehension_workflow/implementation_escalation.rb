@@ -1,7 +1,6 @@
 # frozen_string_literal: true
 
 require_relative 'artifact_store'
-require_relative 'design_block_index'
 require_relative 'record_fields'
 
 module ComprehensionWorkflow
@@ -53,13 +52,15 @@ module ComprehensionWorkflow
     def validate_candidate(candidate, field, seen)
       assert(candidate.is_a?(Hash), "#{field}: expected an object")
       relation = candidate['relation']
-      check_keys(candidate, field, FIELDS, optional: ['block_ids'])
+      check_keys(candidate, field, FIELDS, optional: ['design_location'])
       assert(RELATION_STATUS.key?(relation), "#{field}.relation: unknown relation")
       validate_id(candidate['id'], field, seen)
       %w[fact comparison].each { |key| validate_text(candidate[key], "#{field}.#{key}") }
       validate_source(candidate['source'], "#{field}.source")
       validate_line(candidate['design_line'], @context.fetch(:markdown).lines.length, "#{field}.design_line")
-      validate_block_ids(candidate.fetch('block_ids', []), "#{field}.block_ids")
+      return unless candidate.key?('design_location')
+
+      validate_text(candidate['design_location'], "#{field}.design_location")
     end
 
     def validate_id(id, field, seen)
@@ -93,16 +94,6 @@ module ComprehensionWorkflow
       [Digest::SHA256.hexdigest(bytes), markdown.lines.length]
     rescue EncodingError, SystemCallError => e
       raise ArtifactError, "#{field}: #{relative}: #{e.message}"
-    end
-
-    def validate_block_ids(ids, field)
-      assert(ids.is_a?(Array) && ids.uniq == ids, "#{field}: expected a list of distinct Design Block IDs")
-      return if ids.empty?
-
-      @block_ids ||= DesignBlockIndex.build(@context.fetch(:design), @context.fetch(:markdown))
-                                     .fetch('blocks').map { |block| block.fetch('id') }
-      unknown = ids - @block_ids
-      assert(unknown.empty?, "#{field}: unknown Design Blocks #{unknown.inspect}")
     end
 
     def validate_line(line, last, field)

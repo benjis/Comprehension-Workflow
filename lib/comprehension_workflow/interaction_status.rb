@@ -17,9 +17,9 @@ module ComprehensionWorkflow
     STANDALONE = ['cw walkthrough', 'cw learn', 'cw policy', 'cw help'].freeze
     ACTIONS = {
       'draft' => 'Draft the design for this slice.',
-      'revise' => 'Revise the draft using the saved feedback, rejection, or Design Defect.',
+      'revise' => 'Revise the draft using the saved feedback or Design Defect.',
       'present' => 'Present the saved draft for a human decision.',
-      'decide' => 'Review the draft and submit a decision.',
+      'decide' => 'Review the Markdown draft and approve it or provide feedback.',
       'extract' => 'Extract requirements from the Approved Design.',
       'prepare' => 'Prepare Acceptance Tests for the requirements.',
       'implement' => 'Continue test-driven implementation.',
@@ -117,7 +117,7 @@ module ComprehensionWorkflow
 
     def actions(refinement)
       main = case @action
-             when 'decide' then ['Review / Approve', 'Submit feedback', 'Reject with reason', 'cw resume']
+             when 'decide' then ['Approve', 'Submit feedback', 'cw resume']
              when 'record_completion' then ['Walkthrough / Explain', 'Finish', 'cw resume']
              when 'done' then ['Inspect completed artifacts', 'cw start']
              when 'draft', 'revise', 'present' then ['cw design', 'cw resume', 'Inspect current artifacts']

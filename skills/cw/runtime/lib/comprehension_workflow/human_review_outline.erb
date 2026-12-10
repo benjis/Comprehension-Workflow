@@ -1,8 +1,0 @@
-<ol>
-  <% items.each do |item| -%>
-    <li>
-      <a href="#<%= escape(item.fetch(:anchor)) %>" title="<%= escape(item.fetch(:title)) %>"><% if item[:short] %><strong><%= escape(item.fetch(:short)) %></strong> · <% end %><%= escape(item.fetch(:title)) %></a>
-      <%= outline_items(item.fetch(:children)) if item[:children]&.any? %>
-    </li>
-  <% end -%>
-</ol>

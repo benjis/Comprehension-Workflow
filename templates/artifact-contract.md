@@ -6,9 +6,8 @@ These files record the work on one Implementation Slice. Each section specifies 
 .comprehension-workflow/implementation-slices/<slice-id>/
   slice.json
   versions/<version>/
-    draft.md
-    review.json
-    decision.json
+    <version>.md                   # e.g. versions/v1/v1.md (legacy slices may use draft.md)
+    decision.json                  # approve or feedback decision locking <version>.md
     requirements/<n>.json
     test-plans/<n>.json
     implementation/<n>.json
@@ -34,29 +33,25 @@ Use `create` for a new ID and `resume` to open an existing slice. Missing metada
 
 ## Design and review
 
-Save the complete design in `draft.md` using the [Design Draft template](design-draft.md). Include the slice ID and design version. Omit the unresolved decisions section when it does not apply. Start with `v1.0`. Submitted feedback, including clarification, advances the minor number by one. Rejection and a recorded Design Defect advance the major number by one and reset the minor number to zero. A pending draft can still be revised before a decision. Retain each presented version so its exact content stays available.
+Save the complete design in `versions/<version>/<version>.md` using the [Design Draft template](design-draft.md). Start with `v1` and increment by integer (`v1`, `v2`, `v3`, ...) on every `feedback` or `design_defect` revision. Legacy slices using `v1.0` / `draft.md` / `review.json` / `reject` remain readable for backward compatibility.
 
-Use this `design` object to reference a design version. Compute SHA-256 from the actual file bytes using a tool such as `shasum -a 256 <draft-file>`. Save the full digest as 64 lowercase hexadecimal characters.
+Use this `design` object to reference a design version. Compute SHA-256 from the actual file bytes on disk.
 
 ```json
 {
   "slice_id": "example-slice",
-  "version": "v1.0",
-  "path": "versions/v1.0/draft.md",
+  "version": "v1",
+  "path": "versions/v1/v1.md",
   "sha256": "<64 hex characters>"
 }
 ```
 
 | File | Fields |
 | --- | --- |
-| `review.json` | `design` and `prepared_at`. For a revision, also save `supersedes` with a reference to the preceding draft, review, decision, or Design Defect. |
-| `decision.json` | `design`, `review` (review path), `decision` (`approve`, `feedback`, or `reject`), `human_response` (the option explicitly selected or the response verbatim), and `recorded_at`. Feedback requires `annotations` or `overall_feedback`. Rejection requires `reason` and may include `annotations`. |
+| `<version>.md` | Plain Markdown following the five-section Design Standard. |
+| `decision.json` | `design`, `decision` (`approve` or `feedback`), `human_response`, `recorded_at`, optional `supersedes` (pointing to the prior version's `decision.json` or `design-defect.json`), and `overall_feedback` (required for `feedback`). |
 
-When preparing a review for the first time, save the exact reference before presenting the full draft in the decision interface. For an existing review, check the saved hash against the draft. When a human responds, confirm which presentation they are answering, compute the hash again, and confirm the review is still pending for that version. Preserve recorded decisions. A valid `approve` record and its referenced draft together make up the Approved Design. Later artifacts reference both. If a check fails, stop advancing, preserve the existing files, and report the conflict.
-
-Open the pending draft with `serve-review VERSION SHA --open` and wait for the saved decision. The browser submission includes the exact Design Identity and the decision. Each annotation contains `target_type`, `target_id`, `category`, and `comment`. The controller checks the ID and type against the saved draft and accepts these categories: `simplify`, `split`, `clarify`, `change`, `correct`, and `other`. An annotation array can contain multiple comments on one target. After feedback or rejection, `resume` returns `design / revise` and the decision path. The next review links to it through `supersedes`.
-
-If waiting is interrupted, use `resume` for the same project and slice. Follow the saved state even if the command result was lost.
+After `draft` saves `versions/v1/v1.md`, the slice enters `design_review / decide`. The developer may edit `vN.md` directly on disk before replying. Running `approve` re-reads `vN.md` from disk, recomputes its final SHA-256, and writes `decision.json` to lock the Approved Design. Running `feedback` records `decision.json` and moves the slice to `design / revise`, where the next `draft` creates `v(N+1).md` and `diff` outputs the exact unified diff between `vN.md` and `v(N+1).md`.
 
 ## Requirements
 
@@ -107,7 +102,7 @@ Use one of the following `source` formats to identify what was checked.
 
 ### Implementation discoveries
 
-Use `record-implementation-discovery FILE` with one compatible finding for the current attempt. The numbered `implementation/<n>/implementation-discoveries/` journal stores the exact Design and Attempt, the checked finding with its source path, digest and line, the related Block and Rationale IDs, and a timestamp. Each `IMPL-*` ID is canonical and unique within its attempt. An exact retry reuses the record. Different input with the same ID is rejected. The verifier compares saved discoveries with the Approved Design and final candidate.
+Use `record-implementation-discovery FILE` with one compatible finding for the current attempt. The numbered `implementation/<n>/implementation-discoveries/` journal stores the exact Design and Attempt, the checked finding with its source path, digest and line, any optional `design_location` string (`"Section Heading — short quote"`), and a timestamp. Each `IMPL-*` ID is canonical and unique within its attempt. An exact retry reuses the record. Different input with the same ID is rejected. The verifier compares saved discoveries with the Approved Design and final candidate.
 
 ## Verification
 
@@ -140,8 +135,8 @@ Use this format for commands actually run. Implementation records can use the sa
   "passed": 4,
   "failed": 0,
   "skipped": 0,
-  "output": "versions/v1.0/verification/1/run-001.log",
-  "implementation": "versions/v1.0/implementation/1.json",
+  "output": "versions/v1/verification/1/run-001.log",
+  "implementation": "versions/v1/implementation/1.json",
   "source": {"kind": "git_commit", "commit": "<full object ID>", "scope": ["lib/", "spec/"]},
   "execution_sha256": "<64 hex characters>",
   "output_sha256": "<64 hex characters>"

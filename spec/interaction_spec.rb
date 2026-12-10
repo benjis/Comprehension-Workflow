@@ -29,10 +29,7 @@ RSpec.describe 'CW interaction commands' do
     artifacts = ComprehensionWorkflow::Artifacts.new(project, id)
     artifacts.create('slice_id' => id, 'title' => id, 'goal' => 'Show an order', 'scope' => 'Order display',
                      'created_at' => '2026-12-09T00:00:00Z')
-    if pending
-      artifacts.draft('v1.0', "# Show order\n\n## Purpose\n\nShow the selected order.\n")
-      artifacts.review('v1.0')
-    end
+    artifacts.draft("# Show order\n\n## Goal & Scope\n\nShow the selected order.\n") if pending
     artifacts
   end
 
@@ -67,9 +64,9 @@ RSpec.describe 'CW interaction commands' do
     status = route('status')
     expect(route).to eq(status)
     expect(status).to include('slice_id' => 'order-display', 'current' => 'Design Review', 'mode' => 'Human Decision')
-    expect(status.fetch('actions')).to include('Review / Approve', 'Submit feedback', 'Reject with reason')
-    expect(status.fetch('actions')).not_to include('Finish', 'cw refine')
-    expect(status.fetch('references')).to include('review' => 'versions/v1.0/review.json')
+    expect(status.fetch('actions')).to include('Approve', 'Submit feedback')
+    expect(status.fetch('actions')).not_to include('Reject with reason', 'Finish', 'cw refine')
+    expect(status.fetch('references')).to include('design' => include('version' => 'v1', 'path' => 'versions/v1/v1.md'))
     expect(route('resume')).to include('route' => 'resume')
     expect(route('design')).to include('route' => 'design_review')
     expect(route('refine')).to include('route' => 'unavailable')
@@ -91,14 +88,15 @@ RSpec.describe 'CW interaction commands' do
 
   it 'reports an integrity error without advancing or rewriting a damaged slice' do
     slice = save_slice('damaged', pending: true)
-    original = slice.store.read('versions/v1.0/draft.md')
-    File.write(slice.store.path('versions/v1.0/draft.md'), 'damaged')
+    slice.approve
+    original = slice.store.read('versions/v1/v1.md')
+    File.write(slice.store.path('versions/v1/v1.md'), 'damaged')
     status = route('status')
     expect(status).to include('current' => 'Integrity Error', 'mode' => 'Human Decision')
     expect(status.fetch('blocker')).to match(/Integrity error:.*SHA-256/)
     expect(route('resume')).to include('route' => 'unavailable')
-    expect(slice.store.read('versions/v1.0/draft.md')).to eq('damaged')
-    File.write(slice.store.path('versions/v1.0/draft.md'), original)
+    expect(slice.store.read('versions/v1/v1.md')).to eq('damaged')
+    File.write(slice.store.path('versions/v1/v1.md'), original)
     File.unlink(slice.store.path('slice.json'))
     expect(route('status').fetch('blocker')).to match(/slice\.json is missing/)
   end
@@ -142,9 +140,10 @@ RSpec.describe 'CW interaction commands' do
     expect(Dir.children(@project)).to be_empty
   end
 
-  it 'keeps obsolete Focus and completion commands outside the public interaction' do
+  it 'keeps obsolete Focus, completion, and legacy review commands outside the public interaction' do
     cli = File.expand_path('../bin/comprehension-artifacts', __dir__)
-    %w[prepare-focus-review capture-comprehension serve-completion-review completion-answer].each do |command|
+    %w[prepare-focus-review capture-comprehension serve-completion-review completion-answer
+       serve-review design-index review decision].each do |command|
       output, error, status = Open3.capture3(RbConfig.ruby, cli, '--project', @project, '--slice', 'example', command)
       expect(status).not_to be_success
       expect(output).to be_empty

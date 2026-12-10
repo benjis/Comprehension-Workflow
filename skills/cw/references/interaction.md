@@ -22,7 +22,7 @@ Use this Mermaid structure where the host renders it. Apply progress markers onl
 ```mermaid
 flowchart TD
     design["Design"] --> design_review{"Human Design Review"}
-    design_review -->|Clarify or reject| design
+    design_review -->|Feedback| design
     design_review -->|Approve| requirement_extraction
 
     subgraph autonomous["Autonomous after Design Approval"]
@@ -44,7 +44,7 @@ flowchart TD
     walkthrough -.-> learning
 ```
 
-For the text fallback, show the eight phases in order using ✓ completed, ● current, ○ upcoming, and ? unknown. Clarify or Reject returns to Design. At Verified Review show three choices. Optional Walkthrough / Explain can be repeated and returns to the same review. Refine returns through Implementation and Independent Verification. Finish can complete the slice directly. Present Personal Policy Learning as an optional side action. Show the mode, next step, available actions, and relevant links beneath either view.
+For the text fallback, show the eight phases in order using ✓ completed, ● current, ○ upcoming, and ? unknown. Feedback returns to Design. At Verified Review show three choices. Optional Walkthrough / Explain can be repeated and returns to the same review. Refine returns through Implementation and Independent Verification. Finish can complete the slice directly. Present Personal Policy Learning as an optional side action. Show the mode, next step, available actions, and relevant links beneath either view.
 
 Give concise command hints using the returned actions. For Not Started, show `cw start <goal>` and `cw help` alongside the workflow overview.
 
@@ -54,7 +54,7 @@ Give concise command hints using the returned actions. For Not Started, show `cw
 | --- | --- |
 | `start` | Confirm the goal and scope from the request, select a new readable ID, and use [source workspace preparation](implementation-workflow.md#source-workspace) before `create`. Then enter Design. |
 | `resume` | Run the existing `resume` check for the resolved project and slice. Follow [recovery](implementation-workflow.md#resume-after-an-interruption) and the [phase table](implementation-workflow.md#phases-and-exit-conditions). For a completed slice, show the result and available read-only actions. |
-| `design` or `design_review` | Use the same `resume` check and phase table. Continue the current draft, revision, or pending review. At `record_defect`, follow the [Design Defect outcome](implementation-workflow.md#verification-outcomes) before drafting. Reuse a live review session when possible. Once the developer approves, proceed with the normal handoff. |
+| `design` or `design_review` | Use the same `resume` check and phase table. Continue the current draft, revision, or pending Markdown review. At `record_defect`, follow the [Design Defect outcome](implementation-workflow.md#verification-outcomes) before drafting. Once the developer approves, proceed with the normal handoff. |
 | `refine` or `resume_refinement` | Recheck state and Source Identity, then follow [Refine verified code](implementation-workflow.md#refine-verified-code). Obtain the requested improvement if missing. If resuming, work on the saved attempt. A distinct new request must be reconciled with that attempt before editing. For a stale candidate, explain the drift and check the exact recorded baseline before starting. Return to Verified Review after fresh verification. Wait for a separate Finish decision. |
 | `walkthrough` | Read the bundled [Walkthrough guide](walkthrough.md) and use it for the requested source target. It works in an ordinary project and defaults to read-only explanation. |
 | `learn` | Follow [Personal Policy Growth](personal-comprehension-policy.md#grow-a-personal-policy) with the developer feedback identified by the request. If no reusable preference is supported, say so. When the package is unconfigured or its directory is missing, offer `cw init`. Report other read errors. |

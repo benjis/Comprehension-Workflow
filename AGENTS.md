@@ -227,3 +227,10 @@ Do not assume a particular Ruby version, version manager, gemset, or container e
 - Never use actual workflow history as an automated test dependency or assume it exists in another checkout or an installed release.
 - Tests that need workflow records must create them in isolated temporary projects or use self-contained, version-controlled test fixtures under `spec/fixtures/`. Synthetic fixtures are test source data and must be independent of the developer's active workflow state.
 - Preserve existing local workflow history when working on test isolation. Do not delete, rewrite, relocate, or commit it.
+
+<!-- lean-ctx -->
+## lean-ctx
+
+lean-ctx is active — the MCP tools replace native equivalents.
+Full rules: LEAN-CTX.md (open on demand — do not auto-load).
+<!-- /lean-ctx -->

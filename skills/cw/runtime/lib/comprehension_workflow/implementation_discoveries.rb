@@ -78,22 +78,16 @@ module ComprehensionWorkflow
     def publish(attempt, design, finding, number)
       record = {
         'schema_version' => 1, 'implementation' => attempt, 'design' => design,
-        'finding' => finding, 'related' => related(design, finding), 'recorded_at' => Time.now.utc.iso8601
+        'finding' => finding, 'related' => related(finding), 'recorded_at' => Time.now.utc.iso8601
       }
       path = "#{directory(attempt)}/#{number}.json"
       @store.save(path, "#{JSON.pretty_generate(record)}\n")
       { 'path' => path, 'record' => record }
     end
 
-    def related(design, finding)
-      blocks = finding.fetch('block_ids', [])
-      return [] if blocks.empty?
-
-      index = @artifacts.design_index(*design.values_at('version', 'sha256'))
-      rationales = index.fetch('blocks').flat_map do |block|
-        blocks.include?(block['id']) ? block.fetch('rationale_ids', []) : []
-      end
-      blocks + rationales.uniq
+    def related(finding)
+      location = finding['design_location']
+      location ? [location] : []
     end
 
     def registration_result(design, attempt, entry)

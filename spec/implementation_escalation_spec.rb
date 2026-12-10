@@ -10,7 +10,7 @@ require_relative '../lib/comprehension_workflow/implementation_discoveries'
 RSpec.describe 'Implementation escalations' do
   let(:artifacts) { ComprehensionWorkflow::Artifacts.new(@project, 'refund') }
   let(:error) { ComprehensionWorkflow::ArtifactError }
-  let(:version) { 'v1.0' }
+  let(:version) { 'v1' }
   let(:base) { "versions/#{version}" }
   let(:attempt) { "#{base}/implementation/1.json" }
   let(:time) { '2026-11-26T00:00:00Z' }
@@ -19,17 +19,14 @@ RSpec.describe 'Implementation escalations' do
     <<~MARKDOWN
       # Refund
 
-      ## Design Rationale
+      ## Goal & Scope
 
-      ## Structured Behavioral Pseudocode
+      Issue a refund at most once per request.
 
-      ```text
-      Refunds
-        issue(payment, amount, request_id) -> Result
-          BLOCK-001 | Reject excessive and repeated refunds | Rationale —
-          Reject the refund if the amount exceeds the remaining balance.
-          Return the previous result when the same request is retried.
-      ```
+      ## Rules & Edge Cases
+
+      - Reject the refund if the amount exceeds the remaining balance.
+      - Return the previous result when the same request is retried.
     MARKDOWN
   end
   let(:implementation) do
@@ -60,9 +57,8 @@ RSpec.describe 'Implementation escalations' do
   def prepare_attempt
     artifacts.create('slice_id' => 'refund', 'title' => 'Refund', 'goal' => 'Refund once',
                      'scope' => 'Refund rules', 'created_at' => time)
-    @design = artifacts.draft(version, draft)
-    artifacts.review(version)
-    artifacts.decision(version, @design.fetch('sha256'), 'approve', 'human_response' => 'Approved')
+    @design = artifacts.draft(draft).slice('slice_id', 'version', 'path', 'sha256')
+    artifacts.approve('human_response' => 'Approved')
     common = { 'design' => @design, 'approval' => "#{base}/decision.json" }
     requirements = "#{base}/requirements/1.json"
     test_plan = "#{base}/test-plans/1.json"
@@ -85,7 +81,7 @@ RSpec.describe 'Implementation escalations' do
   def candidate(number, relation, line, fact, comparison)
     { 'id' => format('IMPL-%03d', number), 'relation' => relation, 'fact' => fact, 'comparison' => comparison,
       'source' => { 'path' => 'refund.rb', 'sha256' => Digest::SHA256.file(source_path).hexdigest, 'line' => line },
-      'design_line' => 11, 'block_ids' => ['BLOCK-001'] }
+      'design_line' => 9, 'design_location' => 'Rules & Edge Cases — "Reject the refund if the amount exceeds"' }
   end
 
   def lock
@@ -126,7 +122,7 @@ RSpec.describe 'Implementation escalations' do
     end
     wrong_attempt = payload.merge('implementation' => "#{base}/implementation/2.json")
     expect { artifacts.implementation_escalations(wrong_attempt) }.to raise_error(error, /attempt|implementation/i)
-    File.write(artifacts.store.path("#{base}/draft.md"), "#{draft}\nChanged.")
+    File.write(artifacts.store.path("#{base}/#{version}.md"), "#{draft}\nChanged.")
     expect { run_query }.to raise_error(error, /design|draft/i)
   end
 
@@ -156,16 +152,16 @@ RSpec.describe 'Implementation escalations' do
     expect { run_query([stale]) }.to raise_error(error, /sha256|digest/i)
   end
 
-  it 'checks design lines and optional block links' do
-    expect(run_query.fetch('candidates').first.fetch('block_ids')).to eq(['BLOCK-001'])
-    [0, 99, '11'].each do |line|
+  it 'checks design lines and optional design location strings' do
+    expect(run_query.fetch('candidates').first.fetch('design_location'))
+      .to eq('Rules & Edge Cases — "Reject the refund if the amount exceeds"')
+    [0, 99, '9'].each do |line|
       expect { run_query([lock.merge('design_line' => line)]) }.to raise_error(error, /design_line/)
     end
-    [%w[BLOCK-009], %w[BLOCK-001 BLOCK-001], [''], 'BLOCK-001'].each do |ids|
-      expect { run_query([lock.merge('block_ids' => ids)]) }.to raise_error(error, /block_ids/)
+    ['', '   ', 123].each do |location|
+      expect { run_query([lock.merge('design_location' => location)]) }.to raise_error(error, /design_location/)
     end
-    expect(run_query([lock.except('block_ids')]).fetch('action')).to eq('continue')
-    expect(run_query([lock.merge('block_ids' => [])]).fetch('action')).to eq('continue')
+    expect(run_query([lock.except('design_location')]).fetch('action')).to eq('continue')
   end
 
   it 'distinguishes behavior already designed from a compatible discovery' do
@@ -181,9 +177,11 @@ RSpec.describe 'Implementation escalations' do
     entry = JSON.parse(stdout).fetch('discovery')
     path = entry.fetch('path')
     expect(path).to eq("#{attempt.delete_suffix('.json')}/implementation-discoveries/1.json")
-    expect(artifacts.store.record(path)).to include('design' => @design, 'implementation' => attempt,
-                                                    'related' => ['BLOCK-001'],
-                                                    'finding' => lock.merge('status' => 'compatible'))
+    expect(artifacts.store.record(path)).to include(
+      'design' => @design, 'implementation' => attempt,
+      'related' => ['Rules & Edge Cases — "Reject the refund if the amount exceeds"'],
+      'finding' => lock.merge('status' => 'compatible')
+    )
     journal = ComprehensionWorkflow::ImplementationDiscoveries.new(artifacts)
     expect(journal.register(input).fetch('discovery')).to eq(entry)
     duplicate = payload([lock.merge('fact' => 'Different fact')])

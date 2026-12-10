@@ -1,7 +1,10 @@
 # frozen_string_literal: true
 
 require_relative 'artifact_store'
-require_relative 'design_index_query'
+require_relative 'design/approve'
+require_relative 'design/diff'
+require_relative 'design/draft'
+require_relative 'design/feedback'
 require_relative 'implementation_escalation_query'
 require_relative 'record_fields'
 require_relative 'source_identity'
@@ -50,69 +53,27 @@ module ComprehensionWorkflow
       current
     end
 
-    # @param version [String] version of the new draft
     # @param bytes [String] UTF-8 document, saved byte for byte
-    # @return [Hash] reference including the computed SHA-256
-    def draft(version, bytes)
-      path = store.checked_draft_path(version, bytes)
-      store.synchronize do
-        @recovery.validate!
-        unless store.exist?(path)
-          @workflow.authorize_draft(version, bytes)
-          DesignAnnotationTargets.new(DesignIndexDocument.new(bytes.dup.force_encoding(Encoding::UTF_8)), path).headings
-        end
-        store.save(path, bytes)
-        store.design(version)
-      end
-    end
+    # @return [Hash] reference including the computed SHA-256 and absolute_path
+    def draft(bytes) = Design::Draft.new(store, @workflow, @recovery).run(bytes)
 
-    # @param version [String] any saved version in the slice
-    # @param expected_sha256 [String] SHA-256 of the draft being queried
-    # @return [Hash] source locations and design identity for the checked draft
-    def design_index(version, expected_sha256) = DesignIndexQuery.read(store, @recovery, version, expected_sha256)
+    # @param from_version [String, nil] baseline version (defaults to second-latest)
+    # @param to_version [String, nil] target version (defaults to latest)
+    # @return [Hash] unified diff and editor command
+    def diff(from_version = nil, to_version = nil) = Design::Diff.new(store, @recovery).run(from_version, to_version)
+
+    # @param input [Hash] human feedback payload
+    # @return [Hash] persisted decision record
+    def feedback(input) = Design::Feedback.new(store, @workflow, @checks, @recovery).run(input)
+
+    # @param input [Hash] optional human_response payload
+    # @return [Hash] persisted approval decision record
+    def approve(input = {}) = Design::Approve.new(store, @workflow, @checks, @recovery).run(input)
 
     # @param input [Hash] approved design identity, current attempt, and candidate findings
     # @return [Hash] read-only escalation result
     # @raise [ArtifactError] if the attempt or its evidence does not match
     def implementation_escalations(input) = ImplementationEscalationQuery.read(self, input)
-
-    # @param version [String] current design version
-    # @return [Hash] saved review containing the exact design reference
-    def review(version)
-      store.synchronize do
-        @recovery.validate!
-        path = "versions/#{version}/review.json"
-        current_version(version)
-        return @checks.check(path) if store.exist?(path)
-
-        assert(status['action'] == 'present', 'the draft is not ready for review')
-        record = { 'design' => store.design(version), 'prepared_at' => now }
-        previous = previous_design_record
-        record['supersedes'] = previous if previous
-        save_record(path, record)
-      end
-    end
-
-    # @param version [String] version actually presented
-    # @param digest [String] SHA-256 from that presentation's review record
-    # @param choice [String] explicit approve, feedback or reject
-    # @param response [Hash] the human response and any structured feedback or rejection reason
-    # @return [Hash] the persisted decision
-    def decision(version, digest, choice, response)
-      store.synchronize do
-        @recovery.validate!
-        current_version(version)
-        review_path = "versions/#{version}/review.json"
-        review = @checks.check(review_path)
-        assert(review.dig('design', 'sha256') == digest, 'presented SHA-256 does not match the pending review')
-        path = "versions/#{version}/decision.json"
-        record = decision_record(review, review_path, choice, response)
-        return previous_decision(path, record) if store.exist?(path)
-
-        assert(status['action'] == 'decide', 'the design is not pending a decision')
-        save_record(path, record)
-      end
-    end
 
     # @param path [String] contract JSON path relative to the slice
     # @param record [Hash] actual artifact content
@@ -123,7 +84,7 @@ module ComprehensionWorkflow
       store.synchronize do
         @recovery.validate!
         kind = @checks.type(path)
-        assert(!%w[slice review decision].include?(kind), 'use the dedicated create, review or decision command')
+        assert(!%w[slice review decision].include?(kind), 'use the dedicated create, feedback or approve command')
         previous = store.record(path) if store.exist?(path)
         return @checks.check(path).tap { @recovery.remember(path) } if previous == record
 
@@ -149,30 +110,9 @@ module ComprehensionWorkflow
 
     private
 
-    def previous_design_record
-      preceding = store.versions[-2]
-      return unless preceding
-
-      %w[design-defect.json decision.json review.json draft.md].map { |name| "versions/#{preceding}/#{name}" }
-                                                               .find { |path| store.exist?(path) }
-    end
-
     def current_version(version)
       assert(ArtifactStore::VERSION.match?(version) && store.versions.last == version,
              'expected the current design version')
-    end
-
-    def decision_record(review, review_path, choice, response)
-      allowed = %w[human_response reason annotations overall_feedback]
-      assert((object(response).keys - allowed).empty?, 'unsupported design decision response fields')
-      details = response
-      details.merge('design' => review['design'], 'review' => review_path, 'decision' => choice, 'recorded_at' => now)
-    end
-
-    def previous_decision(path, record)
-      previous = @checks.check(path)
-      assert(previous.except('recorded_at') == record.except('recorded_at'), 'the saved decision cannot be changed')
-      previous
     end
 
     def replace_record?(path, kind, previous, record)

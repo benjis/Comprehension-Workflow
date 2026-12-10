@@ -64,7 +64,9 @@ module ComprehensionWorkflow
     end
 
     def runtime_paths
-      paths = files_under(@source, 'lib/comprehension_workflow') + ['VERSION']
+      legacy = 'lib/comprehension_workflow/design/legacy_web_review/'
+      paths = files_under(@source, 'lib/comprehension_workflow')
+              .reject { |path| path.start_with?(legacy) } + ['VERSION']
       paths.to_h { |path| [path, "runtime/#{path}"] }.merge(
         'CHANGELOG.md' => 'CHANGELOG.md', 'bin/comprehension-artifacts' => LAUNCHER
       )

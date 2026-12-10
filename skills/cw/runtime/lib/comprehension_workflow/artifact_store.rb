@@ -5,13 +5,14 @@ require 'fileutils'
 require 'json'
 require 'tempfile'
 require_relative 'artifact_error'
+require_relative 'design/version'
 
 # Persistence and validation for the Comprehension Workflow.
 module ComprehensionWorkflow
   # Resolves slice paths and serializes atomic writes for cooperating processes.
   class ArtifactStore
     SLICE_ID = /\A[a-z0-9]+(?:-[a-z0-9]+)*\z/
-    VERSION = /\Av[1-9]\d*\.(?:0|[1-9]\d*)\z/
+    VERSION = Design::Version::ANY
     DIGEST = /\A[0-9a-f]{64}\z/
     SLICE_DIRECTORY = '.comprehension-workflow/implementation-slices'
 
@@ -125,12 +126,12 @@ module ComprehensionWorkflow
     # @param bytes [String] original bytes intended for the draft
     # @return [String] storage path after validating the version and contents
     def checked_draft_path(version, bytes)
-      relative = design_path(version)
+      raise ArtifactError, 'Invalid design version' unless Design::Version::INTEGER.match?(version)
       unless bytes.is_a?(String) && nonempty_utf8?(bytes.dup.force_encoding(Encoding::UTF_8))
         raise ArtifactError, 'Expected a nonempty UTF-8 draft'
       end
 
-      relative
+      "versions/#{version}/#{version}.md"
     end
 
     # @param version [String] design version
@@ -147,10 +148,10 @@ module ComprehensionWorkflow
       [identity, bytes]
     end
 
-    # @return [Array<String>] versions ordered by major and minor number
+    # @return [Array<String>] versions ordered by version number
     def versions
       persisted_paths.filter_map { |relative| %r{\Aversions/([^/]+)/}.match(relative)&.[](1) }
-                     .grep(VERSION).uniq.sort_by { |version| version.delete_prefix('v').split('.').map(&:to_i) }
+                     .grep(VERSION).uniq.sort_by { |version| Design::Version.sort_key(version) }
     end
 
     # @param directory [String] directory relative to the slice
@@ -197,9 +198,10 @@ module ComprehensionWorkflow
     end
 
     def design_path(version)
-      raise ArtifactError, 'Invalid design version' unless version.is_a?(String) && VERSION.match?(version)
+      raise ArtifactError, 'Invalid design version' unless Design::Version.valid?(version)
 
-      "versions/#{version}/draft.md"
+      legacy = "versions/#{version}/draft.md"
+      exist?(legacy) ? legacy : "versions/#{version}/#{version}.md"
     end
 
     def nonempty_utf8?(bytes)
