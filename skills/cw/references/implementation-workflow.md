@@ -6,7 +6,7 @@ The workflow starts with a selected Implementation Slice. The human reviews its 
 
 - Use the [CW interaction guide](interaction.md) to select the project, slice, and operation.
 - Store the files defined in the [Artifact Contract](../assets/artifact-contract.md) under `.comprehension-workflow/implementation-slices/<slice-id>/` in the target project.
-- For a new slice, run `prepare-source WORKTREE [BASE_BRANCH]` (see [Commit Gate](implementation/commit-gate.md)) before `create`. In a new session for an existing slice, run `resume` and follow the phase table below.
+- For a new slice, run `prepare-source [BASE_BRANCH]` (see [Commit Gate](implementation/commit-gate.md)) before `create`. In a new session for an existing slice, run `resume` and follow the phase table below.
 
 ## Artifact CLI
 
@@ -21,7 +21,7 @@ ruby "/absolute/path/to/installed/cw/runtime/bin/comprehension-artifacts" \
 | --- | --- |
 | `version` or `--version` | Print the checkout or installed runtime version from `VERSION`. |
 | `create FILE` | Save the goal and scope under a new slice ID. |
-| `prepare-source WORKTREE [BASE_BRANCH]` | Open the dedicated slice branch (`feat/implementation/<slice-id>`) in a Git worktree. |
+| `prepare-source [BASE_BRANCH]` | Create or switch to the dedicated slice branch (`feat/implementation/<slice-id>`) in the current checkout or worktree. |
 | `resume` | Validate the history of an existing slice and return its next action. |
 | `draft [FILE\|-]` | Save the exact Markdown bytes as the next integer version (`v1`, `v2`, ...) and return its SHA-256 and `absolute_path`. |
 | `diff [FROM_VERSION TO_VERSION]` | Generate an exact unified diff between two saved draft versions (defaults to the latest two) plus an editor diff command. |

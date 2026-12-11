@@ -2,9 +2,9 @@
 
 CW requires Git for Implementation, Repair, and Refinement. Every candidate is locked by a `git_commit` on the dedicated slice branch (`feat/implementation/<slice-id>`).
 
-## Workspace isolation (`prepare-source`)
+## Branch isolation (`prepare-source`)
 
-Before creating slice records, run `prepare-source WORKTREE [BASE_BRANCH]` to open `feat/implementation/<slice-id>` in a dedicated worktree (or reuse the current checkout if already on that branch). If the target is not a Git repository, has conflicting records, or has an unclear base branch, stop and report the error to the developer rather than falling back to snapshots.
+Before creating slice records, run `prepare-source [BASE_BRANCH]` to create or switch to `feat/implementation/<slice-id>` in the current repository or worktree (requiring a clean working tree, while ignoring untracked `.agents/` and `.comprehension-workflow/` directories). If the target is not a Git repository, has uncommitted changes, has conflicting records, or has an unclear base branch, stop and report the error to the developer rather than falling back to snapshots.
 
 ## One-step test, capture, and commit (`commit-source`)
 

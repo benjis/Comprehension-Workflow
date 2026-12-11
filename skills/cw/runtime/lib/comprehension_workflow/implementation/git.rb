@@ -7,6 +7,7 @@ module ComprehensionWorkflow
   module Implementation
     # Git operations for the checkout dedicated to a slice.
     class Git
+      IGNORED_UNTRACKED = %w[.agents/ .comprehension-workflow/].freeze
       OPERATION_PATHS = %w[MERGE_HEAD CHERRY_PICK_HEAD REVERT_HEAD rebase-merge rebase-apply sequencer
                            BISECT_START].freeze
 
@@ -41,14 +42,18 @@ module ComprehensionWorkflow
         @branch = "feat/implementation/#{store.slice_id}"
       end
 
-      # @param destination [String] path for a new, dedicated worktree
       # @param base [String, nil] developer-selected integration branch
       # @return [Hash] checkout to use
-      def prepare(destination, base = nil)
+      def prepare(base = nil)
         raise ArtifactError, 'The target is not the root of a usable Git worktree.' unless usable?
         return checkout(project) if on_slice_branch?
         raise ArtifactError, 'This slice already has records here. Resume in this checkout.' if
           @store.exist?('slice.json')
+        raise ArtifactError, 'Complete or abort the in-progress Git operation before switching branches.' if
+          operation_in_progress?
+        unless clean_workspace?
+          raise ArtifactError, 'The current checkout has uncommitted changes. Commit or stash them before switching.'
+        end
 
         occupied = branch_worktree
         if occupied
@@ -56,9 +61,9 @@ module ComprehensionWorkflow
                 "The slice branch is already checked out at #{occupied}. Confirm ownership before resuming there."
         end
 
-        create_worktree(destination, base)
+        switch_to_slice_branch(base)
       rescue Errno::ENOENT
-        raise ArtifactError, 'Git or the requested worktree parent directory is unavailable.'
+        raise ArtifactError, 'Git is unavailable.'
       end
 
       # @return [Boolean] whether Git resolves exactly the target project as a worktree root
@@ -100,27 +105,29 @@ module ComprehensionWorkflow
 
       private
 
-      def create_worktree(destination, base)
-        path = worktree_path(destination)
-        raise ArtifactError, 'Choose an unused worktree path outside the current checkout.' unless path
-
+      def switch_to_slice_branch(base)
         if query('show-ref', '--quiet', '--verify', branch_ref)
-          run('worktree', 'add', '--', path, branch)
+          run('switch', '--', branch)
         else
           ref = integration_ref(base)
           raise ArtifactError, 'The integration branch is unclear. Supply the intended base branch.' unless ref
 
-          run('worktree', 'add', '-b', branch, '--', path, ref)
+          run('switch', '-c', branch, ref)
         end
-        checkout(path)
+        checkout(project)
       end
 
-      def worktree_path(destination)
-        expanded = File.expand_path(destination)
-        path = File.join(File.realpath(File.dirname(expanded)), File.basename(expanded))
-        return if path == project || path.start_with?("#{project}/") || File.exist?(path) || File.symlink?(path)
+      def clean_workspace?
+        run('status', '--porcelain=v1', '-z').split("\0").none? do |entry|
+          next false if entry.empty?
+          next false if entry.start_with?('?? ') && ignored_untracked?(entry[3..])
 
-        path
+          true
+        end
+      end
+
+      def ignored_untracked?(path)
+        IGNORED_UNTRACKED.any? { |prefix| path == prefix.delete_suffix('/') || path.start_with?(prefix) }
       end
 
       def integration_ref(base)

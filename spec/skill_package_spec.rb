@@ -83,7 +83,10 @@ RSpec.describe ComprehensionWorkflow::SkillPackage do
 
     expect(entry).to include('Begin with the source the developer requested', 'read-only by default',
                              'explicit approval of the exact edit',
-                             'Refine procedure', 'policies/walkthrough.md')
+                             'Refine procedure', 'policies/walkthrough.md',
+                             '.comprehension-workflow/implementation-slices/<slice-id>/walkthroughs/<slug>.md',
+                             '.comprehension-workflow/walkthroughs/<slug>.md',
+                             'Source Commit / Ref', 'Generated At', '3–5 line core conclusion summary')
     expect(targets.scan(/^## (.*)$/).flatten).to eq(
       ['File', 'Method or function', 'Selected code', 'Git commit', 'Git diff', 'Implementation Slice']
     )
@@ -95,7 +98,8 @@ RSpec.describe ComprehensionWorkflow::SkillPackage do
                                 'Illustrative', 'Real test fixture', 'Executed trace',
                                 'policies/walkthrough.md')
     expect(standard).to include('Knowledge gap', 'Expression barrier', 'Data shape barrier',
-                                'Business contract barrier', 'Design barrier', 'Behavioral conformance concern')
+                                'Business contract barrier', 'Design barrier', 'Behavioral conformance concern',
+                                'Depth by Target Granularity', 'Mermaid Syntax Rules', 'snake_case')
   end
 
   it 'exposes the Implementation cycle and runs read-only status after the Skill moves' do
@@ -127,7 +131,7 @@ RSpec.describe ComprehensionWorkflow::SkillPackage do
     expect(files.fetch('references/design/design.md')).to include('](standard.md)', '](review.md)')
     expect(files.fetch('references/design/standard.md'))
       .to include('Goal & Scope', 'Usage', 'Sketch & Data', 'Rules & Edge Cases', 'Trade-offs',
-                  'Mermaid call-chain diagram')
+                  'Mermaid call-chain diagram', 'Mermaid Syntax Rules', 'snake_case')
   end
 
   it 'ships the five-section draft template and Markdown review contract' do

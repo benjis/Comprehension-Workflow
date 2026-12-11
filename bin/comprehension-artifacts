@@ -18,7 +18,7 @@ module ComprehensionWorkflow
         interact [COMMAND [ARGS]]
         status
         create [JSON_FILE|-]
-        prepare-source WORKTREE [BASE_BRANCH]
+        prepare-source [BASE_BRANCH]
         resume
         check PHASE [ACTION]
         draft [FILE|-]
@@ -114,7 +114,7 @@ module ComprehensionWorkflow
     end
 
     def implementation_operation(artifacts, command, args)
-      return with_count(args, 1..2) { Implementation::Git.new(artifacts.store).prepare(*args) } if
+      return with_count(args, 0..1) { Implementation::Git.new(artifacts.store).prepare(*args) } if
         command == 'prepare-source'
 
       with_count(args, 0..1) do

@@ -1,6 +1,16 @@
 # Walkthrough Quality Standard
 
-By default, explain code like a live debugger (`byebug` / `debugger`) tracing real data through the system. Keep explanations thorough, visual, and grounded in exact source lines. Scale the depth to the requested target, and apply any developer `policies/walkthrough.md` preferences to trim, fold, or customize the presentation.
+By default, explain code like a live debugger (`byebug` / `debugger`) tracing real data through the system. Keep explanations thorough, visual, and grounded in exact source lines. Scale the depth to the requested target granularity, and apply any developer `policies/walkthrough.md` preferences to trim, fold, or customize the presentation.
+
+## Depth by Target Granularity
+
+- **Slice / module / multi-file level**: Focus on the global Mermaid architecture diagram, module responsibility boundaries, and main data flow. Do not expand every method line-by-line.
+- **Method / local snippet level**: Expand the full Debugger perspective — Data Transformation Trace (step-by-step table or value snapshots), Annotated Code Walkthrough with side-by-side notes, and Comprehension Gotchas.
+
+## Mermaid Syntax Rules
+
+- Always use prefixed `snake_case` for Mermaid node IDs (for example, `step_call`, `node_class`, `n1`). Never use Mermaid reserved keywords (`call`, `end`, `class`, `click`, `style`, `subgraph`) directly as node IDs.
+- Always wrap node display labels in double quotes (for example, `step_call["ContactImporter#call"]`) so method names and symbols (`#`, `:`, `()`) render safely.
 
 ## Four-Section Structure
 

@@ -19,6 +19,11 @@ Personal preferences in `policies/design.md` (via `personal-policy design`) add 
 4. **Rules & Edge Cases**: List business rules, validation conditions, error types, immutability, ordering, and concurrency constraints that are not already obvious from Usage and Sketch.
 5. **Trade-offs** *(optional)*: List only decisions that had real alternatives, using the uniform format: `Choose A over B because ...`.
 
+## Mermaid Syntax Rules
+
+- Always use prefixed `snake_case` for Mermaid node IDs (for example, `step_call`, `node_class`, `n1`). Never use Mermaid reserved keywords (`call`, `end`, `class`, `click`, `style`, `subgraph`) directly as node IDs.
+- Always wrap node display labels in double quotes (for example, `step_call["ContactImporter#call"]`) so method names and symbols (`#`, `:`, `()`) render safely.
+
 ## Explicitly Prohibited
 
 - No forced `Structured Behavioral Pseudocode` blocks.

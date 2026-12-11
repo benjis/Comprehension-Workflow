@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.0
+
+- **Branch isolation in the current checkout**: `prepare-source [BASE_BRANCH]` now creates or switches to `feat/implementation/<slice-id>` directly in the active repository or worktree instead of forcing a new external worktree, while requiring a clean working tree (ignoring untracked `.agents/` and `.comprehension-workflow/` directories) and preserving discovery of existing worktrees.
+- **Streamlined Design, Implementation, and Verification**: Replaced the legacy web review server with five-section Markdown Design Drafts, added atomic `commit-source` test-and-commit locking, and removed `file_manifest` / `implementation-discoveries` in favor of `git_commit` source verification.
+- **Debugger-style Walkthroughs with persistence**: Added target-granularity depth control, Mermaid syntax safety rules (`snake_case` prefixed IDs and double-quoted labels), and default persistence to `.comprehension-workflow/.../walkthroughs/<slug>.md` with concise chat summaries and file links.
+
 ## 0.5.1
 
 - Install the `cw` Skill for the full workflow, refinement, and on-demand walkthroughs. Invoking it without a subcommand shows checked status.
