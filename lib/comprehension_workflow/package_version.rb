@@ -7,7 +7,9 @@ module ComprehensionWorkflow
     # @return [String] release version saved in VERSION
     def self.read(root = File.expand_path('../..', __dir__))
       version = File.read(File.join(root, 'VERSION')).strip
-      raise ArgumentError, 'VERSION must contain MAJOR.MINOR.PATCH' unless /\A\d+\.\d+\.\d+\z/.match?(version)
+      unless /\A\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?\z/.match?(version)
+        raise ArgumentError, 'VERSION must contain MAJOR.MINOR.PATCH'
+      end
 
       version
     end

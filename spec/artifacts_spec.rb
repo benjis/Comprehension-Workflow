@@ -578,6 +578,25 @@ RSpec.describe ComprehensionWorkflow::Artifacts do
       .to raise_error(error, /commit-source/)
   end
 
+  it 'accepts optional structural_decisions on implementation records and rejects malformed entries' do
+    prepare_plan
+    checks = ComprehensionWorkflow::RecordChecks.new(store)
+    decisions = ['Extracted BatchRunner to isolate retry state',
+                 { 'unit' => 'BatchRunner', 'why' => 'Isolate retry state' }]
+
+    expect { ready_candidate(1, attempt.merge('structural_decisions' => 'bad')) }
+      .to raise_error(error, /structural_decisions/)
+    expect { ready_candidate(1, attempt.merge('structural_decisions' => [''])) }
+      .to raise_error(error, /structural_decisions/)
+
+    expect { ready_candidate(1, attempt.merge('structural_decisions' => decisions)) }.not_to raise_error
+    expect(store.record("#{base}/implementation/1.json")).to include('structural_decisions' => decisions)
+
+    empty_decisions = store.record("#{base}/implementation/1.json").merge('structural_decisions' => [])
+    expect(checks.check("#{base}/implementation/1.json", candidate: empty_decisions))
+      .to include('structural_decisions' => [])
+  end
+
   it 'preserves setup failure details when a verification suite fails before running any examples' do
     prepare_plan
     File.write(File.join(@project, 'spec/example_spec.rb'), "require 'missing_selection_fixture'\n")

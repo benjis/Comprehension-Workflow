@@ -57,17 +57,26 @@ flowchart TD
 3. **源码导读与理解（可选）。** 通过可视化、类似调试器视角的讲解深入实际源码——结合 Mermaid 心智模型、分步数据变形追踪与带旁注的代码拆解，按你的提问随时展开细节。源码导读会遵循你的个人偏好，也可以脱离工作流独立用于任何现有项目。
 4. **改进或完成。** 如果觉得实现还不够清晰或可以更简洁，可以随时要求在保持已批准契约的前提下进行 **Refine（改进）**，改完后会重新执行独立验证。你可以反复导读和改进，也可以直接 **Finish（完成）**。过程中有价值的通用反馈，还可以沉淀为你的个人理解偏好策略。
 
-## 快速开始
+## 安装（Installation）
 
 你需要 Git、Ruby 3.3、Node.js 22.20 或更新版本，以及能在项目中运行命令的 Coding Agent。
 
-在目标项目目录中安装 `cw`：
+在目标项目目录中通过 Skills CLI 安装 `cw`：
 
 ```bash
 npx skills add benjis/Comprehension-Workflow --skill cw
 ```
 
-使用 `--global` 可全局安装，使用 `--agent` 可指定特定 Agent。如需从本地目录安装，将 `benjis/Comprehension-Workflow` 替换为本地路径即可。安装完成后请开启新的 Agent 会话。
+常用选项：
+
+- **全局安装**（跨项目可用）：`npx skills add benjis/Comprehension-Workflow --skill cw --global`
+- **指定特定 Agent**（如 `codex`、`claude-code`、`opencode`）：`npx skills add benjis/Comprehension-Workflow --skill cw --agent codex`
+- **锁定发布版本 Tag**：`npx skills add benjis/Comprehension-Workflow@v0.6.0 --skill cw`
+- **从本地仓库安装**：`npx skills add /path/to/Comprehension-Workflow --skill cw`
+
+安装完成后请开启新的 Agent 会话，可运行 `cw version` 确认当前已安装版本。
+
+## 快速开始
 
 在 Codex CLI 或 IDE 扩展中，输入 `$cw` 并按需附加子命令。直接输入 `$cw` 会显示当前状态（无记录时显示 **Not Started**）；如果匹配到多个切片，按提示选择对应切片与工作目录即可。
 
@@ -94,6 +103,7 @@ Claude Code 使用 `/cw`，OpenCode 可使用 `@cw` 显式调用。像 `cw statu
 | `cw learn <反馈>` | 根据可复用的反馈，生成一项具体的个人策略更新提案。 |
 | `cw policy [design\|implementation\|walkthrough]` | 查看个人策略配置与各阶段生效规则。 |
 | `cw init` | 在当前策略目录中初始化缺失的默认策略文件。 |
+| `cw version` | 显示当前已安装的 CW 版本号。 |
 | `cw help` | 显示命令列表。 |
 
 内置 Ruby CLI 的详细用法参见[交互指南](skill/references/interaction.md)。

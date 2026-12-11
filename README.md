@@ -57,17 +57,26 @@ flowchart TD
 3. **Walk through and understand the code (optional).** Explore the actual implementation with visual, debugger-style explanations—combining Mermaid mental models, step-by-step data transformation traces, and annotated source code. Ask follow-up questions to go as deep as you need. Walkthrough adapts to your personal preferences and also works standalone on any existing codebase.
 4. **Refine or finish.** If the implementation is hard to follow or could be simpler, request a behavior-preserving refinement. Refined code goes through independent verification again. You can revisit the walkthrough, refine repeatedly, or finish directly. Reusable feedback can also be captured as a Personal Comprehension Policy update.
 
-## Quick Start
+## Installation
 
 You’ll need Git, Ruby 3.3, Node.js 22.20 or later, and a coding agent that can run commands in your project.
 
-Install `cw` from your project directory:
+Install `cw` into your project directory using the Skills CLI:
 
 ```bash
 npx skills add benjis/Comprehension-Workflow --skill cw
 ```
 
-Use `--global` for a user-wide install or `--agent` to target a specific agent. For a local checkout, pass its path in place of `benjis/Comprehension-Workflow`. Start a fresh agent session after installation.
+Common options:
+
+- **Global install** (available across projects): `npx skills add benjis/Comprehension-Workflow --skill cw --global`
+- **Target a specific agent** (e.g., `codex`, `claude-code`, `opencode`): `npx skills add benjis/Comprehension-Workflow --skill cw --agent codex`
+- **Pin a release tag**: `npx skills add benjis/Comprehension-Workflow@v0.6.0 --skill cw`
+- **Install from a local checkout**: `npx skills add /path/to/Comprehension-Workflow --skill cw`
+
+Start a fresh agent session after installation, then verify the installed version with `cw version`.
+
+## Quick Start
 
 In Codex CLI or the IDE extension, invoke `$cw` with an optional command. Bare `$cw` shows the current status (or **Not Started** when no slice exists). If multiple slices match, pick the slice and checkout.
 
@@ -94,6 +103,7 @@ Claude Code uses `/cw`, and OpenCode documents `@cw` for explicit selection. Pla
 | `cw learn <feedback>` | Propose an exact Personal Policy update based on reusable feedback. |
 | `cw policy [design\|implementation\|walkthrough]` | Show Personal Policy configuration and active phase rules. |
 | `cw init` | Create missing Personal Policy starter files in the active directory. |
+| `cw version` | Show the installed CW package version. |
 | `cw help` | Show the command list. |
 
 See the [interaction guide](skill/references/interaction.md) for bundled Ruby CLI usage.

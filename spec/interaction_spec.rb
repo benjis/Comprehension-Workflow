@@ -39,8 +39,9 @@ RSpec.describe 'CW interaction commands' do
   end
 
   it 'shows the public commands and a full workflow before any records exist' do
-    commands = %w[help status start resume design refine walkthrough learn policy init]
+    commands = %w[help status start resume design refine walkthrough learn policy init version]
     expect(route('help').fetch('commands').keys).to contain_exactly(*commands)
+    expect(route('version')).to eq('route' => 'version', 'version' => ComprehensionWorkflow::PackageVersion.read)
     state = route('status')
     expect(route).to eq(state)
     expect(state).to include('current' => 'Not Started', 'mode' => 'Idle')

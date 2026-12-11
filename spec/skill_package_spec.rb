@@ -174,7 +174,8 @@ RSpec.describe ComprehensionWorkflow::SkillPackage do
     commit_gate = File.read(File.join(package, 'references/implementation/commit-gate.md'))
 
     expect(preparation).to include('before implementing the corresponding behavior', 'in one write')
-    expect(implementation).to include('Acceptance Tests', 'Unit Tests', 'RED', 'GREEN', 'REFACTOR', 'commit-source')
+    expect(implementation).to include('Acceptance Tests', 'Unit Tests', 'RED', 'GREEN', 'REFACTOR', 'commit-source',
+                                      'structural_decisions', 'build-design.md')
     expect(commit_gate).to include('git_commit', 'test_commands', 'In one atomic step')
     expect(commit_gate).not_to include('file_manifest')
   end
@@ -191,11 +192,18 @@ RSpec.describe ComprehensionWorkflow::SkillPackage do
     workflow = File.read(File.join(package, workflow_guide))
     refine = File.read(File.join(package, 'references/implementation/refine.md'))
 
+    build_design = File.read(File.join(package, 'references/implementation/build-design.md'))
+
     expect(entry).to include('After human Design Approval, continue through Requirements',
                              'when the developer explicitly chooses Finish')
     expect(workflow).to include('Link the actual source or diff', '**Walkthrough / Explain**', '**Refine**',
-                                '**Finish**', 'Walkthrough guide')
-    expect(refine).to include('Keep the current slice branch and worktree', 'commit-source', 'Independent Verification')
+                                '**Finish**', 'Walkthrough guide', 'build-design.md')
+    expect(refine).to include('Keep the current slice branch and worktree', 'commit-source', 'Independent Verification',
+                              'build-design.md')
+    expect(build_design).to include('Build Design: No structural delta from Approved Design',
+                                    're-read the actual source files',
+                                    'Structural Delta', 'Updated Sketch & Data', 'snake_case',
+                                    'delete any existing `build-design.md`')
   end
 
   it 'uses the same explicitly accepted policy edit after Design Approval and verified refinement' do

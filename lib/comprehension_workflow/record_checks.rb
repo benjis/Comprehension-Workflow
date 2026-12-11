@@ -16,7 +16,7 @@ module ComprehensionWorkflow
     FIELDS = {
       'decision' => %w[design supersedes decision human_response overall_feedback recorded_at],
       'implementation' => %w[design approval requirements test_plan status responds_to refines
-                             recorded_at changes summary test_runs source],
+                             recorded_at changes summary structural_decisions test_runs source],
       'verification' => %w[design approval requirements test_plan implementation source verifier recorded_at
                            environment design_review test_runs checks requirements_results findings follow_up result],
       'completion' => %w[status completed_at design approval requirements test_plan implementation verification]
@@ -151,12 +151,26 @@ module ComprehensionWorkflow
 
       timestamp(record, 'recorded_at')
       text(record, 'summary')
+      check_structural_decisions(record) if record.key?('structural_decisions')
       items(record, 'changes').each { |path| @store.project_path(path) }
       directory = "#{base}/implementation/#{number}"
       binding = { 'source' => record['source'], 'implementation' => "#{directory}.json" }
       @evidence.runs(items(record, 'test_runs'), directory, binding)
       @source.validate!(record['source'])
       check_test_scope(plan, record['source'], live)
+    end
+
+    def check_structural_decisions(record)
+      items(record, 'structural_decisions').each do |entry|
+        if entry.is_a?(String)
+          assert(!entry.strip.empty?, 'structural_decisions: expected nonempty text')
+        elsif entry.is_a?(Hash)
+          assert(!entry.empty?, 'structural_decisions: expected nonempty object')
+          entry.each_key { |key| text(entry, key) }
+        else
+          raise ArtifactError, 'structural_decisions: expected strings or objects'
+        end
+      end
     end
 
     def check_test_scope(plan, source, live)

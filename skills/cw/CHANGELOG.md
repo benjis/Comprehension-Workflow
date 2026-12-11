@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- **Build Design (`build-design.md`) snapshot**: Added optional `structural_decisions` on `implementation/<n>.json` and on-demand `build-design.md` generation after `conformant` Independent Verification (updated or removed on `refine` if structural delta is eliminated).
+- **`cw version` command**: Added `version` to `cw` / `cw-dev` interactive commands and allowed pre-release suffixes (such as `0.6.1-dev`) in `VERSION`.
+- **Documentation**: Restored dedicated `Installation` sections in `README.md` and `README.zh-CN.md`.
+
 ## 0.6.0
 
 - **Branch isolation in the current checkout**: `prepare-source [BASE_BRANCH]` now creates or switches to `feat/implementation/<slice-id>` directly in the active repository or worktree instead of forcing a new external worktree, while requiring a clean working tree (ignoring untracked `.agents/` and `.comprehension-workflow/` directories) and preserving discovery of existing worktrees.
