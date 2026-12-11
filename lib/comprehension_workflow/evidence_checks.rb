@@ -8,7 +8,7 @@ module ComprehensionWorkflow
     # @param store [ArtifactStore] evidence storage and project paths
     def initialize(store)
       @store = store
-      @source_identity = SourceIdentity.new(store)
+      @source_identity = Implementation::SourceIdentity.new(store)
     end
 
     # @param entries [Array<Hash>] commands executed during one attempt

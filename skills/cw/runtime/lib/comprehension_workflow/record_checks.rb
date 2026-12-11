@@ -9,15 +9,13 @@ module ComprehensionWorkflow
 
     VERSION_RECORD = %r{
       \Aversions/([^/]+)/
-      (?:(review|decision|design-defect)\.json|
+      (?:(decision|design-defect)\.json|
       (requirements|test-plans|implementation|verification)/([1-9]\d*)\.json)\z
     }x
     BLOCK_RECORD = %r{\Ablocks/[1-9]\d*\.json\z}
     FIELDS = {
-      'review' => %w[design prepared_at supersedes],
-      'decision' => %w[design review supersedes decision human_response reason annotations overall_feedback
-                       recorded_at],
-      'implementation' => %w[design approval requirements test_plan started_at status responds_to refines
+      'decision' => %w[design supersedes decision human_response overall_feedback recorded_at],
+      'implementation' => %w[design approval requirements test_plan status responds_to refines
                              recorded_at changes summary test_runs source],
       'verification' => %w[design approval requirements test_plan implementation source verifier recorded_at
                            environment design_review test_runs checks requirements_results findings follow_up result],
@@ -27,7 +25,7 @@ module ComprehensionWorkflow
     # @param store [ArtifactStore] source of documents and artifact paths
     def initialize(store)
       @store = store
-      @source = SourceIdentity.new(store)
+      @source = Implementation::SourceIdentity.new(store)
       @evidence = EvidenceChecks.new(store)
     end
 
@@ -81,8 +79,7 @@ module ComprehensionWorkflow
       base = "versions/#{match[1]}"
       assert(record['design'] == @store.design(match[1]), 'design reference or SHA-256 does not match the saved draft')
       case match[2] || match[3]
-      when 'review' then check_review(record, base)
-      when 'decision' then check_decision(record, base, live: live)
+      when 'decision' then check_decision(record, base)
       when 'requirements' then check_requirements(record, base, match[4].to_i)
       when 'test-plans' then check_plan(record, base, match[4].to_i, live)
       when 'implementation' then check_implementation(record, base, match[4].to_i, live)
@@ -91,13 +88,8 @@ module ComprehensionWorkflow
       end
     end
 
-    def check_review(record, base)
-      timestamp(record, 'prepared_at')
-      Design::DecisionChecks.new(@store, self).check_supersedes(record, base) if record.key?('supersedes')
-    end
-
-    def check_decision(record, base, live: false)
-      Design::DecisionChecks.new(@store, self).validate(record, base, live: live)
+    def check_decision(record, base)
+      Design::DecisionChecks.new(@store).validate(record, base)
     end
 
     def approved(record, base)
@@ -120,26 +112,24 @@ module ComprehensionWorkflow
       approved(record, base)
       revision(record, "#{base}/test-plans", number)
       timestamp(record, 'intents_recorded_at')
-      assert(record.key?('prepared_at'), 'prepared_at must be present, or null while preparing')
-      prepared = record['prepared_at']
-      timestamp(record, 'prepared_at') unless prepared.nil?
+      timestamp(record, 'prepared_at')
       requirements = linked(record, 'requirements', "#{base}/requirements")
       required_ids = requirements.fetch('requirements').map { |entry| entry.fetch('id') }
       cases = items(record, 'cases')
       unique_ids(cases)
-      covered = cases.flat_map { |entry| check_case(entry, required_ids, prepared, live) }
+      covered = cases.flat_map { |entry| check_case(entry, required_ids, live) }
       assert((required_ids - covered).empty?, 'every requirement needs a test intent')
     end
 
-    def check_case(entry, required_ids, prepared, live)
+    def check_case(entry, required_ids, live)
       ids = known_ids(entry, 'requirement_ids', required_ids)
       assert(!ids.empty?, 'a test intent must reference at least one requirement')
       text(entry, 'intent')
       tests = items(entry, 'tests')
-      tests.each { |test| check_test(test, live && prepared) }
+      tests.each { |test| check_test(test, live) }
       gap = entry['gap']
       %w[reason planned_check].each { |key| text(object(gap), key) } unless gap.nil?
-      assert(!prepared || !tests.empty? || gap, 'a prepared test intent needs a test or an explicit gap')
+      assert(!tests.empty? || gap, 'a prepared test intent needs a test or an explicit gap')
       ids
     end
 
@@ -156,9 +146,8 @@ module ComprehensionWorkflow
       plan = linked(record, 'test_plan', "#{base}/test-plans", live: live)
       assert(plan['prepared_at'] && plan['requirements'] == record['requirements'],
              'a matching prepared test plan is required')
-      timestamp(record, 'started_at')
       check_repair(record, base, number) if record.key?('responds_to')
-      return if enum(record, 'status', %w[in_progress ready_for_verification]) == 'in_progress'
+      enum(record, 'status', %w[ready_for_verification])
 
       timestamp(record, 'recorded_at')
       text(record, 'summary')

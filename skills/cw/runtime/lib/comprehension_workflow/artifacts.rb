@@ -5,9 +5,8 @@ require_relative 'design/approve'
 require_relative 'design/diff'
 require_relative 'design/draft'
 require_relative 'design/feedback'
-require_relative 'implementation_escalation_query'
+require_relative 'implementation/source_identity'
 require_relative 'record_fields'
-require_relative 'source_identity'
 require_relative 'evidence_checks'
 require_relative 'record_checks'
 require_relative 'recovery_checks'
@@ -29,7 +28,7 @@ module ComprehensionWorkflow
       @store = ArtifactStore.new(project, slice_id)
       @checks = RecordChecks.new(store)
       @recovery = RecoveryChecks.new(store, @checks)
-      @source = SourceIdentity.new(store)
+      @source = Implementation::SourceIdentity.new(store)
       @workflow = WorkflowStatus.new(store, @checks, @source, @recovery)
     end
 
@@ -70,11 +69,6 @@ module ComprehensionWorkflow
     # @return [Hash] persisted approval decision record
     def approve(input = {}) = Design::Approve.new(store, @workflow, @checks, @recovery).run(input)
 
-    # @param input [Hash] approved design identity, current attempt, and candidate findings
-    # @return [Hash] read-only escalation result
-    # @raise [ArtifactError] if the attempt or its evidence does not match
-    def implementation_escalations(input) = ImplementationEscalationQuery.read(self, input)
-
     # @param path [String] contract JSON path relative to the slice
     # @param record [Hash] actual artifact content
     # @return [Hash] the validated record read back from disk
@@ -84,7 +78,7 @@ module ComprehensionWorkflow
       store.synchronize do
         @recovery.validate!
         kind = @checks.type(path)
-        assert(!%w[slice review decision].include?(kind), 'use the dedicated create, feedback or approve command')
+        assert(!%w[slice decision].include?(kind), 'use the dedicated create, feedback or approve command')
         previous = store.record(path) if store.exist?(path)
         return @checks.check(path).tap { @recovery.remember(path) } if previous == record
 
@@ -118,28 +112,10 @@ module ComprehensionWorkflow
     def replace_record?(path, kind, previous, record)
       return false unless previous
 
-      permitted = case kind
-                  when 'test-plans' then previous['prepared_at'].nil? && stable_plan?(previous, record)
-                  when 'implementation' then previous['status'] == 'in_progress' && stable_attempt?(previous, record)
-                  when 'block'
-                    previous['resolved_at'].nil? && record['resolved_at'] &&
-                    previous.except('resolved_at') == record.except('resolved_at', 'resolution')
-                  else false
-                  end
+      permitted = kind == 'block' && previous['resolved_at'].nil? && record['resolved_at'] &&
+                  previous.except('resolved_at') == record.except('resolved_at', 'resolution')
       assert(permitted, "#{path}: existing artifact would be overwritten")
       true
-    end
-
-    def stable_plan?(previous, record)
-      previous.except('cases', 'prepared_at') == record.except('cases', 'prepared_at') &&
-        previous['cases'].map { |entry| entry.except('tests', 'gap') } ==
-          items(record, 'cases').map { |entry| object(entry).except('tests', 'gap') }
-    end
-
-    def stable_attempt?(previous, record)
-      fields = %w[design approval started_at responds_to refines]
-      fields << 'requirements' unless previous.key?('responds_to')
-      previous.slice(*fields) == record.slice(*fields) && record['status'] == 'ready_for_verification'
     end
 
     def authorize_write(path, kind, record, replace)
@@ -180,31 +156,29 @@ module ComprehensionWorkflow
       end
     end
 
-    def authorize_preparation(kind, current, record, replace)
+    def authorize_preparation(kind, current, record, _replace)
       action = current.fetch('action')
-      running_repair = action == 'resume_attempt' && store.record(current['implementation']).key?('responds_to')
-      permitted = kind == 'requirements' ? %w[extract prepare implement] : %w[prepare implement resume_attempt]
-      assert(permitted.include?(action) || running_repair, 'artifact does not belong to the current preparation step')
+      permitted = if kind == 'requirements'
+                    %w[extract prepare implement repair repair_after_block]
+                  else
+                    %w[prepare implement repair repair_after_block]
+                  end
+      assert(permitted.include?(action), 'artifact does not belong to the current preparation step')
       return if kind == 'requirements'
 
-      assert(replace || record['prepared_at'].nil?, 'save test intents before marking the plan prepared')
       latest = store.numbered("versions/#{current['version']}/requirements").last
       assert(record['requirements'] == latest, 'test plans must use the current requirements')
     end
 
-    def authorize_implementation(current, record, replace)
+    def authorize_implementation(current, record, _replace)
       action = current.fetch('action')
-      actions = %w[implement repair repair_after_block refresh_candidate resume_attempt record_completion]
+      actions = %w[implement repair repair_after_block refresh_candidate record_completion]
       assert(actions.include?(action), 'implementation is not the next step')
-      assert(replace == true || (!replace && record['status'] == 'in_progress' && action != 'resume_attempt'),
-             'save an in-progress attempt before marking it ready')
       requirements, plan = @workflow.current_inputs("versions/#{current['version']}")
       assert(record['requirements'] == requirements && record['test_plan'] == plan,
              'use the latest requirements and test plan')
       @workflow.authorize_refinement(current, record['refines'])
       authorize_repair(current, record) if %w[repair repair_after_block].include?(action)
-      return unless record['status'] == 'ready_for_verification'
-
       assert(@source.current?(record['source']), 'workspace does not match the candidate source')
     end
 

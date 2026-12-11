@@ -14,9 +14,16 @@
 
 ## Sketch & Data
 
-- Main call chain: `step_one -> step_two -> step_three`
-- Core types / methods (names, signatures, and one-line responsibilities only — no method bodies or premature private helpers)
-- Key input / output data shapes
+Prefer a Mermaid call-chain diagram plus a concise code skeleton (classes, data structures, and method signatures without method bodies) over plain-text bulleted lists:
+
+```mermaid
+flowchart LR
+  step_one --> step_two --> step_three
+```
+
+```text
+# Core types / methods (names, signatures, and one-line responsibilities only — no method bodies or premature private helpers)
+```
 
 ## Rules & Edge Cases
 

@@ -69,7 +69,7 @@ module ComprehensionWorkflow
         preceding = @store.versions[-2]
         return unless preceding
 
-        %W[design-defect.json decision.json review.json #{preceding}.md draft.md]
+        %W[design-defect.json decision.json #{preceding}.md]
           .map { |name| "versions/#{preceding}/#{name}" }
           .find { |path| @store.exist?(path) }
       end

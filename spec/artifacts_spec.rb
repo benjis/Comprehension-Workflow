@@ -2,8 +2,8 @@
 
 require 'tmpdir'
 require_relative '../lib/comprehension_workflow/artifacts'
+require_relative '../lib/comprehension_workflow/implementation/commit_gate'
 require_relative '../lib/comprehension_workflow/interaction'
-require_relative '../lib/comprehension_workflow/source_commit'
 
 RSpec.describe ComprehensionWorkflow::Artifacts do
   let(:artifacts) { described_class.new(@project, 'example') }
@@ -54,46 +54,52 @@ RSpec.describe ComprehensionWorkflow::Artifacts do
 
   def plan
     approval_fields.merge(
-      'requirements' => "#{base}/requirements/1.json", 'intents_recorded_at' => time, 'prepared_at' => nil,
+      'requirements' => "#{base}/requirements/1.json", 'intents_recorded_at' => time, 'prepared_at' => time,
       'cases' => [{ 'id' => 'AT-001', 'requirement_ids' => ['BR-001'], 'intent' => 'Show the selected ID',
-                    'tests' => [], 'gap' => nil }]
+                    'tests' => [{ 'path' => 'spec/example_spec.rb', 'case' => 'shows the ID' }], 'gap' => nil }]
     )
   end
 
+  def init_git_repo
+    return if File.directory?(File.join(@project, '.git'))
+
+    git('init', '-qb', 'feat/implementation/example')
+    git('config', 'user.name', 'Artifact Test')
+    git('config', 'user.email', 'test@example.test')
+    git('config', 'commit.gpgsign', 'false')
+    git('config', 'core.hooksPath', File::NULL)
+    File.write(File.join(@project, 'README.md'), "# Example\n")
+    git('add', 'README.md')
+    git('commit', '-qm', 'Baseline')
+  end
+
   def prepare_plan
+    init_git_repo
     save_requirements
-    input = plan
-    artifacts.write("#{base}/test-plans/1.json", input)
     FileUtils.mkdir_p(File.join(@project, 'spec'))
     File.write(File.join(@project, 'spec', 'example_spec.rb'), <<~RUBY)
       RSpec.describe "selection" do
         it("shows the ID") { expect("42").to eq("42") }
       end
     RUBY
-    input['prepared_at'] = time
-    input['cases'][0]['tests'] = [{ 'path' => 'spec/example_spec.rb', 'case' => 'shows the ID' }]
-    artifacts.write("#{base}/test-plans/1.json", input)
+    artifacts.write("#{base}/test-plans/1.json", plan)
   end
 
   def attempt
     approval_fields.merge('requirements' => "#{base}/requirements/1.json", 'test_plan' => "#{base}/test-plans/1.json",
-                          'started_at' => time, 'status' => 'in_progress')
+                          'status' => 'ready_for_verification', 'recorded_at' => time,
+                          'summary' => 'Prepared selection output', 'changes' => ['spec/example_spec.rb'])
   end
 
-  def candidate_source(number)
-    snapshot = "snapshot-#{number}.rb"
-    file = 'spec/example_spec.rb'
-    FileUtils.cp(File.join(@project, file), File.join(@project, snapshot))
-    sha = Digest::SHA256.file(File.join(@project, file)).hexdigest
-    {
-      'kind' => 'file_manifest', 'scope' => [file], 'files' => [{ 'path' => file, 'sha256' => sha }],
-      'snapshot' => { 'path' => snapshot, 'sha256' => sha, 'restore' => "Copy #{snapshot} to #{file}" }
-    }
+  def candidate_source(_number)
+    init_git_repo
+    git('add', 'spec/example_spec.rb')
+    git('commit', '-qm', 'Candidate') unless git('status', '--porcelain', '--', 'spec/example_spec.rb').empty?
+    { 'kind' => 'git_commit', 'commit' => git('rev-parse', 'HEAD'), 'scope' => ['spec/'] }
   end
 
   def ready_candidate(number = 1, input = attempt, source: candidate_source(number), test_runs: [])
     path = "#{base}/implementation/#{number}.json"
-    artifacts.write(path, input)
     record = input.merge('status' => 'ready_for_verification', 'recorded_at' => time,
                          'summary' => 'Prepared selection output', 'changes' => ['spec/example_spec.rb'],
                          'test_runs' => test_runs, 'source' => source)
@@ -150,22 +156,6 @@ RSpec.describe ComprehensionWorkflow::Artifacts do
     expect(reader.resume).to include('phase' => 'complete')
   end
 
-  it 'reads legacy v1.0 slices with draft.md, review.json, and reject decisions' do
-    initialize_slice
-    legacy_base = 'versions/v1.0'
-    store.save("#{legacy_base}/draft.md", draft)
-    design_id = store.design('v1.0')
-    store.save("#{legacy_base}/review.json", "#{JSON.pretty_generate('design' => design_id, 'prepared_at' => time)}\n")
-    decision_record = { 'design' => design_id, 'review' => "#{legacy_base}/review.json", 'decision' => 'reject',
-                        'human_response' => 'Reject', 'reason' => 'Need more detail.', 'recorded_at' => time }
-    store.save("#{legacy_base}/decision.json", "#{JSON.pretty_generate(decision_record)}\n")
-
-    reader = described_class.new(@project, 'example')
-    expect(reader.status).to include('phase' => 'design', 'action' => 'revise', 'version' => 'v1.0',
-                                     'rejection' => "#{legacy_base}/decision.json")
-    expect(reader.draft("#{draft}\nAdded detail.\n")).to include('version' => 'v2', 'path' => 'versions/v2/v2.md')
-  end
-
   it 'detects tampering of a draft under review without a separate review.json' do
     presented = present
     expect(presented.fetch('sha256')).to eq(Digest::SHA256.hexdigest(draft))
@@ -187,18 +177,21 @@ RSpec.describe ComprehensionWorkflow::Artifacts do
     expect(approval['supersedes']).to eq("#{base}/decision.json")
   end
 
-  it 'requires approval and preserves test intents when a plan becomes ready' do
+  it 'requires approval and one-shot prepared test plans' do
     present
     expect { artifacts.write("#{base}/requirements/1.json", {}) }.to raise_error(error, /preparation/)
     artifacts.approve('human_response' => 'Approve')
     persist_requirements
+    FileUtils.mkdir_p(File.join(@project, 'spec'))
+    File.write(File.join(@project, 'spec', 'example_spec.rb'),
+               "RSpec.describe('x') { it('y') { expect(1).to eq(1) } }\n")
     input = plan
-    expect { artifacts.write("#{base}/test-plans/1.json", input.merge('prepared_at' => time)) }
-      .to raise_error(error, /save test intents/)
+    expect { artifacts.write("#{base}/test-plans/1.json", input.merge('prepared_at' => nil)) }
+      .to raise_error(error, /prepared_at/)
     artifacts.write("#{base}/test-plans/1.json", input)
     input['cases'][0]['intent'] = 'A different intent'
     expect { artifacts.write("#{base}/test-plans/1.json", input) }.to raise_error(error, /overwritten/)
-    expect(artifacts.status).to include('phase' => 'test_preparation')
+    expect(artifacts.status).to include('phase' => 'implementation', 'action' => 'implement')
   end
 
   it 'cannot complete when an evidence file has changed or a matching candidate has drifted' do
@@ -243,15 +236,6 @@ RSpec.describe ComprehensionWorkflow::Artifacts do
     expect { artifacts.write("#{base}/implementation/2.json", attempt) }.to raise_error(error, /refines/)
 
     refinement = attempt.merge('refines' => baseline)
-    artifacts.write("#{base}/implementation/2.json", refinement)
-    expect(artifacts.resume).to include('action' => 'resume_attempt', 'refines' => baseline)
-    display = interaction
-    expect(display).to include('current' => 'In-progress Refinement', 'mode' => 'Autonomous')
-    expect(display.fetch('references')).to include('refines' => baseline)
-    expect(display.fetch('actions')).not_to include('Finish')
-    expect(interaction('refine')).to include('route' => 'resume_refinement')
-    expect { artifacts.write('completion.json', completion(original)) }.to raise_error(error, /current conformant/)
-
     File.open(File.join(@project, 'spec/example_spec.rb'), 'a') { |file| file.puts('# Clarify selection test') }
     changed = ready_candidate(2, refinement)
     expect(artifacts.status).to include('action' => 'verify', 'version' => 'v1')
@@ -308,8 +292,9 @@ RSpec.describe ComprehensionWorkflow::Artifacts do
     File.open(File.join(@project, 'spec/example_spec.rb'), 'a') { |file| file.puts('# Local change') }
     expect(artifacts.status).to include('action' => 'refresh_candidate', 'verification' => baseline)
 
-    artifacts.write("#{base}/implementation/2.json", attempt.merge('refines' => baseline))
-    expect(artifacts.status).to include('action' => 'resume_attempt', 'refines' => baseline)
+    artifacts.write("#{base}/implementation/2.json",
+                    attempt.merge('refines' => baseline, 'source' => candidate_source(2), 'test_runs' => []))
+    expect(artifacts.status).to include('action' => 'verify', 'refines' => baseline)
   end
 
   def policy_command(directory, *args, data:)
@@ -366,34 +351,24 @@ RSpec.describe ComprehensionWorkflow::Artifacts do
                                         'verification' => "#{base}/verification/1.json")
   end
 
-  it 'uses an acceptance plan revision discovered during an initial attempt' do
+  it 'uses a prepared acceptance plan revision saved during implementation' do
     prepare_plan
     implementation = "#{base}/implementation/1.json"
     original = "#{base}/test-plans/1.json"
     revision = "#{base}/test-plans/2.json"
     previous_plan = store.record(original)
-    artifacts.write(implementation, attempt)
-
-    added = { 'id' => 'AT-002', 'requirement_ids' => ['BR-001'], 'intent' => 'Show the same ID on a retry',
-              'tests' => [], 'gap' => nil }
-    revised = previous_plan.merge('supersedes' => original, 'prepared_at' => nil,
-                                  'cases' => previous_plan['cases'] + [added])
-    artifacts.write(revision, revised)
-    expect(artifacts.resume).to include('action' => 'resume_attempt', 'test_plan' => revision)
-    expect(store.record(implementation)).to eq(attempt)
-
-    candidate = attempt.merge('status' => 'ready_for_verification', 'recorded_at' => time,
-                              'test_plan' => revision, 'summary' => 'Added retry coverage',
-                              'changes' => ['spec/example_spec.rb'], 'test_runs' => [], 'source' => candidate_source(1))
-    expect { artifacts.write(implementation, candidate) }.to raise_error(error, /prepared test plan/)
 
     File.open(File.join(@project, 'spec/example_spec.rb'), 'a') do |file|
       file.puts('RSpec.describe("selection retry") { it("shows the same ID on retry") { expect("42").to eq("42") } }')
     end
-    added['tests'] = [{ 'path' => 'spec/example_spec.rb', 'case' => 'shows the same ID on retry' }]
-    artifacts.write(revision, revised.merge('prepared_at' => time))
+    added = { 'id' => 'AT-002', 'requirement_ids' => ['BR-001'], 'intent' => 'Show the same ID on a retry',
+              'tests' => [{ 'path' => 'spec/example_spec.rb', 'case' => 'shows the same ID on retry' }], 'gap' => nil }
+    revised = previous_plan.merge('supersedes' => original, 'cases' => previous_plan['cases'] + [added])
+    artifacts.write(revision, revised)
     expect(store.record(original)).to eq(previous_plan)
-    candidate['source'] = candidate_source(2)
+
+    candidate = attempt.merge('test_plan' => revision, 'summary' => 'Added retry coverage',
+                              'test_runs' => [], 'source' => candidate_source(1))
     expect { artifacts.write(implementation, candidate.merge('test_plan' => original)) }
       .to raise_error(error, /latest requirements and test plan/)
     expect(artifacts.write(implementation, candidate)).to include('test_plan' => revision)
@@ -593,51 +568,23 @@ RSpec.describe ComprehensionWorkflow::Artifacts do
     expect(fresh).to include('source' => candidate['source'], 'failed' => 1)
   end
 
-  it 'requires implementation captures to match the source at execution and at publication' do
+  it 'directs implementation captures to commit-source and rejects in_progress records' do
     prepare_plan
-    path = "#{base}/implementation/1.json"
-    artifacts.write(path, attempt)
-    source_a = candidate_source(1)
-    output = "#{base}/implementation/1/run.log"
+    in_progress = attempt.merge('status' => 'in_progress', 'source' => candidate_source(1), 'test_runs' => [])
+    expect { artifacts.write("#{base}/implementation/1.json", in_progress) }
+      .to raise_error(error, /ready_for_verification/)
     runner = ComprehensionWorkflow::CommandCapture.new(store)
-    command = [RbConfig.ruby, '-S', 'rspec', 'spec/example_spec.rb']
-    expect { runner.run(output, 'RUN-001', '.', command) }.to raise_error(error, /requires --source/)
-    run = runner.run(output, 'RUN-001', '.', command, source: source_a)
-    expect(runner.run(output, 'RUN-001', '.', command, source: source_a)).to eq(run)
-
-    File.write(File.join(@project, 'spec/example_spec.rb'), 'changed after test')
-    source_b = candidate_source(2)
-    expect { runner.run(output, 'RUN-001', '.', command, source: source_a) }.to raise_error(error, /current workspace/)
-    expect { ready_candidate(source: source_b, test_runs: [run]) }.to raise_error(error, /evidence source/)
-    expect(store.record(path)).to include('status' => 'in_progress')
+    expect { runner.run("#{base}/implementation/1/run.log", 'RUN-001', '.', [RbConfig.ruby, '-e', 'exit 0']) }
+      .to raise_error(error, /commit-source/)
   end
 
-  it 'captures implementation evidence through the CLI with explicit source JSON' do
+  it 'preserves setup failure details when a verification suite fails before running any examples' do
     prepare_plan
-    artifacts.write("#{base}/implementation/1.json", attempt)
-    source = candidate_source(1)
-    source_path = File.join(@project, 'capture-source.json')
-    File.write(source_path, JSON.generate(source))
-    cli = File.expand_path('../bin/comprehension-artifacts', __dir__)
-    output, status = Open3.capture2e(
-      RbConfig.ruby, cli, '--project', @project, '--slice', 'example', 'capture',
-      "#{base}/implementation/1/run.log", 'RUN-001', '.', '--source', source_path, '--',
-      RbConfig.ruby, '-S', 'rspec', 'spec/example_spec.rb'
-    )
-    expect(status).to be_success
-    run = JSON.parse(output)
-    expect(run).to include('source' => source, 'implementation' => "#{base}/implementation/1.json", 'passed' => 1)
-    expect(ready_candidate(source: source, test_runs: [run])).to include('test_runs' => [run])
-  end
-
-  it 'preserves setup failure details when a test suite fails before running any examples' do
-    prepare_plan
-    artifacts.write("#{base}/implementation/1.json", attempt)
     File.write(File.join(@project, 'spec/example_spec.rb'), "require 'missing_selection_fixture'\n")
+    ready_candidate
     command = [RbConfig.ruby, '-S', 'rspec', 'spec/example_spec.rb']
-    output = "#{base}/implementation/1/setup.log"
-    runner = ComprehensionWorkflow::CommandCapture.new(store)
-    run = runner.run(output, 'RUN-001', '.', command, source: candidate_source(1))
+    output = "#{base}/verification/1/setup.log"
+    run = ComprehensionWorkflow::CommandCapture.new(store).run(output, 'RUN-001', '.', command)
 
     expect(run.fetch('exit_code')).not_to eq(0)
     expect(store.read(output)).to include('LoadError', 'missing_selection_fixture', '0 examples')
@@ -735,7 +682,7 @@ RSpec.describe ComprehensionWorkflow::Artifacts do
   end
 
   context 'with the Git commit gate' do
-    let(:gate) { ComprehensionWorkflow::SourceCommit.new(artifacts) }
+    let(:gate) { ComprehensionWorkflow::Implementation::CommitGate.new(artifacts) }
     let(:test_file) { 'spec/example_spec.rb' }
     let(:command) { [RbConfig.ruby, '-S', 'rspec', test_file] }
     let(:input) do
@@ -744,17 +691,12 @@ RSpec.describe ComprehensionWorkflow::Artifacts do
     end
 
     before do
-      git('init', '-qb', 'integration')
-      git('config', 'user.name', 'Fixture')
-      git('config', 'user.email', 'fixture@example.test')
-      git('config', 'commit.gpgsign', 'false')
-      git('config', 'core.hooksPath', '.git/hooks')
+      init_git_repo
       File.write(File.join(@project, 'notes'), 'base')
       git('add', 'notes')
-      git('commit', '-qm', 'Integration base')
-      git('switch', '-qc', 'feat/implementation/example')
+      git('commit', '-qm', 'Notes base')
+      git('config', 'core.hooksPath', '.git/hooks')
       prepare_plan
-      artifacts.write("#{base}/implementation/1.json", attempt)
     end
 
     def commit_source
@@ -763,52 +705,47 @@ RSpec.describe ComprehensionWorkflow::Artifacts do
                                               'commit-source', stdin_data: JSON.generate(input))
       raise stderr unless status.success?
 
-      JSON.parse(stdout).fetch('source')
+      JSON.parse(stdout)
     end
 
     it 'tests and commits only selected files, then verifies the pinned candidate and detects drift' do
       refs = git('for-each-ref', '--format=%(refname):%(objectname)')
       File.write(File.join(@project, 'notes'), 'unrelated working edit')
-      source = commit_source
+      committed = commit_source
+      source = committed.fetch('source')
+      test_runs = committed.fetch('test_runs')
       expect(source).to eq('kind' => 'git_commit', 'scope' => ['spec/'], 'commit' => git('rev-parse', 'HEAD'))
-      expect(source.fetch('commit')).to match(/\A[0-9a-f]{40,64}\z/)
+      expect(test_runs.first).to include('id' => 'RUN-001', 'exit_code' => 0, 'passed' => 1, 'source' => source)
       expect(git('diff-tree', '--no-commit-id', '--name-only', '-r', 'HEAD')).to eq(test_file)
       expect(git('show', 'HEAD:notes')).to eq('base')
       expect(File.read(File.join(@project, 'notes'))).to eq('unrelated working edit')
       expect(git('for-each-ref', '--format=%(refname):%(objectname)').lines.grep_v(%r{feat/implementation}))
         .to eq(refs.lines.grep_v(%r{feat/implementation}))
-      expect(git('rev-list', '--parents', '-1', 'HEAD').split.size).to eq(2)
-      expect(commit_source).to eq(source)
 
-      output = "#{base}/implementation/1/ready.log"
-      run = ComprehensionWorkflow::CommandCapture.new(store).run(output, 'RUN-001', '.', command, source:)
-      candidate = ready_candidate(source:, test_runs: [run])
+      candidate = ready_candidate(source:, test_runs:)
       verification = capture
       expect(verification).to include('source' => source, 'exit_code' => 0, 'passed' => 1)
       artifacts.write("#{base}/verification/1.json", report(candidate, verification))
       expect(artifacts.status).to include('action' => 'record_completion')
-      expect { gate.run(input) }.to raise_error(error, /in-progress/)
 
       File.write(File.join(@project, test_file), 'drift')
       expect(artifacts.status).to include('action' => 'refresh_candidate')
       expect { capture }.to raise_error(error, /source.*current workspace/)
     end
 
-    it 'preserves unrelated staged and unstaged versions and accepts a manifest fallback' do
+    it 'preserves unrelated staged and unstaged versions and raises on unsafe index' do
       head = git('rev-parse', 'HEAD')
       File.write(File.join(@project, 'notes'), 'staged')
       git('add', 'notes')
       File.write(File.join(@project, 'notes'), 'unstaged')
 
-      expect(gate.run(input)).to include('fallback' => 'file_manifest', 'reason' => /Unrelated staged/)
+      expect { gate.run(input) }.to raise_error(error, /Unrelated staged/)
       expect(git('rev-parse', 'HEAD')).to eq(head)
       expect(git('show', ':notes')).to eq('staged')
       expect(File.read(File.join(@project, 'notes'))).to eq('unstaged')
-      candidate = ready_candidate
-      expect(capture).to include('source' => candidate.fetch('source'), 'exit_code' => 0)
     end
 
-    it 'leaves HEAD and the index alone when required tests fail or modify the candidate' do
+    it 'leaves HEAD, index, and logs clean when required tests fail or modify the candidate' do
       head = git('rev-parse', 'HEAD')
       input['test_commands'] = [[RbConfig.ruby, '-e', 'exit 1']]
       expect { gate.run(input) }.to raise_error(error, /Required test command failed/)
@@ -816,31 +753,18 @@ RSpec.describe ComprehensionWorkflow::Artifacts do
       expect { gate.run(input) }.to raise_error(error, /Candidate files changed/)
       expect(git('rev-parse', 'HEAD')).to eq(head)
       expect(git('diff', '--cached', '--name-only')).to be_empty
+      expect(store.persisted_paths.grep(/run-/)).to be_empty
     end
 
-    it 'requires the latest acceptance plan to be prepared before running the commit gate' do
-      original = "#{base}/test-plans/1.json"
-      revision = "#{base}/test-plans/2.json"
-      revised = store.record(original).merge('supersedes' => original, 'prepared_at' => nil)
-      head = git('rev-parse', 'HEAD')
-      artifacts.write(revision, revised)
-
-      expect { gate.run(input) }.to raise_error(error, /Complete the current Test Plan/)
-      expect(git('rev-parse', 'HEAD')).to eq(head)
-      expect(git('diff', '--cached', '--name-only')).to be_empty
-
-      artifacts.write(revision, revised.merge('prepared_at' => time))
-      expect(gate.run(input)).to include('source' => include('kind' => 'git_commit'))
-    end
-
-    it 'honors a rejecting commit hook and leaves the attempt in progress' do
+    it 'honors a rejecting commit hook and leaves no orphaned logs' do
       hook = File.join(@project, '.git/hooks/pre-commit')
       File.write(hook, "#!/bin/sh\necho 'fixture rejected commit' >&2\nexit 1\n")
       File.chmod(0o755, hook)
       head = git('rev-parse', 'HEAD')
       expect { gate.run(input) }.to raise_error(error, /fixture rejected commit/)
       expect(git('rev-parse', 'HEAD')).to eq(head)
-      expect(artifacts.status).to include('action' => 'resume_attempt')
+      expect(artifacts.status).to include('action' => 'implement')
+      expect(store.persisted_paths.grep(/run-/)).to be_empty
     end
 
     it 'withholds the identity when a hook changes the committed tree' do
@@ -850,14 +774,14 @@ RSpec.describe ComprehensionWorkflow::Artifacts do
 
       expect { gate.run(input) }.to raise_error(error, /created commit differs/)
       expect(git('show', 'HEAD:notes')).to eq('hook-change')
-      expect(store.record("#{base}/implementation/1.json")).not_to have_key('source')
+      expect(store).not_to be_exist("#{base}/implementation/1.json")
     end
 
-    it 'falls back for an ignored path and refuses unrelated branch commits' do
+    it 'rejects ignored paths and non-slice branches' do
       File.write(File.join(@project, '.git/info/exclude'), "#{test_file}\n")
-      expect(gate.run(input)).to include('fallback' => 'file_manifest', 'reason' => /ignored/)
-      git('switch', '-q', 'integration')
-      expect(gate.run(input)).to include('fallback' => 'file_manifest', 'reason' => /slice branch/)
+      expect { gate.run(input) }.to raise_error(error, /ignored/)
+      git('switch', '-qc', 'other-branch')
+      expect { gate.run(input) }.to raise_error(error, /slice branch/)
     end
   end
 

@@ -37,13 +37,12 @@ RSpec.describe ComprehensionWorkflow::SkillPackage do
     entry = File.read(File.join(skill, 'SKILL.md'))
     guide_path = entry[/\[workflow guide\]\(([^)]+)\)/, 1]
     guide = File.read(File.join(skill, guide_path))
-    phase_link = guide[/^\| Implementation \| \[[^\]]+\]\(#([^)]+)\)/, 1]
-    implementation = guide.split(/^## /).find { |section| section.lines.first.chomp.downcase == phase_link }
-    expect(implementation).not_to be_nil
+    impl_link = guide[/^\| Implementation \| \[[^\]]+\]\(([^)]+)\)/, 1]
+    implementation = File.read(File.join(skill, File.dirname(guide_path), impl_link))
 
-    cycle = implementation.split(/^### /).find { |section| section.start_with?("Test-driven development\n") }
+    cycle = implementation.split(/^## /).find { |section| section.start_with?("Test-driven development\n") }
     expect(cycle).not_to be_nil, 'The Implementation phase must include the test-driven development cycle'
-    expect(cycle.scan(/^\d+\. \*\*(RED|GREEN|REFACTOR)\./).flatten).to eq(%w[RED GREEN REFACTOR])
+    expect(cycle.scan(/^\d+\. \*\*(RED|GREEN|REFACTOR)\.\*\*/).flatten).to eq(%w[RED GREEN REFACTOR])
   end
 
   it 'ships exactly the generated package and resolves instructions within it' do
@@ -54,9 +53,12 @@ RSpec.describe ComprehensionWorkflow::SkillPackage do
     expect(Dir.children(File.join(source, 'skills'))).to eq(['cw'])
     expect(files).to include('assets/artifact-contract.md', 'assets/design-draft.md',
                              'references/design/design.md', 'references/design/standard.md',
-                             'references/design/review.md', 'references/walkthrough.md',
+                             'references/design/review.md', 'references/walkthrough/walkthrough.md',
+                             'references/implementation/verification.md',
                              'references/personal-comprehension-policy.md')
-    expect(files.keys.grep(/(?:focus|completion-review|comprehension-artifacts-core|legacy_web_review)/)).to be_empty
+    obsolete = /(?:focus|completion-review|comprehension-artifacts-core|legacy_web_review|implementation_escalation|
+                   implementation_discoveries)/x
+    expect(files.keys.grep(obsolete)).to be_empty
     interaction = files.fetch("#{File.dirname(workflow_guide)}/interaction.md")
     expect(interaction).to include(described_class::LAUNCHER, 'interact [COMMAND]', 'flowchart TD',
                                    'Personal Policy Learning (optional)', 'Walkthrough / Explain (optional)',
@@ -74,23 +76,24 @@ RSpec.describe ComprehensionWorkflow::SkillPackage do
     end
   end
 
-  it 'publishes all six targets and a source-grounded, read-only explanation procedure' do
-    entry = File.read(File.join(package, 'references/walkthrough.md'))
-    targets = File.read(File.join(package, 'references/source-targets.md'))
-    standard = File.read(File.join(package, 'references/walkthrough-standard.md'))
+  it 'publishes all six targets and a debugger-perspective, read-only explanation procedure' do
+    entry = File.read(File.join(package, 'references/walkthrough/walkthrough.md'))
+    targets = File.read(File.join(package, 'references/walkthrough/source-targets.md'))
+    standard = File.read(File.join(package, 'references/walkthrough/standard.md'))
 
     expect(entry).to include('Begin with the source the developer requested', 'read-only by default',
                              'explicit approval of the exact edit',
-                             'existing Refine and Independent Re-verification procedure')
+                             'Refine procedure', 'policies/walkthrough.md')
     expect(targets.scan(/^## (.*)$/).flatten).to eq(
       ['File', 'Method or function', 'Selected code', 'Git commit', 'Git diff', 'Implementation Slice']
     )
     expect(targets).to include('Read exact revised or parent source', 'Preserve direction, baseline, and path scope',
                                'Bind verification claims to the checked attempt and Source Identity')
-    expect(standard).to include('class or component skeleton with real source signatures', '**Method contracts.**',
-                                '**Data shapes.**', '**State transitions.**', 'side effects',
-                                'Summarize simple delegation', 'Label a worked example as illustrative',
-                                'next to the relevant source lines', 'documented intent, and what you infer')
+    expect(standard).to include('1. Global Mental Model', '2. Data Transformation Trace',
+                                '3. Annotated Code Walkthrough', '4. Comprehension Gotchas',
+                                'Mermaid flowchart or call-chain diagram', 'step-by-step trace table',
+                                'Illustrative', 'Real test fixture', 'Executed trace',
+                                'policies/walkthrough.md')
     expect(standard).to include('Knowledge gap', 'Expression barrier', 'Data shape barrier',
                                 'Business contract barrier', 'Design barrier', 'Behavioral conformance concern')
   end
@@ -123,7 +126,8 @@ RSpec.describe ComprehensionWorkflow::SkillPackage do
     expect(files).not_to have_key("references/#{reference}")
     expect(files.fetch('references/design/design.md')).to include('](standard.md)', '](review.md)')
     expect(files.fetch('references/design/standard.md'))
-      .to include('Goal & Scope', 'Usage', 'Sketch & Data', 'Rules & Edge Cases', 'Trade-offs')
+      .to include('Goal & Scope', 'Usage', 'Sketch & Data', 'Rules & Edge Cases', 'Trade-offs',
+                  'Mermaid call-chain diagram')
   end
 
   it 'ships the five-section draft template and Markdown review contract' do
@@ -137,75 +141,67 @@ RSpec.describe ComprehensionWorkflow::SkillPackage do
     )
     expect(draft).not_to include('CONCEPT-001', 'BLOCK-001')
     expect(guidance).to include('diff', 'v(N+1).md')
-    expect(review).to include('**Approve**', '**Feedback**', 'edit `vN.md` directly on disk')
+    expect(review).to include('**Approve**', '**Feedback**', 'edit `vN.md` directly on disk', '"feedback":')
   end
 
   it 'loads personal preferences from the active authoring instructions within the approval boundaries' do
     files = files_at(package)
     workflow = File.dirname(workflow_guide)
     design = files.fetch('references/design/design.md')
-    implementation = files.fetch(workflow_guide).split(/^## Implementation$/).last.split(/^## /).first
+    implementation = files.fetch('references/implementation/implementation.md')
     guide = files.fetch("#{workflow}/personal-comprehension-policy.md")
 
     expect(design).to include('run `personal-policy design`', 'Apply any returned preferences to the draft')
-    expect(implementation).to include('run `personal-policy implementation [LANGUAGE ...]`',
-                                      'Apply the returned preferences while writing or repairing code',
-                                      'a descriptive name and direct expression can be sufficient')
+    expect(implementation).to include('`personal-policy implementation [LANGUAGE ...]`',
+                                      'apply any compatible preferences')
     expect(guide).to include('Preserve the higher-priority requirement',
                              'Tell the developer which preference conflicts',
-                             'keep that interface even if the personal policy prefers a nullable fee')
-    %w[requirements test-preparation verification].each do |phase|
-      expect(files.fetch("references/#{phase}.md")).not_to include('personal-policy')
+                             'keep that interface even if the personal policy prefers a nullable fee',
+                             'complete JSON returned by `personal-policy propose`')
+    %w[implementation/requirements.md implementation/test-preparation.md
+       implementation/verification.md].each do |phase|
+      expect(files.fetch("references/#{phase}")).not_to include('personal-policy')
     end
   end
 
-  it 'requires prepared Acceptance Tests and small-batch Unit Tests in one test-first cycle' do
-    workflow = File.read(File.join(package, workflow_guide))
-    preparation = File.read(File.join(package, 'references/test-preparation.md'))
+  it 'requires prepared Acceptance Tests and Unit Tests with one-shot writes' do
+    implementation = File.read(File.join(package, 'references/implementation/implementation.md'))
+    preparation = File.read(File.join(package, 'references/implementation/test-preparation.md'))
+    commit_gate = File.read(File.join(package, 'references/implementation/commit-gate.md'))
 
-    expect(preparation).to include('before implementing the corresponding behavior', 'Behavioral Requirement IDs')
-    expect(workflow).to include('TDD is mandatory for both levels', 'two required test levels',
-                                'Reuse the prepared Acceptance Tests', 'Add an Acceptance Test only for a genuine gap',
-                                'write a small batch of Unit Tests before changing production behavior',
-                                'rerun the same Unit Tests, then rerun the selected Acceptance Tests')
+    expect(preparation).to include('before implementing the corresponding behavior', 'in one write')
+    expect(implementation).to include('Acceptance Tests', 'Unit Tests', 'RED', 'GREEN', 'REFACTOR', 'commit-source')
+    expect(commit_gate).to include('git_commit', 'test_commands', 'In one atomic step')
+    expect(commit_gate).not_to include('file_manifest')
   end
 
-  it 'distinguishes real RED from setup failure and records already-green and inapplicable cases' do
-    workflow = File.read(File.join(package, workflow_guide))
+  it 'verifies git_commit source, test_runs, and summary without implementation-discoveries' do
+    verification = File.read(File.join(package, 'references/implementation/verification.md'))
 
-    expect(workflow).to include('already GREEN before implementation', 'Fix the test environment before proceeding',
-                                'expected behavior was missing or wrong', 'Unit Testing Assessment',
-                                'record Not Applicable with what changed', 'checks still needed')
-  end
-
-  it 'has the independent verifier check both test levels, actual TDD evidence and candidate identity' do
-    verification = File.read(File.join(package, 'references/verification.md'))
-
-    expect(verification).to include('prepared executable Acceptance Tests', 'Unit Testing Assessment',
-                                    'source-bound RED and GREEN outputs', 'setup failure supplies no RED evidence',
-                                    'code and tests in the same Source Identity', 'verification_gap')
+    expect(verification).to include('git_commit', 'test_runs', 'Unit Testing Assessment', 'verification_gap')
+    expect(verification).not_to include('file_manifest', 'implementation-discoveries')
   end
 
   it 'delivers verified source for review, refinement, or finish and makes walkthroughs optional' do
     entry = File.read(File.join(package, 'SKILL.md'))
     workflow = File.read(File.join(package, workflow_guide))
+    refine = File.read(File.join(package, 'references/implementation/refine.md'))
 
     expect(entry).to include('After human Design Approval, continue through Requirements',
                              'when the developer explicitly chooses Finish')
     expect(workflow).to include('Link the actual source or diff', '**Walkthrough / Explain**', '**Refine**',
-                                '**Finish**', 'Keep the current branch and worktree', 'same independent verification',
-                                'add relevant characterization or regression tests before edits',
-                                'Walkthrough guide')
+                                '**Finish**', 'Walkthrough guide')
+    expect(refine).to include('Keep the current slice branch and worktree', 'commit-source', 'Independent Verification')
   end
 
   it 'uses the same explicitly accepted policy edit after Design Approval and verified refinement' do
-    workflow = File.read(File.join(package, workflow_guide))
+    refine = File.read(File.join(package, 'references/implementation/refine.md'))
     design = File.read(File.join(package, 'references/design/review.md'))
     policy_path = File.join(package, File.dirname(workflow_guide), 'personal-comprehension-policy.md')
     guide = File.read(policy_path)
 
-    expect(workflow).to include('propose a reusable policy improvement',
-                                'personal-comprehension-policy.md#grow-a-personal-policy')
+    expect(refine).to include('propose a Personal Policy update',
+                              'personal-comprehension-policy.md#grow-a-personal-policy')
     expect(design).to include('personal-comprehension-policy.md#grow-a-personal-policy',
                               'without blocking downstream work')
     expect(guide).to include('**Accept**, **Edit / Clarify**, or **Decline**', 'After explicit acceptance',
@@ -214,12 +210,9 @@ RSpec.describe ComprehensionWorkflow::SkillPackage do
 
   it 'keeps Design Approval handoff quiet by default with a gentle cw learn reminder when warranted' do
     review = File.read(File.join(package, 'references/design/review.md'))
-    workflow = File.read(File.join(package, workflow_guide))
 
     expect(review).to include('## After Design Approval', 'Move quietly to Requirement Extraction',
                               'Gentle `cw learn` reminder (only when warranted)')
-    expect(workflow).to include('`requirement_extraction / extract`', 'design/review.md#after-design-approval',
-                                'for a handoff that has yet to be handled')
   end
 
   it 'applies Design preferences before drafting while preserving approved requirements' do

@@ -2,25 +2,22 @@
 
 module ComprehensionWorkflow
   module Design
-    # Parses, orders, and increments Design Draft versions.
+    # Parses, orders, and increments integer Design Draft versions (v1, v2, ...).
     module Version
       INTEGER = /\Av[1-9]\d*\z/
-      LEGACY = /\Av[1-9]\d*\.(?:0|[1-9]\d*)\z/
-      ANY = /\Av[1-9]\d*(?:\.(?:0|[1-9]\d*))?\z/
 
       # @param value [Object] candidate version string
-      # @return [Boolean] whether value is a supported integer or legacy version
+      # @return [Boolean] whether value is a supported integer version
       def self.valid?(value)
-        value.is_a?(String) && ANY.match?(value)
+        value.is_a?(String) && INTEGER.match?(value)
       end
 
       # @param version [String] valid version string
-      # @return [Array<Integer>] numeric sort key
+      # @return [Integer] numeric sort key
       def self.sort_key(version)
         raise ArtifactError, 'Invalid design version' unless valid?(version)
 
-        parts = version.delete_prefix('v').split('.').map(&:to_i)
-        parts.length == 1 ? [parts[0], -1] : parts
+        version.delete_prefix('v').to_i
       end
 
       # @param prior [String, nil] latest existing version, or nil for initial draft
@@ -28,8 +25,7 @@ module ComprehensionWorkflow
       def self.next_version(prior)
         return 'v1' unless prior
 
-        major = sort_key(prior).first
-        "v#{major + 1}"
+        "v#{sort_key(prior) + 1}"
       end
     end
   end

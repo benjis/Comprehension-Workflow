@@ -85,19 +85,13 @@ module ComprehensionWorkflow
     def design_status(version)
       design = store.design(version)
       base = "versions/#{version}"
-      review = "#{base}/review.json"
       decision = "#{base}/decision.json"
-      @checks.check(review) if store.exist?(review)
-      unless store.exist?(decision)
-        fields = { 'design' => design }
-        fields['review'] = review if store.exist?(review)
-        return state('design_review', 'decide', version, fields)
-      end
+      return state('design_review', 'decide', version, 'design' => design) unless store.exist?(decision)
 
-      case @checks.check(decision)['decision']
-      when 'feedback' then state('design', 'revise', version, 'feedback' => decision)
-      when 'reject' then state('design', 'revise', version, 'rejection' => decision)
-      else approved_status(version, base)
+      if @checks.check(decision)['decision'] == 'feedback'
+        state('design', 'revise', version, 'feedback' => decision)
+      else
+        approved_status(version, base)
       end
     end
 
@@ -119,7 +113,8 @@ module ComprehensionWorkflow
       return state('requirement_extraction', 'extract', version) unless requirements
 
       fields = { 'requirements' => requirements, 'test_plan' => plan }
-      if plan && @checks.check(plan, live: true)['prepared_at']
+      if plan
+        @checks.check(plan, live: true)
         state('implementation', 'implement', version, fields)
       else
         state('test_preparation', 'prepare', version, fields)
@@ -131,10 +126,6 @@ module ComprehensionWorkflow
       fields = { 'implementation' => latest, 'requirements' => implementation['requirements'],
                  'test_plan' => implementation['test_plan'] }
       fields['refines'] = implementation['refines'] if implementation.key?('refines')
-      if implementation['status'] == 'in_progress'
-        fields['requirements'], fields['test_plan'] = current_inputs(base)
-        return state('implementation', 'resume_attempt', version, fields)
-      end
 
       report_path, report = latest_report(base, latest)
       fields['verification'] = report_path if report_path

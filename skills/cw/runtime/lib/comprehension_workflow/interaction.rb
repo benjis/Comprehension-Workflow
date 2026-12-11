@@ -3,7 +3,7 @@
 require_relative 'interaction_status'
 require_relative 'artifacts'
 require_relative 'personal_policy'
-require_relative 'slice_git'
+require_relative 'implementation/git'
 
 module ComprehensionWorkflow
   # Routes developer intentions to the existing Workflow and Walkthrough procedures.
@@ -78,7 +78,7 @@ module ComprehensionWorkflow
     end
 
     def projects
-      linked = SliceGit.worktrees(@project).keys.select { |path| File.directory?(path) && !File.symlink?(path) }
+      linked = Implementation::Git.worktrees(@project).keys.select { |path| File.directory?(path) && !File.symlink?(path) }
       [@project, *linked.map { |path| File.realpath(path) }].uniq
     end
 

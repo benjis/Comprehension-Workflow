@@ -15,7 +15,7 @@ Personal preferences in `policies/design.md` (via `personal-policy design`) add 
 
 1. **Goal & Scope**: State what the slice does and explicitly does not do in 2–3 plain sentences. Put any **Open Decisions** that need the human's call right at the top of this section.
 2. **Usage**: Show real call examples in the target language covering the happy path and the main error paths.
-3. **Sketch & Data**: Show the core class or module method names, signatures, one-line responsibilities, the main call chain (for example, `validate_order -> execute_order -> post_order_execution`), and key input/output data shapes. **Never write method body implementations or split out private helpers prematurely.**
+3. **Sketch & Data**: In the structure and data overview (Sketch & Data), prefer a Mermaid call-chain diagram plus a concise code skeleton (classes, data structures, and method signatures without method bodies) over plain-text bulleted lists. Show the core class or module method names, signatures, one-line responsibilities, the main call chain (for example, `validate_order -> execute_order -> post_order_execution`), and key input/output data shapes. **Never write method body implementations or split out private helpers prematurely.**
 4. **Rules & Edge Cases**: List business rules, validation conditions, error types, immutability, ordering, and concurrency constraints that are not already obvious from Usage and Sketch.
 5. **Trade-offs** *(optional)*: List only decisions that had real alternatives, using the uniform format: `Choose A over B because ...`.
 

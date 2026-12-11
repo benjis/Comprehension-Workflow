@@ -4,10 +4,6 @@ module ComprehensionWorkflow
   # Protects retained references and sequence identities during recovery.
   class RecoveryChecks
     INDEX = '.sequence-index.json'
-    ATTEMPT_JOURNAL = %r{
-      \Aversions/(v[^/]+)/implementation/[1-9]\d*/
-      implementation-discoveries/[1-9]\d*\.json\z
-    }x
 
     # @param store [ArtifactStore] slice file store
     # @param checks [RecordChecks] artifact reference validator
@@ -88,20 +84,20 @@ module ComprehensionWorkflow
 
     def validate_capture(metadata)
       log = metadata.delete_suffix('.run.json')
-      return unless CommandCapture::OUTPUT_PATH.match?(log)
+      match = CommandCapture::OUTPUT_PATH.match(log)
+      return unless match
 
       record = @store.record(metadata)
       raise ArtifactError, "#{metadata} refers to a different log" unless record['output'] == log
       raise ArtifactError, "#{log} is missing; restore the original capture" unless File.file?(@store.path(log))
+      return unless record.key?('implementation')
 
-      @store.record(record['implementation']) if record.key?('implementation')
+      target = record['implementation']
+      @store.record(target) if match[2] == 'verification' || @store.exist?(target)
     end
 
     def numbered_path?(path)
       match = RecordChecks::VERSION_RECORD.match(path)
-      journal = ATTEMPT_JOURNAL.match(path)
-      return ArtifactStore::VERSION.match?(journal[1]) if journal
-
       RecordChecks::BLOCK_RECORD.match?(path) || (match && match[4] && ArtifactStore::VERSION.match?(match[1]))
     end
   end

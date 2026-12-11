@@ -16,8 +16,16 @@ Use plain Markdown review in chat. Follow the [artifact contract](../../assets/a
 
 Offer a simple two-way choice:
 
-- **Approve**: Run `approve` (with optional `human_response` JSON). `approve` automatically re-reads `vN.md` from disk, recomputes its final SHA-256 (capturing any manual edits made by the developer), and locks it as the Approved Design.
-- **Feedback**: Run `feedback` with the developer's comments. The slice moves to `design / revise` so the next `draft` creates `v(N+1).md`.
+- **Approve**: Run `approve` (pass `{"human_response": "..."}` or omit input to approve directly). `approve` automatically re-reads `vN.md` from disk, recomputes its final SHA-256 (capturing any manual edits made by the developer), and locks it as the Approved Design.
+  ```sh
+  comprehension-artifacts --project PROJECT --slice SLICE approve
+  # or with a custom response:
+  comprehension-artifacts --project PROJECT --slice SLICE approve - <<< '{"human_response": "Approved"}'
+  ```
+- **Feedback**: Run `feedback` with `{"feedback": "..."}` (and optional `human_response`). The slice moves to `design / revise` so the next `draft` creates `v(N+1).md`.
+  ```sh
+  comprehension-artifacts --project PROJECT --slice SLICE feedback - <<< '{"feedback": "Clarify error handling."}'
+  ```
 
 Never record an approval or feedback without an explicit human response in chat.
 

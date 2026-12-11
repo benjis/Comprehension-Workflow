@@ -143,7 +143,8 @@ RSpec.describe 'CW interaction commands' do
   it 'keeps obsolete Focus, completion, and legacy review commands outside the public interaction' do
     cli = File.expand_path('../bin/comprehension-artifacts', __dir__)
     %w[prepare-focus-review capture-comprehension serve-completion-review completion-answer
-       serve-review design-index review decision].each do |command|
+       serve-review design-index review decision
+       implementation-escalations record-implementation-discovery].each do |command|
       output, error, status = Open3.capture3(RbConfig.ruby, cli, '--project', @project, '--slice', 'example', command)
       expect(status).not_to be_success
       expect(output).to be_empty

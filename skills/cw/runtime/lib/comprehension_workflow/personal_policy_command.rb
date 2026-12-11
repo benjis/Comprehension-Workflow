@@ -7,7 +7,7 @@ require 'tempfile'
 require_relative 'artifact_store'
 require_relative 'personal_policy'
 require_relative 'record_fields'
-require_relative 'source_identity'
+require_relative 'implementation/source_identity'
 require_relative 'unique_json_object'
 
 module ComprehensionWorkflow
@@ -151,7 +151,7 @@ module ComprehensionWorkflow
       relative = path.delete_prefix(project)
       candidate_stores.each do |store|
         scope = latest_scope(store)
-        covered = SourceIdentity.new(store).covers_path?(scope, relative)
+        covered = Implementation::SourceIdentity.new(store).covers_path?(scope, relative)
         assert(!covered, "#{path}: policy file overlaps the candidate Source Identity; use a directory outside it")
       end
     end

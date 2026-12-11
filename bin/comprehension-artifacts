@@ -5,8 +5,7 @@ require 'optparse'
 require_relative '../lib/comprehension_workflow/package_version'
 require_relative '../lib/comprehension_workflow/artifacts'
 require_relative '../lib/comprehension_workflow/unique_json_object'
-require_relative '../lib/comprehension_workflow/implementation_discoveries'
-require_relative '../lib/comprehension_workflow/source_commit'
+require_relative '../lib/comprehension_workflow/implementation/commit_gate'
 require_relative '../lib/comprehension_workflow/personal_policy_command'
 require_relative '../lib/comprehension_workflow/interaction'
 
@@ -27,8 +26,6 @@ module ComprehensionWorkflow
         feedback [JSON_FILE|-]
         approve [JSON_FILE|-]
         personal-policy design|implementation|walkthrough|inspect|init|propose|apply [ARGS]
-        implementation-escalations [JSON_FILE|-]
-        record-implementation-discovery [JSON_FILE|-]
         write ARTIFACT_PATH [JSON_FILE|-]
         commit-source [JSON_FILE|-]
         evidence ARTIFACT_PATH [FILE|-]
@@ -108,7 +105,7 @@ module ComprehensionWorkflow
       when 'check' then with_count(args, 1..2) { check(artifacts, *args) }
       when 'draft', 'diff', 'feedback', 'approve' then design_operation(artifacts, command, args)
       when 'evidence' then with_count(args, 1..2) { artifacts.evidence(args[0], input(args[1])) }
-      when 'implementation-escalations', 'record-implementation-discovery', 'prepare-source', 'commit-source'
+      when 'prepare-source', 'commit-source'
         implementation_operation(artifacts, command, args)
       when 'write' then with_count(args, 1..2) { artifacts.write(args[0], json_input(args[1])) }
       when 'capture' then capture(artifacts, args)
@@ -117,14 +114,12 @@ module ComprehensionWorkflow
     end
 
     def implementation_operation(artifacts, command, args)
-      return with_count(args, 1..2) { SliceGit.new(artifacts.store).prepare(*args) } if command == 'prepare-source'
+      return with_count(args, 1..2) { Implementation::Git.new(artifacts.store).prepare(*args) } if
+        command == 'prepare-source'
 
       with_count(args, 0..1) do
         input = json_input(args[0], object_class: UniqueJsonObject)
-        return SourceCommit.new(artifacts).run(input) if command == 'commit-source'
-        return artifacts.implementation_escalations(input) if command == 'implementation-escalations'
-
-        ImplementationDiscoveries.new(artifacts).register(input)
+        Implementation::CommitGate.new(artifacts).run(input)
       end
     end
 

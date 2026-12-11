@@ -18,12 +18,10 @@ module ComprehensionWorkflow
     ACTIONS = {
       'draft' => 'Draft the design for this slice.',
       'revise' => 'Revise the draft using the saved feedback or Design Defect.',
-      'present' => 'Present the saved draft for a human decision.',
       'decide' => 'Review the Markdown draft and approve it or provide feedback.',
       'extract' => 'Extract requirements from the Approved Design.',
       'prepare' => 'Prepare Acceptance Tests for the requirements.',
       'implement' => 'Continue test-driven implementation.',
-      'resume_attempt' => 'Continue the saved attempt and its test evidence.',
       'verify' => 'Independently verify the candidate against the Approved Design.',
       'repair' => 'Repair the failed verification findings and verify again.',
       'repair_after_block' => 'Use the saved block resolution to repair and verify again.',
@@ -35,7 +33,7 @@ module ComprehensionWorkflow
       'done' => 'Review the saved result or start another slice.'
     }.freeze
     HUMAN_ACTIONS = %w[decide record_defect record_block resolve_block record_completion].freeze
-    REFERENCE_FIELDS = %w[design review approval feedback rejection design_defect requirements test_plan
+    REFERENCE_FIELDS = %w[design approval feedback design_defect requirements test_plan
                           implementation verification refines block block_resolution completion].freeze
 
     # @param current [String] display label when no checked slice can be presented
@@ -104,7 +102,6 @@ module ComprehensionWorkflow
 
     def current
       return 'Blocked' if @phase == 'blocked'
-      return 'In-progress Refinement' if @action == 'resume_attempt' && @state['refines']
 
       PHASES.fetch(@phase)
     end
@@ -120,7 +117,7 @@ module ComprehensionWorkflow
              when 'decide' then ['Approve', 'Submit feedback', 'cw resume']
              when 'record_completion' then ['Walkthrough / Explain', 'Finish', 'cw resume']
              when 'done' then ['Inspect completed artifacts', 'cw start']
-             when 'draft', 'revise', 'present' then ['cw design', 'cw resume', 'Inspect current artifacts']
+             when 'draft', 'revise' then ['cw design', 'cw resume', 'Inspect current artifacts']
              when 'resolve_block' then ['Provide required input', 'cw resume', 'Inspect current artifacts']
              else ['cw resume', 'Inspect current artifacts']
              end
@@ -129,7 +126,6 @@ module ComprehensionWorkflow
     end
 
     def refinement_route(report)
-      return 'resume_refinement' if @action == 'resume_attempt' && @state['refines']
       return 'refine' if @action == 'record_completion' || (@action == 'refresh_candidate' && report == 'conformant')
 
       nil

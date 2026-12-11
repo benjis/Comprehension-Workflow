@@ -12,7 +12,7 @@ module ComprehensionWorkflow
   # Resolves slice paths and serializes atomic writes for cooperating processes.
   class ArtifactStore
     SLICE_ID = /\A[a-z0-9]+(?:-[a-z0-9]+)*\z/
-    VERSION = Design::Version::ANY
+    VERSION = Design::Version::INTEGER
     DIGEST = /\A[0-9a-f]{64}\z/
     SLICE_DIRECTORY = '.comprehension-workflow/implementation-slices'
 
@@ -200,8 +200,7 @@ module ComprehensionWorkflow
     def design_path(version)
       raise ArtifactError, 'Invalid design version' unless Design::Version.valid?(version)
 
-      legacy = "versions/#{version}/draft.md"
-      exist?(legacy) ? legacy : "versions/#{version}/#{version}.md"
+      "versions/#{version}/#{version}.md"
     end
 
     def nonempty_utf8?(bytes)

@@ -6,12 +6,12 @@ These files record the work on one Implementation Slice. Each section specifies 
 .comprehension-workflow/implementation-slices/<slice-id>/
   slice.json
   versions/<version>/
-    <version>.md                   # e.g. versions/v1/v1.md (legacy slices may use draft.md)
+    <version>.md                   # e.g. versions/v1/v1.md
     decision.json                  # approve or feedback decision locking <version>.md
     requirements/<n>.json
     test-plans/<n>.json
     implementation/<n>.json
-    implementation/<n>/implementation-discoveries/<n>.json
+    implementation/<n>/...         # Test logs captured by commit-source
     verification/<n>.json
     verification/<n>/...           # Actual command output and supporting evidence
     design-defect.json
@@ -33,7 +33,7 @@ Use `create` for a new ID and `resume` to open an existing slice. Missing metada
 
 ## Design and review
 
-Save the complete design in `versions/<version>/<version>.md` using the [Design Draft template](design-draft.md). Start with `v1` and increment by integer (`v1`, `v2`, `v3`, ...) on every `feedback` or `design_defect` revision. Legacy slices using `v1.0` / `draft.md` / `review.json` / `reject` remain readable for backward compatibility.
+Save the complete design in `versions/<version>/<version>.md` using the [Design Draft template](design-draft.md). Start with `v1` and increment by integer (`v1`, `v2`, `v3`, ...) on every `feedback` or `design_defect` revision.
 
 Use this `design` object to reference a design version. Compute SHA-256 from the actual file bytes on disk.
 
@@ -69,7 +69,7 @@ Use unique IDs within each requirements file. When extracting requirements again
 
 ## Test plan
 
-Save `design`, `approval`, `requirements` (path to the requirements used), `intents_recorded_at`, `prepared_at`, and a `cases` array in `test-plans/<n>.json`. Save the intents first. Keep `prepared_at` as `null` during preparation and set it after recording the intent and coverage for every requirement. When revising a prepared plan, save a new file and reference the preceding plan in `supersedes`.
+Save `design`, `approval`, `requirements` (path to the requirements used), `intents_recorded_at`, `prepared_at`, and a `cases` array in `test-plans/<n>.json` **in one write** once the Acceptance Tests are ready. When revising a prepared plan, save a new file and reference the preceding plan in `supersedes`.
 
 ```json
 {
@@ -83,26 +83,15 @@ Save `design`, `approval`, `requirements` (path to the requirements used), `inte
 
 For behavior an executable test cannot cover, record a `gap` with `reason` and `planned_check`. Use an empty `tests` array for an intent covered only by a gap. Every requirement needs at least one intent. Each listed test case must be locatable.
 
-Use this plan for Acceptance Tests. If an in-progress attempt discovers missing coverage of an approved requirement, save a new plan revision with its actual Acceptance Test references, using the same intent and preparation steps. The attempt keeps its starting plan reference while in progress and references the latest prepared plan when saved ready. Prepared plans and earlier reports remain readable by their original paths.
+Use this plan for Acceptance Tests. If a repair or refinement discovers missing coverage of an approved requirement, save a new plan revision with its actual Acceptance Test references and a non-null `prepared_at`. Prepared plans and earlier reports remain readable by their original paths.
 
 ## Implementation
 
-Save `design`, `approval`, `requirements`, `test_plan` (the last two are file paths), `started_at`, and `status` (`in_progress` or `ready_for_verification`) in `implementation/<n>.json`. Save the starting record for each attempt. A repair attempt also has `responds_to` with the preceding verification `report` path and its `finding_ids`. After a human resolves a block tied to that report, include the resolved block path as `responds_to.block_resolution`.
+Save `design`, `approval`, `requirements`, `test_plan` (the last two are file paths), `status` (`ready_for_verification`), `recorded_at`, `changes` (array of changed paths), `summary` (TDD steps, Unit Testing Assessment, and any compatible local implementation decisions), `test_runs` (returned by `commit-source`), and `source` in `implementation/<n>.json` **in one write** after `commit-source` succeeds. A repair attempt also includes `responds_to` with the preceding verification `report` path, its `finding_ids`, and `block_resolution` if resolving a block. A refinement attempt before Completion includes `refines` pointing to the conformant verification baseline.
 
-For a developer-requested behavior-preserving refinement before Completion, start a new attempt with `refines` set to the current conformant source-bound verification path. Keep that reference on ready publication and on any repair attempts for the refinement. Use the existing approved design and keep the prior attempt and report. Record new verification against the refined candidate's own Source Identity. Attempts created without refinement need no `refines` field.
+`source` uses `git_commit` only:
 
-At `ready_for_verification`, add `recorded_at`, `changes` (an array of source or test references), `summary` (significant implementation decisions and repairs), `test_runs` (actual results and output references in the format below), and `source`. Describe planned checks that have yet to run separately. Preserve failed results and use the actual state to decide whether to advance or repair.
-
-Use `summary` for the Unit Testing Assessment and short references to the Acceptance and Unit TDD evidence. Record which tests were prepared first, the observed RED reason and GREEN result, and any already-GREEN baselines. Include test references for meaningful unit coverage or a justified Not Applicable assessment with existing coverage and remaining checks. Use the existing attempt output paths for interim captures. The `test_runs` array refers to actual runs of the final candidate. Include Acceptance and Unit Tests and their required project inputs in the Source Identity.
-
-Use one of the following `source` formats to identify what was checked.
-
-- Prefer `{"kind":"git_commit","commit":"<full object ID>","scope":["lib/","spec/"]}` when the slice can be safely committed. The checked source, tests and other project inputs must match the recorded commit. Live checks require that commit at HEAD.
-- Use `file_manifest` for uncommitted material or a project without Git. Save `kind`, `scope`, `files` (each with a project-relative `path` and `sha256`), and `snapshot`. Scope individual files or directories and list all source, test, and configuration files in scope. For `snapshot`, save the project-relative `path`, `sha256`, and `restore` instructions for restoring the checked source. Reuse an existing stable snapshot or retain an archive or patch that reconstructs the checked scope. Store the snapshot outside the slice artifact directory.
-
-### Implementation discoveries
-
-Use `record-implementation-discovery FILE` with one compatible finding for the current attempt. The numbered `implementation/<n>/implementation-discoveries/` journal stores the exact Design and Attempt, the checked finding with its source path, digest and line, any optional `design_location` string (`"Section Heading — short quote"`), and a timestamp. Each `IMPL-*` ID is canonical and unique within its attempt. An exact retry reuses the record. Different input with the same ID is rejected. The verifier compares saved discoveries with the Approved Design and final candidate.
+- `{"kind":"git_commit","commit":"<full object ID>","scope":["lib/","spec/"]}` — the checked source, tests, and other project inputs must match the recorded commit and HEAD.
 
 ## Verification
 
