@@ -142,16 +142,7 @@ module ComprehensionWorkflow
       raise ArgumentError, 'Publish from a clean working tree' unless dirty_paths.empty?
       raise ArgumentError, "VERSION must match #{version}" unless read('VERSION').strip == version
 
-      commit, parent = git('rev-list', '--parents', '-n', '1', 'HEAD').split
-      raise ArgumentError, 'The target must be newer than the version in an existing parent commit' unless parent
-
-      validate_bump(version, git('show', "#{parent}:VERSION").strip)
-      changes = git('diff', '--name-only', '--no-renames', '-z', parent, commit).split("\0")
-      unless changes.all? { |path| release_path?(path) }
-        raise ArgumentError, 'The release commit contains changes outside VERSION, CHANGELOG.md, and the package'
-      end
-
-      [branch, commit]
+      [branch, git('rev-parse', 'HEAD').strip]
     end
 
     def validate_checks

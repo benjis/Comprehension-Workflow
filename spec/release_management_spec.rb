@@ -142,7 +142,7 @@ RSpec.describe ComprehensionWorkflow::ReleaseManagement do
 
   it 'requires a newer stable version and reviewed notes' do
     expect { release.prepare('v9.0.0') }.to raise_error(ArgumentError, /stable SemVer/)
-    expect { release.prepare(baseline) }.to raise_error(ArgumentError, /newer/)
+    expect { release.prepare('8.4.1') }.to raise_error(ArgumentError, /newer/)
     expect { release.prepare(version) }.to raise_error(ArgumentError, /release notes/)
     expect(git('status', '--porcelain')).to be_empty
   end
@@ -242,6 +242,20 @@ RSpec.describe ComprehensionWorkflow::ReleaseManagement do
     expect { publish }.to raise_error(ArgumentError, /Skill package is out of date/)
     expect(@pushes).to be_empty
     expect(git('tag', '--list')).to be_empty
+  end
+
+  it 'publishes and verifies when version, changelog, and source changes share a commit' do
+    File.write(File.join(@root, 'fixture-source'), 'bundled with release')
+    File.write(File.join(@root, 'VERSION'), "#{version}\n")
+    changelog = File.join(@root, 'CHANGELOG.md')
+    File.write(changelog, "# Changelog\n\n## #{version}\n\n#{notes}\n\n## #{baseline}\n\n- Original fixture.\n")
+    commands.run(RbConfig.ruby, 'bin/release', '--build')
+    git('add', '--all')
+    git('commit', '-m', 'Bundle source and release updates')
+    @remote_commit = git('rev-parse', 'HEAD').strip
+
+    expect(release.prepare(version)).to include("Prepared #{tag}")
+    expect(publish).to eq(url)
   end
 
   it 'refuses to push source commits that have not landed on the default branch' do
