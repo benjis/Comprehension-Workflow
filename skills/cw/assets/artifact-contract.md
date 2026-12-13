@@ -5,6 +5,7 @@ These files record the work on one Implementation Slice. Each section specifies 
 ```text
 .comprehension-workflow/implementation-slices/<slice-id>/
   slice.json
+  build-design.md                  # Optional as-built snapshot after conformant verification
   versions/<version>/
     <version>.md                   # e.g. versions/v1/v1.md
     decision.json                  # approve or feedback decision locking <version>.md
@@ -87,7 +88,7 @@ Use this plan for Acceptance Tests. If a repair or refinement discovers missing 
 
 ## Implementation
 
-Save `design`, `approval`, `requirements`, `test_plan` (the last two are file paths), `status` (`ready_for_verification`), `recorded_at`, `changes` (array of changed paths), `summary` (TDD steps, Unit Testing Assessment, and any compatible local implementation decisions), `test_runs` (returned by `commit-source`), and `source` in `implementation/<n>.json` **in one write** after `commit-source` succeeds. A repair attempt also includes `responds_to` with the preceding verification `report` path, its `finding_ids`, and `block_resolution` if resolving a block. A refinement attempt before Completion includes `refines` pointing to the conformant verification baseline.
+Save `design`, `approval`, `requirements`, `test_plan` (the last two are file paths), `status` (`ready_for_verification`), `recorded_at`, `changes` (array of changed paths), `summary` (TDD steps, Unit Testing Assessment, and any compatible local implementation decisions), optional `structural_decisions` (array of short strings or objects noting added or split internal classes/modules and why, in 1–2 sentences), `test_runs` (returned by `commit-source`), and `source` in `implementation/<n>.json` **in one write** after `commit-source` succeeds. Omit `structural_decisions` or pass `[]` when there is no structural delta. A repair attempt also includes `responds_to` with the preceding verification `report` path, its `finding_ids`, and `block_resolution` if resolving a block. A refinement attempt before Completion includes `refines` pointing to the conformant verification baseline.
 
 `source` uses `git_commit` only:
 

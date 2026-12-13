@@ -131,7 +131,8 @@ RSpec.describe ComprehensionWorkflow::SkillPackage do
     expect(files.fetch('references/design/design.md')).to include('](standard.md)', '](review.md)')
     expect(files.fetch('references/design/standard.md'))
       .to include('Goal & Scope', 'Usage', 'Sketch & Data', 'Rules & Edge Cases', 'Trade-offs',
-                  'Mermaid call-chain diagram', 'Mermaid Syntax Rules', 'snake_case')
+                  'Mermaid call-chain diagram', 'Mermaid Syntax Rules', 'snake_case',
+                  'minimal example schema', 'one-line responsibility comment')
   end
 
   it 'ships the five-section draft template and Markdown review contract' do
@@ -173,8 +174,12 @@ RSpec.describe ComprehensionWorkflow::SkillPackage do
     preparation = File.read(File.join(package, 'references/implementation/test-preparation.md'))
     commit_gate = File.read(File.join(package, 'references/implementation/commit-gate.md'))
 
-    expect(preparation).to include('before implementing the corresponding behavior', 'in one write')
-    expect(implementation).to include('Acceptance Tests', 'Unit Tests', 'RED', 'GREEN', 'REFACTOR', 'commit-source')
+    expect(preparation).to include('before implementing the corresponding behavior', 'in one write',
+                                   'spec/acceptance/')
+    expect(implementation).to include('Acceptance Tests', 'Unit Tests', 'RED', 'GREEN', 'REFACTOR', 'commit-source',
+                                      'structural_decisions', 'build-design.md',
+                                      'spec/acceptance/', 'spec/unit/', 'Data.define',
+                                      'Never couple unit tests to `private` methods')
     expect(commit_gate).to include('git_commit', 'test_commands', 'In one atomic step')
     expect(commit_gate).not_to include('file_manifest')
   end
@@ -182,7 +187,8 @@ RSpec.describe ComprehensionWorkflow::SkillPackage do
   it 'verifies git_commit source, test_runs, and summary without implementation-discoveries' do
     verification = File.read(File.join(package, 'references/implementation/verification.md'))
 
-    expect(verification).to include('git_commit', 'test_runs', 'Unit Testing Assessment', 'verification_gap')
+    expect(verification).to include('git_commit', 'test_runs', 'Unit Testing Assessment', 'verification_gap',
+                                    'spec/acceptance/', 'spec/unit/', 'Report missing required Unit Tests as a finding')
     expect(verification).not_to include('file_manifest', 'implementation-discoveries')
   end
 
@@ -191,11 +197,24 @@ RSpec.describe ComprehensionWorkflow::SkillPackage do
     workflow = File.read(File.join(package, workflow_guide))
     refine = File.read(File.join(package, 'references/implementation/refine.md'))
 
+    build_design = File.read(File.join(package, 'references/implementation/build-design.md'))
+
     expect(entry).to include('After human Design Approval, continue through Requirements',
                              'when the developer explicitly chooses Finish')
     expect(workflow).to include('Link the actual source or diff', '**Walkthrough / Explain**', '**Refine**',
-                                '**Finish**', 'Walkthrough guide')
-    expect(refine).to include('Keep the current slice branch and worktree', 'commit-source', 'Independent Verification')
+                                '**Finish**', 'Walkthrough guide', 'build-design.md')
+    expect(refine).to include('Keep the current slice branch and worktree', 'commit-source', 'Independent Verification',
+                              'build-design.md')
+    expect(build_design).to include('Build Design: No structural delta from Approved Design',
+                                    're-read the actual source files',
+                                    'versions/vN/vN.md',
+                                    'Structural Delta', 'Goal & Scope', 'Usage', 'Sketch & Data',
+                                    'Rules & Edge Cases', 'Trade-offs',
+                                    'Never abbreviate, summarize, or omit unchanged sections',
+                                    'external input/configuration example schemas',
+                                    'one-line responsibility comment',
+                                    'spec/acceptance/', 'spec/unit/', 'snake_case',
+                                    'delete any existing `build-design.md`')
   end
 
   it 'uses the same explicitly accepted policy edit after Design Approval and verified refinement' do

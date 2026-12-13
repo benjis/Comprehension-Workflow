@@ -568,6 +568,33 @@ RSpec.describe ComprehensionWorkflow::Artifacts do
     expect(fresh).to include('source' => candidate['source'], 'failed' => 1)
   end
 
+  it 'reports build_design status during Verified Developer Review without blocking finish' do
+    prepare_plan
+    candidate = ready_candidate
+    expect(artifacts.status).not_to have_key('build_design')
+
+    verified = report(candidate, capture(1))
+    artifacts.write("#{base}/verification/1.json", verified)
+
+    pending = artifacts.status.fetch('build_design')
+    expect(pending).to include('status' => 'pending', 'hint' => /build-design\.md/)
+    expect(interaction.fetch('build_design')).to eq(pending)
+
+    build_design_path = File.join(store.root, 'build-design.md')
+    File.write(build_design_path, "# Build Design\n\n- Source Commit SHA: #{'0' * 40}\n")
+    expect(artifacts.status.fetch('build_design')).to include('status' => 'stale', 'path' => 'build-design.md')
+
+    commit = candidate.dig('source', 'commit')
+    File.write(build_design_path, "# Build Design\n\n- Source Commit SHA: `#{commit}`\n")
+    expect(artifacts.status.fetch('build_design')).to eq('status' => 'current', 'path' => 'build-design.md')
+
+    File.delete(build_design_path)
+    expect(artifacts.status.dig('build_design', 'status')).to eq('pending')
+    artifacts.write('completion.json', completion(verified))
+    expect(artifacts.status).to include('action' => 'done')
+    expect(artifacts.status).not_to have_key('build_design')
+  end
+
   it 'directs implementation captures to commit-source and rejects in_progress records' do
     prepare_plan
     in_progress = attempt.merge('status' => 'in_progress', 'source' => candidate_source(1), 'test_runs' => [])
@@ -576,6 +603,25 @@ RSpec.describe ComprehensionWorkflow::Artifacts do
     runner = ComprehensionWorkflow::CommandCapture.new(store)
     expect { runner.run("#{base}/implementation/1/run.log", 'RUN-001', '.', [RbConfig.ruby, '-e', 'exit 0']) }
       .to raise_error(error, /commit-source/)
+  end
+
+  it 'accepts optional structural_decisions on implementation records and rejects malformed entries' do
+    prepare_plan
+    checks = ComprehensionWorkflow::RecordChecks.new(store)
+    decisions = ['Extracted BatchRunner to isolate retry state',
+                 { 'unit' => 'BatchRunner', 'why' => 'Isolate retry state' }]
+
+    expect { ready_candidate(1, attempt.merge('structural_decisions' => 'bad')) }
+      .to raise_error(error, /structural_decisions/)
+    expect { ready_candidate(1, attempt.merge('structural_decisions' => [''])) }
+      .to raise_error(error, /structural_decisions/)
+
+    expect { ready_candidate(1, attempt.merge('structural_decisions' => decisions)) }.not_to raise_error
+    expect(store.record("#{base}/implementation/1.json")).to include('structural_decisions' => decisions)
+
+    empty_decisions = store.record("#{base}/implementation/1.json").merge('structural_decisions' => [])
+    expect(checks.check("#{base}/implementation/1.json", candidate: empty_decisions))
+      .to include('structural_decisions' => [])
   end
 
   it 'preserves setup failure details when a verification suite fails before running any examples' do

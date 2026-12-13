@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require_relative 'interaction_status'
+require_relative 'package_version'
 require_relative 'artifacts'
 require_relative 'personal_policy'
 require_relative 'implementation/git'
@@ -18,7 +19,8 @@ module ComprehensionWorkflow
       'walkthrough' => 'Explain a file, method, selection, commit, diff, or slice.',
       'learn' => 'Propose a reusable Personal Policy preference.',
       'policy' => 'Inspect Personal Policy and its configuration.',
-      'init' => 'Set up optional Personal Policy files.'
+      'init' => 'Set up optional Personal Policy files.',
+      'version' => 'Show the CW package version.'
     }.freeze
     SLICE_COMMANDS = %w[status start resume design refine].freeze
 
@@ -37,6 +39,7 @@ module ComprehensionWorkflow
       raise ArtifactError, 'Unknown CW command. Use cw help.' unless COMMANDS.key?(command)
 
       return { 'commands' => COMMANDS } if command == 'help'
+      return { 'route' => 'version', 'version' => PackageVersion.read } if command == 'version'
       return side_action(command, arguments) unless SLICE_COMMANDS.include?(command)
 
       status = selection(command)
