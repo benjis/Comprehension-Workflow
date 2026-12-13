@@ -173,9 +173,12 @@ RSpec.describe ComprehensionWorkflow::SkillPackage do
     preparation = File.read(File.join(package, 'references/implementation/test-preparation.md'))
     commit_gate = File.read(File.join(package, 'references/implementation/commit-gate.md'))
 
-    expect(preparation).to include('before implementing the corresponding behavior', 'in one write')
+    expect(preparation).to include('before implementing the corresponding behavior', 'in one write',
+                                   'spec/acceptance/')
     expect(implementation).to include('Acceptance Tests', 'Unit Tests', 'RED', 'GREEN', 'REFACTOR', 'commit-source',
-                                      'structural_decisions', 'build-design.md')
+                                      'structural_decisions', 'build-design.md',
+                                      'spec/acceptance/', 'spec/unit/', 'Data.define',
+                                      'Never couple unit tests to `private` methods')
     expect(commit_gate).to include('git_commit', 'test_commands', 'In one atomic step')
     expect(commit_gate).not_to include('file_manifest')
   end
@@ -183,7 +186,8 @@ RSpec.describe ComprehensionWorkflow::SkillPackage do
   it 'verifies git_commit source, test_runs, and summary without implementation-discoveries' do
     verification = File.read(File.join(package, 'references/implementation/verification.md'))
 
-    expect(verification).to include('git_commit', 'test_runs', 'Unit Testing Assessment', 'verification_gap')
+    expect(verification).to include('git_commit', 'test_runs', 'Unit Testing Assessment', 'verification_gap',
+                                    'spec/acceptance/', 'spec/unit/', 'Report missing required Unit Tests as a finding')
     expect(verification).not_to include('file_manifest', 'implementation-discoveries')
   end
 
@@ -202,7 +206,11 @@ RSpec.describe ComprehensionWorkflow::SkillPackage do
                               'build-design.md')
     expect(build_design).to include('Build Design: No structural delta from Approved Design',
                                     're-read the actual source files',
-                                    'Structural Delta', 'Updated Sketch & Data', 'snake_case',
+                                    'versions/vN/vN.md',
+                                    'Structural Delta', 'Goal & Scope', 'Usage', 'Sketch & Data',
+                                    'Rules & Edge Cases', 'Trade-offs',
+                                    'Never abbreviate, summarize, or omit unchanged sections',
+                                    'spec/acceptance/', 'spec/unit/', 'snake_case',
                                     'delete any existing `build-design.md`')
   end
 

@@ -138,7 +138,35 @@ module ComprehensionWorkflow
       end
       return state('verification', 'verify', version, fields) unless report
 
+      fields['build_design'] = build_design_status(implementation)
       state('verification', 'record_completion', version, fields)
+    end
+
+    def build_design_status(implementation)
+      unless store.exist?('build-design.md')
+        return {
+          'status' => 'pending',
+          'hint' => 'Before presenting Verified Review, check references/implementation/build-design.md ' \
+                    'for structural delta and either write build-design.md or note ' \
+                    "'Build Design: No structural delta from Approved Design'."
+        }
+      end
+
+      expected = implementation.dig('source', 'commit')
+      recorded = recorded_build_design_commit
+      if expected && recorded && expected.casecmp?(recorded)
+        return { 'status' => 'current', 'path' => 'build-design.md' }
+      end
+
+      {
+        'status' => 'stale', 'path' => 'build-design.md',
+        'hint' => 'build-design.md Source Commit is stale. Re-read the verified git_commit source and ' \
+                  'update or remove build-design.md per references/implementation/build-design.md.'
+      }
+    end
+
+    def recorded_build_design_commit
+      store.read('build-design.md')[/Source Commit[^\r\n]*?\b([0-9a-f]{40}|[0-9a-f]{64})\b/i, 1]
     end
 
     def latest_report(base, implementation)

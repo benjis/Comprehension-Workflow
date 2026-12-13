@@ -1,10 +1,11 @@
-# Build Design (As-Built Snapshot)
+# Build Design (Standalone As-Built Design)
 
-Keep `versions/vN/vN.md` (the **Approved Design**) immutable for Independent Verification. When the verified implementation introduces internal structure beyond the Approved Design, produce a compact as-built snapshot (`build-design.md`) to close the mental-model gap during Verified Review and team Code Review.
+Keep `versions/vN/vN.md` (the **Approved Design**) immutable for Independent Verification. When the verified implementation introduces internal structure beyond the Approved Design, produce a complete, standalone as-built design (`build-design.md`) by merging the full `Approved Design` (`versions/vN/vN.md`) with the verified structural delta and current source facts. Readers (such as PR or Code Reviewers) must be able to understand the full design from `build-design.md` alone without opening `vN.md`.
 
 ## When to generate or update
 
 - **Trigger timing**: Run only **after** Independent Verification returns `conformant` and **before** presenting [Verified Implementation Review](../implementation-workflow.md#verified-implementation-review). Never write `build-design.md` during Implementation or TDD.
+- **Status check**: During Verified Developer Review (`verification / record_completion`), `comprehension-artifacts status` reports `build_design` as `pending`, `stale`, or `current` so you can tell whether `build-design.md` still needs to be generated, refreshed, or removed. (`pending` does not block `finish` when there is no structural delta.)
 - **On-demand (prevent redundancy)**:
   - Generate `.comprehension-workflow/implementation-slices/<slice-id>/build-design.md` only when the verified implementation has a **structural delta** from the Approved Design (new internal classes or modules, or a changed core collaboration chain or interface).
   - If the implementation matches the Approved Design with no structural delta, do **not** create `build-design.md`; instead, note `Build Design: No structural delta from Approved Design` in Verified Review.
@@ -18,15 +19,20 @@ Before writing or updating `build-design.md`, **re-read the actual source files 
 
 ## Format and granularity
 
-Match the conciseness and scale of the [Design Standard](../design/standard.md):
+Base `build-design.md` on the full text of the active **Approved Design** (`versions/vN/vN.md`), merged with the verified implementation/refinement state and following the [Design Standard](../design/standard.md):
 
-- **Metadata header**:
-  - `Approved Design`: `<version>` (for example, `v1`)
-  - `Source Commit`: `<full git_commit SHA>`
-- **Structural Delta**: A concise table listing each added or adjusted internal class/module, its one-line responsibility, and why it was split (incorporating `structural_decisions` from `implementation/<n>.json`).
-- **Updated Sketch & Data**:
-  - An updated Mermaid collaboration diagram following the Mermaid syntax rules in [Design Standard](../design/standard.md#mermaid-syntax-rules): prefixed `snake_case` node IDs (never bare reserved keywords such as `call`, `end`, `class`, `click`, `style`, `subgraph`) and double-quoted display labels (for example, `step_call["ContactImporter#call"]`).
-  - A compact class/module skeleton showing **only** public and core collaboration method signatures. Never include private helpers or method bodies.
+1. **Metadata header**:
+   - `Approved Design`: `<version>` (for example, `v1`)
+   - `Source Commit`: `<full git_commit SHA>`
+2. **`## Structural Delta`** *(immediately after the metadata header)*:
+   - A concise table listing each added or adjusted internal class or module, its one-line responsibility, and why it was split (incorporating `structural_decisions` from `implementation/<n>.json`), so reviewers familiar with `vN.md` can spot the delta at a glance.
+3. **Full `Approved Design` body sections (updated to the as-built state)**:
+   - **`## Goal & Scope`**, **`## Usage`**, and **`## Rules & Edge Cases`**: **Preserve the full `Approved Design` text verbatim** (unless implementation or refinement genuinely changed a rule). **Never abbreviate, summarize, or omit unchanged sections.**
+   - **`## Sketch & Data`**: Keep the original input/configuration example schemas, and update all of the following to reflect the actual state at the final verified `git_commit`:
+     - **Mermaid collaboration diagram**: Follow the Mermaid syntax rules in [Design Standard](../design/standard.md#mermaid-syntax-rules) — prefixed `snake_case` node IDs (never bare reserved keywords such as `call`, `end`, `class`, `click`, `style`, `subgraph`) and double-quoted display labels (for example, `step_call["ContactImporter#call"]`).
+     - **Class/module skeleton**: Show **only** public and core collaboration method signatures. Never include `private` helpers or method bodies.
+     - **Primary file layout**: Update the file layout to include all newly added or split source files as well as `spec/acceptance/` and `spec/unit/` test files.
+   - **`## Trade-offs`**: Preserve the original text verbatim, and append any new architectural trade-offs introduced during implementation.
 
 ## Chat presentation
 

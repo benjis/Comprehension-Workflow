@@ -85,7 +85,7 @@ module ComprehensionWorkflow
         'mode' => mode, 'next' => ACTIONS.fetch(@action), 'actions' => actions(refinement), 'refinement' => refinement,
         'phases' => self.class.progress(block&.fetch('phase', nil) || @phase, 'unknown'),
         'references' => references, 'source' => source, 'verification' => verification(report),
-        'blocker' => blocker(block, report)
+        'build_design' => @state['build_design'], 'blocker' => blocker(block, report)
       }.compact
     end
 

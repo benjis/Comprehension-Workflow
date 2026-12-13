@@ -14,7 +14,12 @@ Implement the Approved Design and preserve the approved contracts. Keep behavior
 
 ## Test-driven development
 
-Follow TDD for both test levels: **Acceptance Tests** cover observable behavior from the Approved Design, and **Unit Tests** cover independently testable component behavior and edge cases.
+Follow TDD with clear separation between **Acceptance Tests** and **Unit Tests**:
+
+- **Acceptance Tests** (for example, `spec/acceptance/` in Ruby projects): cover `BR-*` behavioral requirements end-to-end from the outer public entry point.
+- **Unit Tests** (for example, `spec/unit/` in Ruby projects): map 1-to-1 to behavioral classes/modules under `lib/`, testing isolated, in-memory behavior and avoiding unnecessary disk I/O.
+- **Mandatory unit tests for new or split classes/modules**: whenever you create or split out any class or module that contains behavior (excluding pure methodless value objects such as bare `Data.define` or `Struct`), you **must** create its corresponding Unit Test file.
+- **Public interface only**: exercise **public** methods with fine-grained inputs covering happy paths, boundary cases, and internal error branches. Never couple unit tests to `private` methods (for example, via `send`).
 
 1. **RED.** Before changing production behavior for a small increment, run the relevant prepared Acceptance Tests and write/run a small batch of Unit Tests. Confirm a relevant assertion fails because the expected behavior is missing or wrong (a setup or syntax failure is not RED).
 2. **GREEN.** Implement the smallest change that satisfies the tests and preserves approved contracts, then rerun the Unit Tests and selected Acceptance Tests.

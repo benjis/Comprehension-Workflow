@@ -2,7 +2,8 @@
 
 ## Unreleased
 
-- **Build Design (`build-design.md`) snapshot**: Added optional `structural_decisions` on `implementation/<n>.json` and on-demand `build-design.md` generation after `conformant` Independent Verification (updated or removed on `refine` if structural delta is eliminated).
+- **Build Design (`build-design.md`) standalone as-built design & `status` hints**: Upgraded `build-design.md` from a delta-only snapshot to a complete, standalone as-built design merged from the full `Approved Design` (`versions/vN/vN.md`) plus the `Structural Delta`, updated `Sketch & Data` (Mermaid collaboration diagram, public/core skeleton, and source/test file layout), and verbatim unchanged sections (`Goal & Scope`, `Usage`, `Rules & Edge Cases`, `Trade-offs`). Added optional `structural_decisions` on `implementation/<n>.json`, on-demand `build-design.md` generation after `conformant` Independent Verification (updated or removed on `refine` if structural delta is eliminated), and real-time `build_design` status hints (`pending`, `stale`, `current`) in `comprehension-artifacts status` and `interact status` during Verified Developer Review without blocking `finish`.
+- **Mandatory Acceptance / Unit Test layering**: Enforced clear separation between Acceptance Tests (`spec/acceptance/`) and Unit Tests (`spec/unit/`), required public-interface-only Unit Tests for every newly created or split behavioral class/module (excluding pure methodless `Data.define`/`Struct` value objects), and required Independent Verification to report missing Unit Tests as findings.
 - **`cw version` command**: Added `version` to `cw` / `cw-dev` interactive commands and allowed pre-release suffixes (such as `0.6.1-dev`) in `VERSION`.
 - **Documentation**: Restored dedicated `Installation` sections in `README.md` and `README.zh-CN.md`.
 

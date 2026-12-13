@@ -568,6 +568,33 @@ RSpec.describe ComprehensionWorkflow::Artifacts do
     expect(fresh).to include('source' => candidate['source'], 'failed' => 1)
   end
 
+  it 'reports build_design status during Verified Developer Review without blocking finish' do
+    prepare_plan
+    candidate = ready_candidate
+    expect(artifacts.status).not_to have_key('build_design')
+
+    verified = report(candidate, capture(1))
+    artifacts.write("#{base}/verification/1.json", verified)
+
+    pending = artifacts.status.fetch('build_design')
+    expect(pending).to include('status' => 'pending', 'hint' => /build-design\.md/)
+    expect(interaction.fetch('build_design')).to eq(pending)
+
+    build_design_path = File.join(store.root, 'build-design.md')
+    File.write(build_design_path, "# Build Design\n\n- Source Commit SHA: #{'0' * 40}\n")
+    expect(artifacts.status.fetch('build_design')).to include('status' => 'stale', 'path' => 'build-design.md')
+
+    commit = candidate.dig('source', 'commit')
+    File.write(build_design_path, "# Build Design\n\n- Source Commit SHA: `#{commit}`\n")
+    expect(artifacts.status.fetch('build_design')).to eq('status' => 'current', 'path' => 'build-design.md')
+
+    File.delete(build_design_path)
+    expect(artifacts.status.dig('build_design', 'status')).to eq('pending')
+    artifacts.write('completion.json', completion(verified))
+    expect(artifacts.status).to include('action' => 'done')
+    expect(artifacts.status).not_to have_key('build_design')
+  end
+
   it 'directs implementation captures to commit-source and rejects in_progress records' do
     prepare_plan
     in_progress = attempt.merge('status' => 'in_progress', 'source' => candidate_source(1), 'test_runs' => [])
