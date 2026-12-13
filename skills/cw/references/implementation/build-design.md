@@ -28,9 +28,9 @@ Base `build-design.md` on the full text of the active **Approved Design** (`vers
    - A concise table listing each added or adjusted internal class or module, its one-line responsibility, and why it was split (incorporating `structural_decisions` from `implementation/<n>.json`), so reviewers familiar with `vN.md` can spot the delta at a glance.
 3. **Full `Approved Design` body sections (updated to the as-built state)**:
    - **`## Goal & Scope`**, **`## Usage`**, and **`## Rules & Edge Cases`**: **Preserve the full `Approved Design` text verbatim** (unless implementation or refinement genuinely changed a rule). **Never abbreviate, summarize, or omit unchanged sections.**
-   - **`## Sketch & Data`**: Keep the original input/configuration example schemas, and update all of the following to reflect the actual state at the final verified `git_commit`:
+   - **`## Sketch & Data`**: Keep or synchronize the external input/configuration example schemas to match the final verified implementation, and update all of the following to reflect the actual state at the final verified `git_commit`:
      - **Mermaid collaboration diagram**: Follow the Mermaid syntax rules in [Design Standard](../design/standard.md#mermaid-syntax-rules) — prefixed `snake_case` node IDs (never bare reserved keywords such as `call`, `end`, `class`, `click`, `style`, `subgraph`) and double-quoted display labels (for example, `step_call["ContactImporter#call"]`).
-     - **Class/module skeleton**: Show **only** public and core collaboration method signatures. Never include `private` helpers or method bodies.
+     - **Class/module skeleton**: Show **only** public and core collaboration method signatures (including newly added or split internal collaborator class methods). Every listed public and core collaboration method **must** include a concise one-line responsibility comment rather than bare method signatures. Never include `private` helpers or method bodies.
      - **Primary file layout**: Update the file layout to include all newly added or split source files as well as `spec/acceptance/` and `spec/unit/` test files.
    - **`## Trade-offs`**: Preserve the original text verbatim, and append any new architectural trade-offs introduced during implementation.
 

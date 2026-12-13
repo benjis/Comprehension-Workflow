@@ -131,7 +131,8 @@ RSpec.describe ComprehensionWorkflow::SkillPackage do
     expect(files.fetch('references/design/design.md')).to include('](standard.md)', '](review.md)')
     expect(files.fetch('references/design/standard.md'))
       .to include('Goal & Scope', 'Usage', 'Sketch & Data', 'Rules & Edge Cases', 'Trade-offs',
-                  'Mermaid call-chain diagram', 'Mermaid Syntax Rules', 'snake_case')
+                  'Mermaid call-chain diagram', 'Mermaid Syntax Rules', 'snake_case',
+                  'minimal example schema', 'one-line responsibility comment')
   end
 
   it 'ships the five-section draft template and Markdown review contract' do
@@ -210,6 +211,8 @@ RSpec.describe ComprehensionWorkflow::SkillPackage do
                                     'Structural Delta', 'Goal & Scope', 'Usage', 'Sketch & Data',
                                     'Rules & Edge Cases', 'Trade-offs',
                                     'Never abbreviate, summarize, or omit unchanged sections',
+                                    'external input/configuration example schemas',
+                                    'one-line responsibility comment',
                                     'spec/acceptance/', 'spec/unit/', 'snake_case',
                                     'delete any existing `build-design.md`')
   end

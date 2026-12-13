@@ -22,7 +22,11 @@ flowchart LR
 ```
 
 ```text
-# Core types / methods (names, signatures, and one-line responsibilities only — no method bodies or premature private helpers)
+# Optional minimal external input/configuration example schema (required when the slice reads YAML/JSON config or external API input)
+```
+
+```text
+# Core types / methods: every public and core collaboration method must include a concise one-line responsibility comment (no method bodies or premature private helpers)
 ```
 
 ## Rules & Edge Cases
