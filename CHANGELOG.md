@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.6.1
 
 - **Design & Build Design `Sketch & Data` enhancements**: Required minimal external input/configuration example schemas when slices involve YAML/JSON config or external API input, and required concise one-line responsibility comments on every public and core collaboration method in both initial Design Drafts and `build-design.md` skeletons.
 - **Build Design (`build-design.md`) standalone as-built design & `status` hints**: Upgraded `build-design.md` from a delta-only snapshot to a complete, standalone as-built design merged from the full `Approved Design` (`versions/vN/vN.md`) plus the `Structural Delta`, updated `Sketch & Data` (Mermaid collaboration diagram, public/core skeleton, and source/test file layout), and verbatim unchanged sections (`Goal & Scope`, `Usage`, `Rules & Edge Cases`, `Trade-offs`). Added optional `structural_decisions` on `implementation/<n>.json`, on-demand `build-design.md` generation after `conformant` Independent Verification (updated or removed on `refine` if structural delta is eliminated), and real-time `build_design` status hints (`pending`, `stale`, `current`) in `comprehension-artifacts status` and `interact status` during Verified Developer Review without blocking `finish`.
