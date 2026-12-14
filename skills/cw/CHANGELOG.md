@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.2
+
+- **DeepSeek Harness (DSH) minimal plugin wrapper**: Added `package.json` (`dsh-comprehension-workflow`), `cordis.patch.yml`, and `lib/index.js` so Comprehension Workflow can be loaded as a DSH plugin, mounting `skills/cw` (symlink with copy fallback) with lifecycle cleanup and a non-blocking Ruby 3.3+ startup check. No breaking changes to the core workflow.
+
 ## 0.6.1
 
 - **Design & Build Design `Sketch & Data` enhancements**: Required minimal external input/configuration example schemas when slices involve YAML/JSON config or external API input, and required concise one-line responsibility comments on every public and core collaboration method in both initial Design Drafts and `build-design.md` skeletons.
