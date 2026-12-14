@@ -164,8 +164,13 @@ npx skills add benjis/Comprehension-Workflow --skill cw
 
 - **全局安装**（跨项目可用）：`npx skills add benjis/Comprehension-Workflow --skill cw --global`
 - **指定特定 Agent**（如 `codex`、`claude-code`、`opencode`）：`npx skills add benjis/Comprehension-Workflow --skill cw --agent codex`
-- **锁定到某个发布版本 Tag**：`npx skills add benjis/Comprehension-Workflow@v0.6.1 --skill cw`
+- **锁定到某个发布版本 Tag**：`npx skills add benjis/Comprehension-Workflow@v0.6.2 --skill cw`
 - **从本地仓库安装**：`npx skills add /path/to/Comprehension-Workflow --skill cw`
+
+### DeepSeek Harness (DSH)
+
+- **CLI 安装**：`dsh plugin add dsh-comprehension-workflow`
+- **DSH Desktop 安装**：前往 **Settings → Plugins → Add plugin**，输入 `dsh-comprehension-workflow` 即可安装。
 
 安装完成后请开启新的 Agent 会话，可运行 `cw version` 确认当前已安装版本。
 
