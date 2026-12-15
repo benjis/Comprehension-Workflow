@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.3-dev1
+
+- **Design Phase presentation & cognitive-load refinement**: Updated the Design Standard, draft template, authoring/review/as-built guides, and starter personal policy with a **Mental Model → Markdown Presentation** mapping table, conditional/purpose-fit Mermaid diagram rules (forbidding redundant linear flowcharts), compact `Rules & Edge Cases` contract tables, `Trade-offs` decision tables that explicitly surface implicit behavioral decisions (with `> [!IMPORTANT]` callouts when critical), and `<details>` progressive disclosure.
+- **Agent round-trip & latency optimizations (Quick Wins)**: Inlined the `interact` CLI invocation in `cw.md` (`SKILL.md`), auto-included `diff` in `draft` stdout for `v2+`, preloaded `walkthrough` personal policy in `interact walkthrough`, removed redundant `resume` CLI calls after `interact resume`/`design`, and added runtime-resolved `next_guides` paths to `interact`, `create`, `approve`, and `write` outputs.
+
 ## 0.6.2
 
 - **DeepSeek Harness (DSH) minimal plugin wrapper**: Added `package.json` (`dsh-comprehension-workflow`), `cordis.patch.yml`, and `lib/index.js` so Comprehension Workflow can be loaded as a DSH plugin, mounting `skills/cw` (symlink with copy fallback) with lifecycle cleanup and a non-blocking Ruby 3.3+ startup check. No breaking changes to the core workflow.
