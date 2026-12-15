@@ -5,9 +5,9 @@ require 'optparse'
 require_relative '../lib/comprehension_workflow/package_version'
 require_relative '../lib/comprehension_workflow/artifacts'
 require_relative '../lib/comprehension_workflow/guide_paths'
-require_relative '../lib/comprehension_workflow/unique_json_object'
+require_relative '../lib/comprehension_workflow/record_fields'
 require_relative '../lib/comprehension_workflow/implementation/commit_gate'
-require_relative '../lib/comprehension_workflow/personal_policy_command'
+require_relative '../lib/comprehension_workflow/policy/command'
 require_relative '../lib/comprehension_workflow/interaction'
 
 module ComprehensionWorkflow
@@ -74,7 +74,7 @@ module ComprehensionWorkflow
 
     def personal_policy(project, slice, args)
       store = ArtifactStore.new(project, slice) if slice
-      PersonalPolicyCommand.new(store, project:).run(args)
+      Policy::Command.new(store, project:).run(args)
     end
 
     def print_version
@@ -148,7 +148,7 @@ module ComprehensionWorkflow
       extra['next_guides'] = guides unless guides.empty?
       if %w[design requirement_extraction implementation].include?(phase)
         policy_phase = phase == 'design' ? 'design' : 'implementation'
-        extra['loaded_policies'] = PersonalPolicy.new(artifacts.store.project).loaded_paths(
+        extra['loaded_policies'] = Policy::Store.new(artifacts.store.project).loaded_paths(
           policy_phase, all_languages: policy_phase == 'implementation'
         )
       end
@@ -179,7 +179,7 @@ module ComprehensionWorkflow
               'Use capture OUTPUT_PATH EVIDENCE_ID CWD [--source JSON_FILE] -- EXECUTABLE [ARGS]'
       end
 
-      CommandCapture.new(artifacts.store).run(output, id, cwd, args, source: source)
+      Implementation::CommandCapture.new(artifacts.store).run(output, id, cwd, args, source: source)
     end
 
     def input(filename)

@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-require_relative '../../lib/comprehension_workflow/artifact_error'
+require_relative '../../lib/comprehension_workflow/record_fields'
 require_relative '../../lib/comprehension_workflow/design/version'
 
 RSpec.describe ComprehensionWorkflow::Design::Version do

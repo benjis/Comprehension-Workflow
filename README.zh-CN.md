@@ -64,7 +64,7 @@ Comprehension Workflow 专注于**从“清晰的小切片”到“已验证、�
 - **持久化个人偏好**：策略以纯 Markdown 文件存放在 `~/.config/comprehension-workflow/`（支持通过环境变量 `CW_PERSONAL_POLICY_DIR` 自定义目录；未配置时使用内置默认标准）。运行 `cw init` 即可初始化默认策略文件，同一台机器上的后续会话会自动加载。
 - **在开发中持续沉淀（`cw learn`）**：当你在设计审查、代码审阅或导读中发现任何可复用的偏好或教训，只需一句 `cw learn 从上面的反馈中学习`，CW 就会提炼出精确的策略变更 diff 提案；**只有当你明确确认接受后**，策略文件才会被更新，并从下一个切片开始自动生效。
 
-详细说明参见[策略指南](skill/references/personal-comprehension-policy.md)与[示例](examples/personal-comprehension-policy/README.md)。
+详细说明参见[策略指南](skill/references/personal-comprehension-policy.md)。
 
 ### 4. 按需源码导读（On-Demand Walkthrough）
 

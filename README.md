@@ -64,7 +64,7 @@ Most agent skills are static prompts that drift out of sync with your engineerin
 - **Persistent personal preferences**: Policies live as plain Markdown files in `~/.config/comprehension-workflow/` (overridable via `CW_PERSONAL_POLICY_DIR`; built-in defaults apply when unconfigured). Run `cw init` to scaffold default policy files, and future sessions on the same machine will pick them up automatically.
 - **Learn as you build (`cw learn`)**: Whenever a design review, code review, or walkthrough surfaces a reusable preference or lesson, run `cw learn` to distill it into a targeted diff proposal. Policy files are **only updated after you explicitly accept the proposal**, and the new rule takes effect automatically from the next slice onward.
 
-See the [Policy Guide](skill/references/personal-comprehension-policy.md) and [Examples](examples/personal-comprehension-policy/README.md) for details.
+See the [Policy Guide](skill/references/personal-comprehension-policy.md) for details.
 
 ### 4. On-Demand Code Walkthroughs
 

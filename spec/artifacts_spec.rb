@@ -119,7 +119,7 @@ RSpec.describe ComprehensionWorkflow::Artifacts do
 
   def capture(number = 1, argv = [RbConfig.ruby, '-S', 'rspec', 'spec/example_spec.rb'])
     output = "#{base}/verification/#{number}/run.log"
-    ComprehensionWorkflow::CommandCapture.new(store).run(output, 'RUN-001', '.', argv)
+    ComprehensionWorkflow::Implementation::CommandCapture.new(store).run(output, 'RUN-001', '.', argv)
   end
 
   def completion(verification, number = 1)
@@ -562,7 +562,7 @@ RSpec.describe ComprehensionWorkflow::Artifacts do
       .to raise_error(error, /evidence source/)
     expect { artifacts.write('completion.json', completion(stale_report)) }.to raise_error(error)
     expect(store).not_to be_exist('completion.json')
-    fresh = ComprehensionWorkflow::CommandCapture.new(store).run(
+    fresh = ComprehensionWorkflow::Implementation::CommandCapture.new(store).run(
       "#{base}/verification/1/fresh.log", 'RUN-002', '.', [RbConfig.ruby, '-S', 'rspec', 'spec/example_spec.rb']
     )
     expect(fresh).to include('source' => candidate['source'], 'failed' => 1)
@@ -600,7 +600,7 @@ RSpec.describe ComprehensionWorkflow::Artifacts do
     in_progress = attempt.merge('status' => 'in_progress', 'source' => candidate_source(1), 'test_runs' => [])
     expect { artifacts.write("#{base}/implementation/1.json", in_progress) }
       .to raise_error(error, /ready_for_verification/)
-    runner = ComprehensionWorkflow::CommandCapture.new(store)
+    runner = ComprehensionWorkflow::Implementation::CommandCapture.new(store)
     expect { runner.run("#{base}/implementation/1/run.log", 'RUN-001', '.', [RbConfig.ruby, '-e', 'exit 0']) }
       .to raise_error(error, /commit-source/)
   end
@@ -630,7 +630,7 @@ RSpec.describe ComprehensionWorkflow::Artifacts do
     ready_candidate
     command = [RbConfig.ruby, '-S', 'rspec', 'spec/example_spec.rb']
     output = "#{base}/verification/1/setup.log"
-    run = ComprehensionWorkflow::CommandCapture.new(store).run(output, 'RUN-001', '.', command)
+    run = ComprehensionWorkflow::Implementation::CommandCapture.new(store).run(output, 'RUN-001', '.', command)
 
     expect(run.fetch('exit_code')).not_to eq(0)
     expect(store.read(output)).to include('LoadError', 'missing_selection_fixture', '0 examples')
@@ -648,7 +648,7 @@ RSpec.describe ComprehensionWorkflow::Artifacts do
 
     output = "#{base}/verification/1/changes-source.log"
     command = [RbConfig.ruby, '-e', 'File.write("spec/example_spec.rb", "changed during capture")']
-    runner = ComprehensionWorkflow::CommandCapture.new(store)
+    runner = ComprehensionWorkflow::Implementation::CommandCapture.new(store)
     expect { runner.run(output, 'RUN-002', '.', command) }.to raise_error(error, /current workspace/)
     expect(store).not_to be_exist(output)
     expect(store).not_to be_exist("#{output}.run.json")

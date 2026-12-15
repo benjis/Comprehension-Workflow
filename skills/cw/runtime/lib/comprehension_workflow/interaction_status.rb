@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 require_relative 'guide_paths'
-require_relative 'personal_policy'
+require_relative 'policy/store'
 
 module ComprehensionWorkflow
   # Presents the controller's result in developer-facing language.
@@ -104,7 +104,7 @@ module ComprehensionWorkflow
       phase = @state.fetch('phase')
       return unless %w[design implementation].include?(phase)
 
-      PersonalPolicy.new(@store.project).loaded_paths(phase, all_languages: phase == 'implementation')
+      Policy::Store.new(@store.project).loaded_paths(phase, all_languages: phase == 'implementation')
     end
 
     def checked_references

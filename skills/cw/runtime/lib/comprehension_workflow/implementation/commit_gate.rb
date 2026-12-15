@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 require 'json'
-require_relative '../command_capture'
+require_relative 'command_capture'
 require_relative '../record_fields'
 require_relative 'git'
 

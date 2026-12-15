@@ -12,7 +12,6 @@ RSpec.describe 'personal-policy' do
   let(:package) { File.join(@workspace, 'personal preferences') }
   let(:policy_home) { File.join(@workspace, 'home') }
   let(:default_package) { File.join(policy_home, '.config/comprehension-workflow') }
-  let(:starter) { File.expand_path('../examples/personal-comprehension-policy', __dir__) }
 
   around do |example|
     Dir.mktmpdir('cw-personal-policy') do |workspace|
@@ -119,10 +118,14 @@ RSpec.describe 'personal-policy' do
     expect(Dir.children(project)).to be_empty
   end
 
-  it 'loads the starter package through the public skill launcher' do
+  it 'loads a configured policy package through the public skill launcher' do
+    write_policy('design', "# Design\nPrefer compact tables.\n")
+    impl_rule = "# Implementation\nFor a simple formatter, prefer a direct return value.\n"
+    write_policy('implementation', impl_rule)
+    write_policy('ruby', "# Ruby\nPrefer explicit business branches.\n")
     executable = File.expand_path('../skills/cw/runtime/bin/comprehension-artifacts', __dir__)
-    design = selected('design', directory: starter, executable:)
-    implementation = selected('implementation', 'ruby', directory: starter, executable:)
+    design = selected('design', directory: package, executable:)
+    implementation = selected('implementation', 'ruby', directory: package, executable:)
 
     expect(design.map { |file| File.basename(file.fetch('path')) }).to eq(['design.md'])
     expect(implementation.map { |file| File.basename(file.fetch('path')) }).to eq(%w[implementation.md ruby.md])

@@ -26,7 +26,7 @@ module ComprehensionWorkflow
     def initialize(store)
       @store = store
       @source = Implementation::SourceIdentity.new(store)
-      @evidence = EvidenceChecks.new(store)
+      @evidence = Implementation::EvidenceChecks.new(store)
     end
 
     # @param path [String] relative path of a supported JSON artifact

@@ -4,7 +4,7 @@ require_relative 'interaction_status'
 require_relative 'guide_paths'
 require_relative 'package_version'
 require_relative 'artifacts'
-require_relative 'personal_policy'
+require_relative 'policy/store'
 require_relative 'implementation/git'
 
 module ComprehensionWorkflow
@@ -60,13 +60,13 @@ module ComprehensionWorkflow
 
     def route_policies(route)
       case route
-      when 'start' then PersonalPolicy.new(@project).loaded_paths('design')
-      when 'refine' then PersonalPolicy.new(@project).loaded_paths('implementation', all_languages: true)
+      when 'start' then Policy::Store.new(@project).loaded_paths('design')
+      when 'refine' then Policy::Store.new(@project).loaded_paths('implementation', all_languages: true)
       end
     end
 
     def side_action(command, arguments)
-      policy = PersonalPolicy.new(@project)
+      policy = Policy::Store.new(@project)
       report = case command
                when 'walkthrough' then policy.report('walkthrough')
                when 'policy' then policy.report(*arguments)
