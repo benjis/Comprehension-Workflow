@@ -84,7 +84,10 @@ RSpec.describe 'CW interaction commands' do
     expect(status.fetch('slices').map { |entry| entry.fetch('slice_id') }).to eq(%w[first-order second-order])
     expect(route('status', slice: 'second-order')).to include('current' => 'Design Review')
     expect(route('design', slice: 'first-order')).to include('route' => 'design')
-    expect(route('walkthrough', 'Order#show')).to include('route' => 'walkthrough', 'arguments' => ['Order#show'])
+    walkthrough = route('walkthrough', 'Order#show')
+    expect(walkthrough).to include('route' => 'walkthrough', 'arguments' => ['Order#show'])
+    expect(walkthrough.fetch('policy')).to include('configured' => false, 'rules' => [])
+    expect(walkthrough.fetch('next_guides')).to all(satisfy { |path| File.file?(path) })
   end
 
   it 'reports an integrity error without advancing or rewriting a damaged slice' do

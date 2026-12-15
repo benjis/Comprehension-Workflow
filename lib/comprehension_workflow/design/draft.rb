@@ -2,6 +2,7 @@
 
 require 'digest'
 require_relative '../record_fields'
+require_relative 'diff'
 require_relative 'version'
 
 module ComprehensionWorkflow
@@ -20,14 +21,16 @@ module ComprehensionWorkflow
       end
 
       # @param bytes [String] UTF-8 Markdown content
-      # @return [Hash] design identity plus absolute_path
+      # @return [Hash] design identity, absolute_path, and unified diff for v2+
       def run(bytes)
         @store.synchronize do
           @recovery.validate!
           version = target_version(bytes)
           path = @store.checked_draft_path(version, bytes)
           @store.save(path, bytes) unless @store.exist?(path)
-          @store.design(version).merge('absolute_path' => @store.path(path))
+          result = @store.design(version).merge('absolute_path' => @store.path(path))
+          result['diff'] = Diff.new(@store, @recovery).run if version != 'v1' && @store.versions.size >= 2
+          result
         end
       end
 

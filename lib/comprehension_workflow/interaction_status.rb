@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require_relative 'guide_paths'
+
 module ComprehensionWorkflow
   # Presents the controller's result in developer-facing language.
   class InteractionStatus
@@ -85,11 +87,17 @@ module ComprehensionWorkflow
         'mode' => mode, 'next' => ACTIONS.fetch(@action), 'actions' => actions(refinement), 'refinement' => refinement,
         'phases' => self.class.progress(block&.fetch('phase', nil) || @phase, 'unknown'),
         'references' => references, 'source' => source, 'verification' => verification(report),
-        'build_design' => @state['build_design'], 'blocker' => blocker(block, report)
+        'build_design' => @state['build_design'], 'blocker' => blocker(block, report),
+        'next_guides' => next_guides
       }.compact
     end
 
     private
+
+    def next_guides
+      guides = GuidePaths.new.for_state(@state.fetch('phase'), @action)
+      guides unless guides.empty?
+    end
 
     def checked_references
       references = @state.slice(*REFERENCE_FIELDS).compact

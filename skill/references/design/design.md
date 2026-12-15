@@ -16,6 +16,5 @@ Before drafting or revising, run `personal-policy design` using the [Personal Co
 
 1. Read the saved decision (`feedback` in `resume`) or `design-defect.json` (`design_defect` in `resume`), and open the referenced `versions/vN/vN.md`.
 2. Apply the requested changes directly to the Markdown draft while preserving unchanged approved behavior. Keep **Sketch & Data** free of method body implementations and premature private helpers.
-3. Save the revised draft with the `draft` command to produce `versions/v(N+1)/v(N+1).md`.
-4. **Immediately run the `diff` CLI command** (`diff` with no arguments compares `vN` and `v(N+1)`). Never hand-write a summary in place of running `diff`.
-5. Present the revision in [Design Review](review.md) with the exact diff output, a 3-sentence summary, and the optional editor diff command.
+3. Save the revised draft with the `draft` command to produce `versions/v(N+1)/v(N+1).md`. For `v2` and later, `draft` automatically includes `diff` (containing `diff` and `editor_command`) in its output — only run `diff` separately when comparing custom versions.
+4. Present the revision in [Design Review](review.md) with the exact diff output, a 3-sentence summary, and the optional editor diff command.

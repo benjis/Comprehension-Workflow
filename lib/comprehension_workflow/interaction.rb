@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require_relative 'interaction_status'
+require_relative 'guide_paths'
 require_relative 'package_version'
 require_relative 'artifacts'
 require_relative 'personal_policy'
@@ -46,7 +47,9 @@ module ComprehensionWorkflow
       return status if command == 'status' || status['route'] == 'select'
 
       route = workflow_route(command, status)
+      guides = GuidePaths.new.for_route(route)
       status.merge('route' => route, 'arguments' => arguments).tap do |result|
+        result['next_guides'] = guides unless guides.empty?
         result['message'] = unavailable(command, status) if route == 'unavailable'
       end
     end
@@ -54,12 +57,17 @@ module ComprehensionWorkflow
     private
 
     def side_action(command, arguments)
-      result = { 'route' => command, 'arguments' => arguments, 'project' => @project, 'slice_id' => @slice }.compact
-      return result if command == 'walkthrough'
-
       policy = PersonalPolicy.new(@project)
-      result['policy'] = command == 'policy' ? policy.report(*arguments) : policy.report
-      result
+      report = case command
+               when 'walkthrough' then policy.report('walkthrough')
+               when 'policy' then policy.report(*arguments)
+               else policy.report
+               end
+      guides = GuidePaths.new.for_route(command)
+      {
+        'route' => command, 'arguments' => arguments, 'project' => @project,
+        'slice_id' => @slice, 'policy' => report, 'next_guides' => (guides unless guides.empty?)
+      }.compact
     end
 
     def selection(command)

@@ -49,7 +49,8 @@ RSpec.describe ComprehensionWorkflow::SkillPackage do
     expect(described_class.new(source).publish(check: true)).to eq(package)
     files = files_at(package)
     expect(files.keys.grep(%r{(?:\A|/)SKILL\.md\z})).to eq(['SKILL.md'])
-    expect(files.fetch('SKILL.md')).to include("name: cw\n", 'With no subcommand or other request, show status')
+    expect(files.fetch('SKILL.md')).to include("name: cw\n", 'With no subcommand or other request, show status',
+                                               described_class::LAUNCHER, 'interact [COMMAND [ARGS]]', 'next_guides')
     expect(Dir.children(File.join(source, 'skills'))).to eq(['cw'])
     expect(files).to include('assets/artifact-contract.md', 'assets/design-draft.md',
                              'references/design/design.md', 'references/design/standard.md',
@@ -112,6 +113,11 @@ RSpec.describe ComprehensionWorkflow::SkillPackage do
       check_implementation_guidance(moved)
       moved_cli = File.join(moved, described_class::LAUNCHER)
       check_status(moved_cli, project)
+      start_route = installed_command(moved_cli, project, '--slice', 'demo', 'interact', 'start')
+      guides = start_route.fetch('next_guides')
+      expect(guides).not_to be_empty
+      expect(guides).to all(start_with("#{File.realpath(moved)}/"))
+      expect(guides).to all(satisfy { |path| File.file?(path) })
 
       cli = File.join(directory, 'launcher')
       File.symlink(moved_cli, cli)
