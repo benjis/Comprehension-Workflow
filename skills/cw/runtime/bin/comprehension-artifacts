@@ -102,7 +102,7 @@ module ComprehensionWorkflow
       case command
       when 'status' then with_count(args, 0) { artifacts.status }
       when 'create'
-        with_next_guides(artifacts) { with_count(args, 0..1) { artifacts.create(json_input(args[0])) } }
+        with_phase_context(artifacts) { with_count(args, 0..1) { artifacts.create(json_input(args[0])) } }
       when 'resume' then with_count(args, 0) { artifacts.resume }
       when 'check' then with_count(args, 1..2) { check(artifacts, *args) }
       when 'draft', 'diff', 'feedback', 'approve' then design_operation(artifacts, command, args)
@@ -110,7 +110,7 @@ module ComprehensionWorkflow
       when 'prepare-source', 'commit-source'
         implementation_operation(artifacts, command, args)
       when 'write'
-        with_next_guides(artifacts) { with_count(args, 1..2) { artifacts.write(args[0], json_input(args[1])) } }
+        with_phase_context(artifacts) { with_count(args, 1..2) { artifacts.write(args[0], json_input(args[1])) } }
       when 'capture' then capture(artifacts, args)
       else raise ArtifactError, 'Unknown command. Use --help to list commands.'
       end
@@ -135,15 +135,24 @@ module ComprehensionWorkflow
         artifacts.diff(*args)
       when 'feedback' then with_count(args, 0..1) { artifacts.feedback(json_input(args[0])) }
       when 'approve'
-        with_next_guides(artifacts) { with_count(args, 0..1) { artifacts.approve(optional_json_input(args[0])) } }
+        with_phase_context(artifacts) { with_count(args, 0..1) { artifacts.approve(optional_json_input(args[0])) } }
       end
     end
 
-    def with_next_guides(artifacts)
+    def with_phase_context(artifacts)
       result = yield
       state = artifacts.status
-      guides = GuidePaths.new.for_state(state.fetch('phase'), state.fetch('action'))
-      guides.empty? ? result : result.merge('next_guides' => guides)
+      phase = state.fetch('phase')
+      guides = GuidePaths.new.for_state(phase, state.fetch('action'))
+      extra = {}
+      extra['next_guides'] = guides unless guides.empty?
+      if %w[design requirement_extraction implementation].include?(phase)
+        policy_phase = phase == 'design' ? 'design' : 'implementation'
+        extra['loaded_policies'] = PersonalPolicy.new(artifacts.store.project).loaded_paths(
+          policy_phase, all_languages: policy_phase == 'implementation'
+        )
+      end
+      extra.empty? ? result : result.merge(extra)
     end
 
     def with_count(args, count)

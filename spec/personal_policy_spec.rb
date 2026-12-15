@@ -321,5 +321,35 @@ RSpec.describe 'personal-policy' do
       end
       expect(Dir.children(project)).to be_empty
     end
+
+    it 'auto-discovers layered phase/language policies, surfaces ignored_files, and applies subdir proposals' do
+      design_main = write_policy('design', "# Design\n")
+      design_extra = write_policy('design/tables', "# Tables\n")
+      impl_main = write_policy('implementation', "# Impl\n")
+      impl_extra = write_policy('implementation/naming', "# Naming\n")
+      ruby_main = write_policy('ruby', "# Ruby\n")
+      ruby_prefixed = write_policy('ruby_policy', "# Ruby Policy\n")
+      ruby_nested = write_policy('implementation/ruby/style', "# Ruby Style\n")
+      ignored = write_policy('README', "# Notes\n")
+
+      expect(selected('design', directory: package).map { |entry| entry.fetch('path') })
+        .to eq([design_main, design_extra])
+      expect(selected('implementation', directory: package).map { |entry| entry.fetch('path') })
+        .to eq([impl_main, impl_extra])
+      expect(selected('implementation', 'ruby', directory: package).map { |entry| entry.fetch('path') })
+        .to eq([impl_main, impl_extra, ruby_main, ruby_prefixed, ruby_nested])
+
+      report = standalone_result('inspect', directory: package)
+      expect(report.fetch('ignored_files')).to eq([ignored])
+      expect(report.dig('applies_to', 'implementation'))
+        .to contain_exactly(impl_main, impl_extra, ruby_main, ruby_prefixed, ruby_nested)
+
+      target = 'policies/implementation/ruby/extra.md'
+      payload = { 'target' => target, 'operation' => 'add', 'content' => "# Extra\n" }
+      proposal = standalone_result('propose', directory: package, data: payload)
+      applied = standalone_result('apply', proposal.fetch('approval_sha256'), directory: package, data: proposal)
+      expect(applied).to include('status' => 'applied', 'path' => File.join(package, target))
+      expect(File.read(File.join(package, target))).to eq("# Extra\n")
+    end
   end
 end

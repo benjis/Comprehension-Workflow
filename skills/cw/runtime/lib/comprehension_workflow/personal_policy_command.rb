@@ -15,7 +15,13 @@ module ComprehensionWorkflow
   class PersonalPolicyCommand
     include RecordFields
 
-    TARGET = %r{\Apolicies/[a-z][a-z0-9]*(?:-[a-z0-9]+)*\.md\z}
+    TARGET = %r{
+      \Apolicies/(?:
+        (?:design|implementation|walkthrough)/[a-z0-9][a-z0-9._-]* |
+        implementation/[a-z][a-z0-9-]*/[a-z0-9][a-z0-9._-]* |
+        [a-z][a-z0-9]*(?:[-_][a-z0-9._-]+)*
+      )\.md\z
+    }x
     OPERATIONS = %w[add clarify replace consolidate retire].freeze
     STARTER_FILES = { 'design' => "# Design\n", 'implementation' => "# Implementation\n",
                       'walkthrough' => "# Walkthrough\n" }.freeze
@@ -95,7 +101,7 @@ module ComprehensionWorkflow
       assert(input == expected && approval == expected['approval_sha256'],
              'The approval digest does not match this proposal and configured target')
 
-      File.open(File.dirname(path), File::RDONLY) do |directory|
+      File.open(File.realpath(@policy.policy_directory), File::RDONLY) do |directory|
         assert(directory.flock(File::LOCK_EX), 'Cannot lock the Personal Policy directory')
         apply_checked(path, expected)
       end
@@ -128,13 +134,14 @@ module ComprehensionWorkflow
 
     def target_path(input)
       target = input['target']
-      assert(target.is_a?(String) && TARGET.match?(target), 'Target must be policies/<name>.md')
+      assert(target.is_a?(String) && TARGET.match?(target),
+             'Target must be a valid Markdown path under policies/ (e.g., policies/design.md)')
       configured = @policy.policy_directory
       assert(configured, 'Set up a Personal Policy with cw init or set CW_PERSONAL_POLICY_DIR')
       directory = File.realpath(configured)
       assert(File.directory?(directory), "#{directory}: expected a policies directory")
       protect_distribution(directory)
-      File.join(directory, File.basename(target))
+      File.join(directory, target.delete_prefix('policies/'))
     end
 
     def protect_distribution(directory)
@@ -181,6 +188,7 @@ module ComprehensionWorkflow
     end
 
     def write_policy(path, before, content)
+      FileUtils.mkdir_p(File.dirname(path), mode: 0o700) unless before
       Tempfile.create('.policy-', File.dirname(path), binmode: true) do |file|
         file.write(content)
         file.chmod(File.lstat(path).mode & 0o777) if before

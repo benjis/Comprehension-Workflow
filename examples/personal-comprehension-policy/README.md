@@ -8,14 +8,14 @@ Set `CW_PERSONAL_POLICY_DIR` in the agent's command runner to the directory you 
 export CW_PERSONAL_POLICY_DIR="/absolute/path/to/my-comprehension-policy"
 ```
 
-| Optional file | When the agent reads it |
+| Optional file or directory | When the agent reads it |
 | --- | --- |
-| [policies/design.md](policies/design.md) | Design and Design revisions |
-| [policies/implementation.md](policies/implementation.md) | Implementation and repairs |
-| [policies/ruby.md](policies/ruby.md) | Implementation or repair involving Ruby |
-| [policies/walkthrough.md](policies/walkthrough.md) | On-demand explanation of source, with or without a Workflow slice |
+| [policies/design.md](policies/design.md) or `policies/design/*.md` | Design and Design revisions |
+| [policies/implementation.md](policies/implementation.md) or `policies/implementation/*.md` | Implementation and repairs |
+| [policies/ruby.md](policies/ruby.md), `policies/ruby[-_]*.md`, or `policies/implementation/ruby/*.md` | Implementation or repair involving Ruby |
+| [policies/walkthrough.md](policies/walkthrough.md) or `policies/walkthrough/*.md` | On-demand explanation of source, with or without a Workflow slice |
 
-Add a file such as `policies/javascript.md` for another language. Use lowercase language names and hyphens where needed. Add a rule, reason, or example whenever it helps communicate your intent. Rename or delete any optional file to stop applying it. Keep the `policies/` directory while the package is configured.
+Add a file such as `policies/javascript.md`, `policies/javascript_style.md`, or `policies/implementation/javascript/rules.md` for another language. Use lowercase language names and hyphens where needed. Add a rule, reason, or example whenever it helps communicate your intent. Rename or delete any optional file to stop applying it. Keep the `policies/` directory while the package is configured. Run `cw policy` to verify which files are active and whether any unrecognized `.md` files appear in `ignored_files`.
 
 Preferences operate within the Approved Design and project requirements. See the [Personal Comprehension Policy guide](../../skill/references/personal-comprehension-policy.md) for selection and conflict handling.
 

@@ -214,13 +214,17 @@ RSpec.describe ComprehensionWorkflow::SkillPackage do
     expect(entry).to include('After human Design Approval, continue through Requirements',
                              'when the developer explicitly chooses Finish')
     expect(workflow).to include('Link the actual source or diff', '**Walkthrough / Explain**', '**Refine**',
-                                '**Finish**', 'Walkthrough guide', 'build-design.md')
+                                '**Finish**', 'Walkthrough guide', 'build-design.md',
+                                'Tested: X/Y; Gaps/Not Tested: Z', '⚠️ Not Tested')
     expect(refine).to include('Keep the current slice branch and worktree', 'commit-source', 'Independent Verification',
                               'build-design.md')
     expect(build_design).to include('Build Design: No structural delta from Approved Design',
                                     're-read the actual source files',
                                     'versions/vN/vN.md',
-                                    'Structural Delta', 'Goal & Scope', 'Usage', 'Sketch & Data',
+                                    'Structural Delta', '🟢 As Designed', '🔵 Added', '🟡 Modified', '🔴 Removed',
+                                    '```diff', 'Verification & Coverage', '✅ Tested', '⚠️ Not Tested',
+                                    'Unchanged from Approved Design',
+                                    'Goal & Scope', 'Usage', 'Sketch & Data',
                                     'Rules & Edge Cases', 'Trade-offs',
                                     'Never abbreviate, summarize, or omit unchanged sections',
                                     'external input/configuration example schemas',

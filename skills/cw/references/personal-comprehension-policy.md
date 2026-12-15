@@ -22,12 +22,13 @@ Within Workflow, use `comprehension-artifacts --project PROJECT --slice SLICE` b
 
 | Phase | Command | Files read when present, in order |
 | --- | --- | --- |
-| Design or revision | `personal-policy design` | `policies/design.md` |
-| Implementation or repair | `personal-policy implementation ruby` | `policies/implementation.md`, `policies/ruby.md` |
-| Implementation across Ruby and JavaScript | `personal-policy implementation ruby javascript` | `policies/implementation.md`, `policies/ruby.md`, `policies/javascript.md` |
-| On-demand Walkthrough | `personal-policy walkthrough` | `policies/walkthrough.md` |
+| Design or revision | `personal-policy design` | `policies/design.md`, `policies/design/*.md` |
+| Implementation or repair (general) | `personal-policy implementation` | `policies/implementation.md`, `policies/implementation/*.md` |
+| Implementation or repair (Ruby) | `personal-policy implementation ruby` | `policies/implementation.md`, `policies/implementation/*.md`, `policies/ruby.md`, `policies/ruby[-_]*.md`, `policies/implementation/ruby/*.md` |
+| Implementation across Ruby and JavaScript | `personal-policy implementation ruby javascript` | General implementation files, then Ruby files, then JavaScript files |
+| On-demand Walkthrough | `personal-policy walkthrough` | `policies/walkthrough.md`, `policies/walkthrough/*.md` |
 
-Use lowercase language names such as `ruby`, `javascript`, or `c-sharp`. Pass one name for each language the slice will change. Omit the names when only the general implementation policy applies. The CLI returns a JSON list of the selected files with their `path` and `content`. Apply the returned Markdown before drafting or changing code. Read each phase's current preferences on entry or resume. Requirements, Test Preparation, and Verification use their established instructions and the approved contract.
+Use lowercase language names such as `ruby`, `javascript`, or `c-sharp`. Pass one name for each language the slice will change. Omit the names when only the general implementation policy applies. Both `policies/<phase>.md` and subdirectory `policies/<phase>/*.md` (plus `policies/<lang>[-_]*.md` and `policies/implementation/<lang>/*.md`) are auto-discovered in deterministic sorted order and deduplicated by resolved path; any unrecognized `.md` files are surfaced under `ignored_files` in `cw policy`. Phase-entry CLI outputs (`interact`, `create`, `approve`, `write`) also report `loaded_policies` when entering `design` or `implementation`. The CLI returns a JSON list of the selected files with their `path` and `content`. Apply the returned Markdown before drafting or changing code. Read each phase's current preferences on entry or resume. Requirements, Test Preparation, and Verification use their established instructions and the approved contract.
 
 Walkthrough preferences can include language-specific notes scoped within `walkthrough.md`. Separate language filenames such as `ruby.md` remain implementation guidance. Read the Walkthrough preferences before explaining source.
 

@@ -69,7 +69,7 @@ Allow up to two automatic repair attempts per approved design version. If issues
 
 ## Verified Implementation Review
 
-At `verification / record_completion` (when `status` reports `build_design` as `pending`, `stale`, or `current`), first apply the [Build Design guide](implementation/build-design.md) against the verified `git_commit` (creating or updating `build-design.md` only if there is a structural delta from the Approved Design). Then present the design version, `git_commit` Source Identity, verification outcome, changed files, any remaining limitations, and a brief Build Design summary with a link to `build-design.md` (or `Build Design: No structural delta from Approved Design`). Link the actual source or diff. Offer:
+At `verification / record_completion` (when `status` reports `build_design` as `pending`, `stale`, or `current`), first apply the [Build Design guide](implementation/build-design.md) against the verified `git_commit` (creating or updating `build-design.md` only if there is a structural delta from the Approved Design). Then present the design version, `git_commit` Source Identity, verification outcome, a 1-line coverage count (`Tested: X/Y; Gaps/Not Tested: Z` — and if `Z > 0` when `build-design.md` is omitted, explicitly list each `⚠️ Not Tested` gap and its reason in chat), changed files, any remaining limitations, and a brief Build Design summary with a link to `build-design.md` (or `Build Design: No structural delta from Approved Design`). Link the actual source or diff. Offer:
 
 - **Walkthrough / Explain** using the [Walkthrough guide](walkthrough/walkthrough.md), then return to Verified Review.
 - **Refine** using the [Refine guide](implementation/refine.md) for a behavior-preserving improvement.

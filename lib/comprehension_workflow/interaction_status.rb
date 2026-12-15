@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require_relative 'guide_paths'
+require_relative 'personal_policy'
 
 module ComprehensionWorkflow
   # Presents the controller's result in developer-facing language.
@@ -88,7 +89,7 @@ module ComprehensionWorkflow
         'phases' => self.class.progress(block&.fetch('phase', nil) || @phase, 'unknown'),
         'references' => references, 'source' => source, 'verification' => verification(report),
         'build_design' => @state['build_design'], 'blocker' => blocker(block, report),
-        'next_guides' => next_guides
+        'next_guides' => next_guides, 'loaded_policies' => loaded_policies
       }.compact
     end
 
@@ -97,6 +98,13 @@ module ComprehensionWorkflow
     def next_guides
       guides = GuidePaths.new.for_state(@state.fetch('phase'), @action)
       guides unless guides.empty?
+    end
+
+    def loaded_policies
+      phase = @state.fetch('phase')
+      return unless %w[design implementation].include?(phase)
+
+      PersonalPolicy.new(@store.project).loaded_paths(phase, all_languages: phase == 'implementation')
     end
 
     def checked_references

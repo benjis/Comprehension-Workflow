@@ -1,5 +1,6 @@
 # frozen_string_literal: true
 
+require 'pathname'
 require_relative 'artifact_error'
 
 module ComprehensionWorkflow
@@ -7,6 +8,9 @@ module ComprehensionWorkflow
   class PersonalPolicy
     LANGUAGE = /\A[a-z][a-z0-9]*(?:-[a-z0-9]+)*\z/
     PHASES = %w[design implementation walkthrough].freeze
+    NON_LANGUAGE_PHASES = %w[design walkthrough].freeze
+    SUBDIR_FILE = /\A[a-z0-9][a-z0-9._-]*\.md\z/i
+    LANG_PREFIXED = /\A([a-z][a-z0-9]*(?:-[a-z0-9]+)*)[-_][a-z0-9][a-z0-9._-]*\.md\z/
 
     # @param project [String] target project directory for relative configuration
     # @param directory [String, nil] configured policy package directory
@@ -32,14 +36,15 @@ module ComprehensionWorkflow
 
     # @param phase [String, nil] optional phase whose policy contents to show
     # @param languages [Array<String>] requested implementation languages
-    # @return [Hash] read-only configuration, applicable files, and read errors
+    # @return [Hash] read-only configuration, applicable files, ignored files, and read errors
     def report(phase = nil, *languages)
-      names = policy_names(phase, languages) if phase
       config = configuration
       directory = File.join(config.fetch('directory'), 'policies')
-      files, errors = listed_files(directory, config.fetch('configured'))
-      rules = checked_rules(files, names, errors)
-      config.merge('files' => files, 'applies_to' => applicability(files), 'rules' => rules, 'errors' => errors)
+      files, ignored, errors = scan_policies(directory, config.fetch('configured'))
+      selected = phase ? select_paths(directory, phase, languages, all_languages: false) : []
+      rules = read_selected_for_report(selected, errors)
+      config.merge('files' => files, 'ignored_files' => ignored,
+                   'applies_to' => applicability(directory, files), 'rules' => rules, 'errors' => errors)
     end
 
     # @param phase [String] design, implementation or walkthrough
@@ -47,18 +52,29 @@ module ComprehensionWorkflow
     # @return [Array<Hash>] absolute paths and UTF-8 contents of applicable files
     # @raise [ArtifactError] if the selection or configured package cannot be read
     def read(phase = nil, *languages)
-      names = policy_names(phase, languages)
+      validate_selection!(phase, languages)
       root = policy_directory
       return [] unless root
 
-      available = Dir.children(root)
-      names.filter_map do |name|
-        file = "#{name}.md"
-        read_policy(File.join(root, file)) if available.include?(file)
-      end
+      raise Errno::ENOENT, root unless File.directory?(root)
+
+      select_paths(root, phase, languages).map { |path| read_policy(path) }
     rescue SystemCallError, ArgumentError, EncodingError => e
       source = @directory ? 'CW_PERSONAL_POLICY_DIR' : 'Personal Policy'
       raise ArtifactError, "#{source}: #{e.message}"
+    end
+
+    # @param phase [String] design, implementation, or walkthrough
+    # @param languages [Array<String>] optional implementation language slugs
+    # @param all_languages [Boolean] include all recognized language policies when phase is implementation
+    # @return [Array<String>] resolved paths of active policy files (empty if unconfigured or unreadable)
+    def loaded_paths(phase, *languages, all_languages: false)
+      root = policy_directory
+      return [] unless root && File.directory?(root)
+
+      select_paths(root, phase, languages, all_languages: all_languages)
+    rescue ArtifactError, SystemCallError
+      []
     end
 
     # @return [String, nil] configured policies directory, if any
@@ -69,47 +85,135 @@ module ComprehensionWorkflow
 
     private
 
-    def listed_files(directory, configured)
-      return [[], []] unless configured
+    def validate_selection!(phase, languages)
+      return if NON_LANGUAGE_PHASES.include?(phase) && languages.empty?
+      return if phase == 'implementation' && languages.all? { |id| LANGUAGE.match?(id) && !PHASES.include?(id) }
 
-      files = Dir.children(directory).grep(/\.md\z/).sort.filter_map do |file|
-        File.join(directory, file) if LANGUAGE.match?(File.basename(file, '.md'))
-      end
-      [files, []]
-    rescue SystemCallError => e
-      [[], [e.message]]
+      raise ArtifactError, 'Use personal-policy design, walkthrough, or implementation [LANGUAGE ...]. ' \
+                           'Use lowercase language names such as ruby or c-sharp.'
     end
 
-    def checked_rules(files, names, errors)
-      paths = files.to_h { |path| [File.basename(path, '.md'), path] }
-      (names || paths.keys).filter_map do |name|
-        path = paths[name]
-        content = read_policy(path) if path
-        content if names
+    def scan_policies(directory, configured)
+      return [[], [], []] unless configured
+      raise Errno::ENOENT, directory unless File.directory?(directory)
+
+      all = Dir.glob('**/*.md', base: directory).sort.map { |rel| [rel, File.join(directory, rel)] }
+      recognized = []
+      ignored = []
+      all.each do |rel, path|
+        classified_phase(rel) ? recognized << path : ignored << path
+      end
+      [recognized, ignored, []]
+    rescue SystemCallError => e
+      [[], [], [e.message]]
+    end
+
+    def select_paths(root, phase, languages, all_languages: false)
+      validate_selection!(phase, languages)
+      candidates = phase_paths(root, phase)
+      if phase == 'implementation'
+        langs = languages.empty? && all_languages ? discovered_languages(root) : languages.uniq
+        langs.each { |lang| candidates.concat(language_paths(root, lang)) }
+      end
+      dedupe_existing(candidates)
+    end
+
+    def phase_paths(root, phase)
+      [File.join(root, "#{phase}.md"), *sorted_dir_markdown(File.join(root, phase))]
+    end
+
+    def language_paths(root, lang)
+      prefixed = Dir.glob("#{lang}[-_]*.md", base: root).sort
+                    .grep(LANG_PREFIXED)
+                    .map { |name| File.join(root, name) }
+      [File.join(root, "#{lang}.md"), *prefixed, *sorted_dir_markdown(File.join(root, 'implementation', lang))]
+    end
+
+    def sorted_dir_markdown(dir)
+      return [] unless File.directory?(dir)
+
+      Dir.children(dir).sort.filter_map do |name|
+        File.join(dir, name) if SUBDIR_FILE.match?(name) && File.file?(File.join(dir, name))
+      end
+    end
+
+    def discovered_languages(root)
+      return [] unless File.directory?(root)
+
+      top = Dir.children(root).filter_map { |name| extract_language_slug(name) }
+      nested_dir = File.join(root, 'implementation')
+      nested = if File.directory?(nested_dir)
+                 Dir.children(nested_dir).select do |name|
+                   LANGUAGE.match?(name) && !PHASES.include?(name) && File.directory?(File.join(nested_dir, name))
+                 end
+               else
+                 []
+               end
+      (top + nested).uniq.sort
+    end
+
+    def extract_language_slug(name)
+      return unless name.end_with?('.md')
+
+      base = File.basename(name, '.md')
+      return base if LANGUAGE.match?(base) && !PHASES.include?(base)
+
+      match = LANG_PREFIXED.match(name)
+      match[1] if match && !PHASES.include?(match[1])
+    end
+
+    def dedupe_existing(paths)
+      seen = {}
+      paths.each_with_object([]) do |path, result|
+        next unless File.exist?(path) || File.symlink?(path)
+
+        resolved = File.file?(path) ? File.realpath(path) : path
+        next if seen[resolved]
+
+        seen[resolved] = true
+        result << path
+      end
+    end
+
+    def read_selected_for_report(paths, errors)
+      paths.filter_map do |path|
+        read_policy(path)
       rescue ArtifactError, SystemCallError => e
         errors << e.message
         nil
       end
     end
 
-    def applicability(files)
+    def applicability(directory, files)
+      base = Pathname.new(directory)
       phases = { 'design' => [], 'implementation' => [], 'walkthrough' => [] }
       files.each do |path|
-        phase = File.basename(path, '.md')
-        phases.fetch(PHASES.include?(phase) ? phase : 'implementation') << path
+        rel = Pathname.new(path).relative_path_from(base).to_s
+        phases.fetch(classified_phase(rel) || 'implementation') << path
       end
       phases
     end
 
-    def policy_names(phase, languages)
-      return [phase] if %w[design walkthrough].include?(phase) && languages.empty?
+    def classified_phase(relative)
+      parts = relative.split('/')
+      return top_level_phase(parts.first) if parts.one?
+      return parts.first if parts.size == 2 && PHASES.include?(parts.first) && SUBDIR_FILE.match?(parts.last)
+      return 'implementation' if parts.size == 3 && parts.first == 'implementation' &&
+                                 LANGUAGE.match?(parts[1]) && !PHASES.include?(parts[1]) &&
+                                 SUBDIR_FILE.match?(parts.last)
 
-      unless phase == 'implementation' && languages.all? { |id| LANGUAGE.match?(id) && !PHASES.include?(id) }
-        raise ArtifactError, 'Use personal-policy design, walkthrough, or implementation [LANGUAGE ...]. ' \
-                             'Use lowercase language names such as ruby or c-sharp.'
-      end
+      nil
+    end
 
-      ['implementation', *languages.uniq]
+    def top_level_phase(filename)
+      return unless filename.end_with?('.md')
+
+      base = File.basename(filename, '.md')
+      return base if PHASES.include?(base)
+      return 'implementation' if LANGUAGE.match?(base)
+
+      match = LANG_PREFIXED.match(filename)
+      'implementation' if match && !PHASES.include?(match[1])
     end
 
     def read_policy(path)

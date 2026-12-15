@@ -48,13 +48,22 @@ module ComprehensionWorkflow
 
       route = workflow_route(command, status)
       guides = GuidePaths.new.for_route(route)
+      policies = route_policies(route)
       status.merge('route' => route, 'arguments' => arguments).tap do |result|
         result['next_guides'] = guides unless guides.empty?
+        result['loaded_policies'] = policies if policies
         result['message'] = unavailable(command, status) if route == 'unavailable'
       end
     end
 
     private
+
+    def route_policies(route)
+      case route
+      when 'start' then PersonalPolicy.new(@project).loaded_paths('design')
+      when 'refine' then PersonalPolicy.new(@project).loaded_paths('implementation', all_languages: true)
+      end
+    end
 
     def side_action(command, arguments)
       policy = PersonalPolicy.new(@project)
