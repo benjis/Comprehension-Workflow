@@ -73,10 +73,12 @@ module ComprehensionWorkflow
                else policy.report
                end
       guides = GuidePaths.new.for_route(command)
-      {
+      result = {
         'route' => command, 'arguments' => arguments, 'project' => @project,
         'slice_id' => @slice, 'policy' => report, 'next_guides' => (guides unless guides.empty?)
       }.compact
+      result['existing_policies'] = policy.existing_policies if command == 'learn'
+      result
     end
 
     def selection(command)

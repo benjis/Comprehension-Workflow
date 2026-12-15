@@ -3,6 +3,7 @@
 require 'digest'
 require 'fileutils'
 require 'json'
+require 'open3'
 require 'tempfile'
 require_relative '../artifact_store'
 require_relative 'store'
@@ -11,9 +12,88 @@ require_relative '../implementation/source_identity'
 
 module ComprehensionWorkflow
   module Policy
+    # Builds unified diffs and persists pending proposal scratch files for Policy::Command.
+    module ProposalSupport
+      private
+
+      def pending_path(sha)
+        File.join(File.dirname(File.realpath(@policy.policy_directory)), '.pending', "#{sha}.json")
+      end
+
+      def save_pending(path, record)
+        FileUtils.mkdir_p(File.dirname(path), mode: 0o700)
+        Tempfile.create('.proposal-', File.dirname(path), binmode: true) do |file|
+          file.write("#{JSON.pretty_generate(record)}\n")
+          file.close
+          File.rename(file.path, path)
+        end
+      end
+
+      def load_pending(approval)
+        assert(ArtifactStore::DIGEST.match?(approval.to_s), 'Expected a 64-character approval SHA-256 digest')
+        path = pending_path(approval)
+        assert(File.file?(path), 'The approval digest does not match a pending proposal in this configured package')
+        JSON.parse(File.binread(path), object_class: UniqueJsonObject)
+      rescue JSON::ParserError
+        raise ArtifactError, 'The pending proposal record is unreadable'
+      end
+
+      def remove_pending(approval)
+        path = pending_path(approval)
+        FileUtils.rm_f(path)
+        dir = File.dirname(path)
+        Dir.rmdir(dir) if File.directory?(dir) && Dir.empty?(dir)
+      rescue SystemCallError
+        nil
+      end
+
+      def resolve_content(input, before)
+        if input.key?('rule')
+          assert(!input.key?('content'), 'Supply either content or rule, not both')
+          assert(input['operation'] == 'add', 'Rule append mode requires operation "add"')
+          append_rule(input.fetch('target'), input['rule'], before)
+        else
+          content = input['content']
+          assert(content.is_a?(String) && content.valid_encoding?, 'Policy content must be valid UTF-8 Markdown')
+          content
+        end
+      end
+
+      def append_rule(target, rule, before)
+        assert(rule.is_a?(String) && rule.valid_encoding? && !rule.strip.empty?,
+               'rule: expected nonempty UTF-8 Markdown')
+        normalized = "#{rule.rstrip}\n"
+        return "#{default_heading(target)}\n#{normalized}" if before.nil?
+        return normalized if before.empty?
+
+        before.end_with?("\n") ? "#{before}#{normalized}" : "#{before}\n#{normalized}"
+      end
+
+      def default_heading(target)
+        stem = File.basename(target, '.md').tr('_-', ' ').split.map(&:capitalize).join(' ')
+        "# #{stem}\n"
+      end
+
+      def unified_diff(target, before, content)
+        Tempfile.create(['before-', '.md'], binmode: true) do |from|
+          Tempfile.create(['after-', '.md'], binmode: true) do |to|
+            from.write(before.to_s)
+            to.write(content)
+            from.close
+            to.close
+            out, err, status = Open3.capture3('diff', '-u', '--label', "a/#{target}", '--label', "b/#{target}",
+                                              from.path, to.path)
+            assert([0, 1].include?(status.exitstatus), "diff failed: #{err.strip}")
+            out
+          end
+        end
+      end
+    end
+
     # Reads personal preferences and applies exact, approved edits to one Markdown file.
     class Command
       include RecordFields
+      include ProposalSupport
 
       TARGET = %r{
         \Apolicies/(?:
@@ -42,8 +122,8 @@ module ComprehensionWorkflow
         case action
         when 'inspect' then @policy.report(*parameters)
         when 'init' then initialize_package(parameters)
-        when 'propose' then propose(json_document(parameters))
-        when 'apply' then apply(parameters.shift, json_document(parameters))
+        when 'propose' then propose_command(parameters)
+        when 'apply' then apply_command(parameters)
         else @policy.read(*args)
         end
       rescue SystemCallError, ArgumentError, EncodingError => e
@@ -51,6 +131,18 @@ module ComprehensionWorkflow
       end
 
       private
+
+      def propose_command(parameters)
+        init = parameters.delete('--init')
+        policies_dir = @policy.policy_directory
+        initialize_package([]) if init && (policies_dir.nil? || !File.exist?(policies_dir))
+        propose(json_document(parameters))
+      end
+
+      def apply_command(parameters)
+        assert(parameters.one?, 'Use personal-policy apply APPROVED_SHA256')
+        apply(parameters.first)
+      end
 
       def initialize_package(parameters)
         assert(parameters.empty?, 'Use init without arguments. Set CW_PERSONAL_POLICY_DIR to choose another directory.')
@@ -91,19 +183,26 @@ module ComprehensionWorkflow
 
       def propose(input)
         path = target_path(input)
-        proposal(input, path, policy_bytes(path))
+        before = policy_bytes(path)
+        record = build_proposal(input, path, before, resolve_content(input, before))
+        pending = pending_path(record.fetch('approval_sha256'))
+        protect_candidate(pending)
+        save_pending(pending, record)
+        record.merge('diff' => unified_diff(input.fetch('target'), before, record.fetch('content')))
       end
 
-      def apply(approval, input)
-        path = target_path(input)
-        assert(input.key?('before'), 'Expected an exact Personal Policy proposal')
-        expected = proposal(input, path, input['before'])
-        assert(input == expected && approval == expected['approval_sha256'],
+      def apply(approval)
+        stored = load_pending(approval)
+        path = target_path(stored)
+        expected = build_proposal(stored, path, stored['before'], stored['content'])
+        assert(stored['path'] == path && approval == expected['approval_sha256'],
                'The approval digest does not match this proposal and configured target')
 
         File.open(File.realpath(@policy.policy_directory), File::RDONLY) do |directory|
           assert(directory.flock(File::LOCK_EX), 'Cannot lock the Personal Policy directory')
-          apply_checked(path, expected)
+          result = apply_checked(path, expected)
+          remove_pending(approval)
+          result
         end
       end
 
@@ -119,17 +218,15 @@ module ComprehensionWorkflow
         result.merge('status' => 'applied')
       end
 
-      def proposal(input, path, before)
+      def build_proposal(input, path, before, content)
         operation = input['operation']
-        content = input['content']
         assert(OPERATIONS.include?(operation), 'Expected add, clarify, replace, consolidate, or retire')
-        assert(content.is_a?(String) && content.valid_encoding?, 'Policy content must be valid UTF-8 Markdown')
         assert(before.is_a?(String) || (before.nil? && operation == 'add'), 'Only add can create a new policy file')
         assert(content != before, 'The proposal must change the policy file')
 
-        result = { 'target' => input['target'], 'path' => path, 'operation' => operation,
+        record = { 'target' => input['target'], 'path' => path, 'operation' => operation,
                    'before' => before, 'content' => content }
-        result.merge('approval_sha256' => Digest::SHA256.hexdigest(JSON.generate(result)))
+        record.merge('approval_sha256' => Digest::SHA256.hexdigest(JSON.generate(record)))
       end
 
       def target_path(input)

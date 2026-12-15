@@ -160,8 +160,23 @@ RSpec.describe 'CW interaction commands' do
   it 'routes learning and setup independently of slice state and shows policy configuration without writing' do
     expected = { 'configured' => false, 'directory' => File.join(@project, 'home/.config/comprehension-workflow') }
     learn = route('learn', 'walkthrough: use a concrete trace')
-    expect(learn).to include('route' => 'learn', 'arguments' => ['walkthrough: use a concrete trace'])
+    expect(learn).to include('route' => 'learn', 'arguments' => ['walkthrough: use a concrete trace'],
+                             'existing_policies' => [])
     expect(learn.fetch('policy')).to include(expected)
+
+    policy_dir = File.join(File.realpath(@project), '../learn-policy-pkg')
+    FileUtils.mkdir_p(File.join(policy_dir, 'policies'))
+    design_path = File.realpath(File.join(policy_dir, 'policies/design.md').tap do |p|
+      File.write(p, "# Design\n#{'x' * 5000}\n")
+    end)
+    cli = File.expand_path('../bin/comprehension-artifacts', __dir__)
+    out, err, status = Open3.capture3({ 'HOME' => File.join(@project, 'home'), 'CW_PERSONAL_POLICY_DIR' => policy_dir },
+                                      RbConfig.ruby, cli, '--project', @project, 'interact', 'learn', 'Use tables')
+    expect(status).to be_success, err
+    preloaded = JSON.parse(out).fetch('existing_policies')
+    expect(preloaded.first).to include('path' => design_path, 'truncated' => true)
+    expect(preloaded.first.fetch('content').bytesize).to be <= 4096
+    FileUtils.rm_rf(policy_dir)
     expect(route('policy', 'walkthrough').fetch('policy')).to include(expected.merge('rules' => []))
     expect(route('init')).to include('route' => 'init')
     expect(route('init').fetch('policy')).to include(expected)

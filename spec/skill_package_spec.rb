@@ -170,7 +170,7 @@ RSpec.describe ComprehensionWorkflow::SkillPackage do
     expect(guide).to include('Preserve the higher-priority requirement',
                              'Tell the developer which preference conflicts',
                              'keep that interface even if the personal policy prefers a nullable fee',
-                             'complete JSON returned by `personal-policy propose`')
+                             'personal-policy apply APPROVED_SHA256')
     %w[implementation/requirements.md implementation/test-preparation.md
        implementation/verification.md].each do |phase|
       expect(files.fetch("references/#{phase}")).not_to include('personal-policy')
@@ -341,8 +341,7 @@ RSpec.describe ComprehensionWorkflow::SkillPackage do
     proposal = installed_command(cli, project, 'personal-policy', 'propose', '-', env:, input: request)
     expect(File.read(proposal.fetch('path'))).to eq("# Walkthrough\n")
     approved = proposal.fetch('approval_sha256')
-    result = installed_command(cli, project, 'personal-policy', 'apply', approved, '-',
-                               env:, input: JSON.generate(proposal))
+    result = installed_command(cli, project, 'personal-policy', 'apply', approved, env:)
     expect(result).to include('status' => 'applied')
     expect(installed_command(cli, project, 'personal-policy', 'walkthrough', env:).first)
       .to include('content' => content)

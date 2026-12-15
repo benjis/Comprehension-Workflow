@@ -297,10 +297,11 @@ RSpec.describe ComprehensionWorkflow::Artifacts do
     expect(artifacts.status).to include('action' => 'verify', 'refines' => baseline)
   end
 
-  def policy_command(directory, *args, data:)
+  def policy_command(directory, *args, data: nil)
     cli = File.expand_path('../bin/comprehension-artifacts', __dir__)
+    stdin = data ? JSON.generate(data) : ''
     Open3.capture3({ 'CW_PERSONAL_POLICY_DIR' => directory }, RbConfig.ruby, cli, '--project', @project,
-                   '--slice', 'example', 'personal-policy', *args, stdin_data: JSON.generate(data))
+                   '--slice', 'example', 'personal-policy', *args, stdin_data: stdin)
   end
 
   def policy_proposal(directory)
@@ -326,12 +327,12 @@ RSpec.describe ComprehensionWorkflow::Artifacts do
       FileUtils.mkdir_p(File.join(directory, 'policies'))
       File.write(File.join(directory, 'policies/implementation.md'), 'Show units.')
       proposal = policy_proposal(directory)
-      _, stderr, status = policy_command(directory, 'apply', proposal.fetch('approval_sha256'), data: proposal)
+      _, stderr, status = policy_command(directory, 'apply', proposal.fetch('approval_sha256'))
       expect(status).to be_success, stderr
     end
 
-    proposal = policy_proposal(local)
-    _, stderr, status = policy_command(local, 'apply', proposal.fetch('approval_sha256'), data: proposal)
+    input = { 'target' => 'policies/implementation.md', 'operation' => 'clarify', 'content' => 'Show important units.' }
+    _, stderr, status = policy_command(local, 'propose', data: input)
     expect(status).not_to be_success
     expect(stderr).to match(/overlaps.*Source Identity/)
     expect(File.read(File.join(local, 'policies/implementation.md'))).to eq('Show units.')
@@ -341,12 +342,6 @@ RSpec.describe ComprehensionWorkflow::Artifacts do
     expect(status).not_to be_success
     expect(stderr).to match(/overlaps.*Source Identity/)
     expect(Dir.children(File.join(local, 'policies'))).to eq(['implementation.md'])
-
-    _, stderr, status = Open3.capture3({ 'CW_PERSONAL_POLICY_DIR' => local }, RbConfig.ruby, launcher,
-                                       '--project', @project, 'personal-policy', 'apply',
-                                       proposal.fetch('approval_sha256'), stdin_data: JSON.generate(proposal))
-    expect(status).not_to be_success
-    expect(stderr).to match(/overlaps.*Source Identity/)
     expect(artifacts.status).to include('action' => 'record_completion',
                                         'verification' => "#{base}/verification/1.json")
   end

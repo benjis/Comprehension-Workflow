@@ -12,6 +12,7 @@ module ComprehensionWorkflow
       NON_LANGUAGE_PHASES = %w[design walkthrough].freeze
       SUBDIR_FILE = /\A[a-z0-9][a-z0-9._-]*\.md\z/i
       LANG_PREFIXED = /\A([a-z][a-z0-9]*(?:-[a-z0-9]+)*)[-_][a-z0-9][a-z0-9._-]*\.md\z/
+      PREVIEW_MAX_BYTES = 4096
 
       # @param project [String] target project directory for relative configuration
       # @param directory [String, nil] configured policy package directory
@@ -77,6 +78,18 @@ module ComprehensionWorkflow
         []
       end
 
+      # @param max_bytes [Integer] byte limit per file preview
+      # @return [Array<Hash>] recognized policy paths and (possibly truncated) UTF-8 contents
+      def existing_policies(max_bytes: PREVIEW_MAX_BYTES)
+        root = policy_directory
+        return [] unless root && File.directory?(root)
+
+        files, = scan_policies(root, true)
+        files.filter_map { |path| preview_policy(path, max_bytes) }
+      rescue ArtifactError, SystemCallError
+        []
+      end
+
       # @return [String, nil] configured policies directory, if any
       def policy_directory
         config = configuration
@@ -97,7 +110,8 @@ module ComprehensionWorkflow
         return [[], [], []] unless configured
         raise Errno::ENOENT, directory unless File.directory?(directory)
 
-        all = Dir.glob('**/*.md', base: directory).sort.map { |rel| [rel, File.join(directory, rel)] }
+        all = Dir.glob('**/*.md', base: directory).sort.reject { |rel| hidden_path?(rel) }
+                 .map { |rel| [rel, File.join(directory, rel)] }
         recognized = []
         ignored = []
         all.each do |rel, path|
@@ -216,6 +230,10 @@ module ComprehensionWorkflow
         'implementation' if match && !PHASES.include?(match[1])
       end
 
+      def hidden_path?(relative)
+        relative.split('/').any? { |segment| segment.start_with?('.') }
+      end
+
       def read_policy(path)
         raise ArtifactError, "#{path}: expected a readable Markdown file" unless File.file?(path)
 
@@ -223,6 +241,18 @@ module ComprehensionWorkflow
         raise ArtifactError, "#{path}: expected valid UTF-8" unless content.valid_encoding?
 
         { 'path' => path, 'content' => content }
+      end
+
+      def preview_policy(path, max_bytes)
+        entry = read_policy(path)
+        text = entry.fetch('content')
+        return entry.merge('truncated' => false) if text.bytesize <= max_bytes
+
+        clipped = text.byteslice(0, max_bytes)
+        clipped = clipped.chop until clipped.valid_encoding? || clipped.empty?
+        entry.merge('content' => clipped, 'truncated' => true)
+      rescue ArtifactError, SystemCallError
+        nil
       end
     end
   end
