@@ -54,23 +54,23 @@ Comprehension Workflow 专注于**从“清晰的小切片”到“已验证、�
 
 绝大多数 Agent Skill 都是写死的静态 Prompt，用久了就会和你的工程直觉脱节。CW 通过**个人理解偏好策略**与 **`cw learn`**，让 **Design**、**Implementation** 和 **Walkthrough** 形成可持续学习的反馈闭环：
 
-| 策略文件 | 适用阶段 | 主要用途 |
+| 策略文件 / 目录 | 适用阶段 | 主要用途 |
 | --- | --- | --- |
-| `policies/design.md` | Design | 设计文档的结构、详略程度、术语与表达方式。 |
-| `policies/implementation.md` | Implementation | 跨编程语言的代码可读性与实现风格偏好。 |
-| `policies/ruby.md`（或其他语言策略） | Implementation | 特定语言的编码习惯与可读性偏好。 |
-| `policies/walkthrough.md` | Walkthrough | 源码讲解的顺序、深度、示例与数据追踪形式。 |
+| `policies/design.md` 或 `policies/design/*.md` | Design | 设计文档的结构、详略程度、术语与表达方式。 |
+| `policies/implementation.md` 或 `policies/implementation/*.md` | Implementation | 跨编程语言的代码可读性与实现风格偏好。 |
+| `policies/<lang>.md`、`policies/<lang>[-_]*.md` 或 `policies/implementation/<lang>/*.md` | Implementation | 特定语言的编码习惯与可读性偏好（自动分层发现）。 |
+| `policies/walkthrough.md` 或 `policies/walkthrough/*.md` | Walkthrough | 源码讲解的顺序、深度、示例与数据追踪形式。 |
 
-- **持久化个人偏好**：策略以纯 Markdown 文件存放在 `~/.config/comprehension-workflow/`（支持通过环境变量 `CW_PERSONAL_POLICY_DIR` 自定义目录；未配置时使用内置默认标准）。运行 `cw init` 即可初始化默认策略文件，同一台机器上的后续会话会自动加载。
-- **在开发中持续沉淀（`cw learn`）**：当你在设计审查、代码审阅或导读中发现任何可复用的偏好或教训，只需一句 `cw learn 从上面的反馈中学习`，CW 就会提炼出精确的策略变更 diff 提案；**只有当你明确确认接受后**，策略文件才会被更新，并从下一个切片开始自动生效。
+- **持久化个人偏好**：策略以纯 Markdown 文件存放在 `~/.config/comprehension-workflow/`（支持通过环境变量 `CW_PERSONAL_POLICY_DIR` 自定义目录；未配置时使用内置默认标准）。运行 `cw init` 即可初始化默认策略文件，同一台机器上的后续会话会自动分层发现平铺及子目录策略文件，并在进入阶段时显式报告 `loaded_policies`。
+- **在开发中持续沉淀（`cw learn`）**：当你在设计审查、代码审阅或导读中发现任何可复用的偏好或教训，只需一句 `cw learn 从上面的反馈中学习`，CW 就会提炼出精确的策略变更 diff 提案（支持单条规则快速追加）；**只有当你明确确认接受后**，策略文件才会被更新，并从下一个切片开始自动生效。
 
 详细说明参见[策略指南](skill/references/personal-comprehension-policy.md)。
 
 ### 4. 按需源码导读（On-Demand Walkthrough）
 
-审阅已验证的代码时，你不必硬着头皮读几十个文件的 diff。随时可以针对任意类、方法、数据流或暂存区变更触发 `cw walkthrough <目标>`，获取类似调试器视角的心智模型、分步数据变形追踪与带旁注的代码拆解。
+审阅已验证的代码时，你不必硬着头皮读几十个文件的 diff。随时可以针对任意类、方法、数据流或暂存区变更触发 `cw walkthrough <目标>`，直接在对话中获得精简的调试器视角拆解（约 1–1.5 屏）：3–5 个高价值断点、State-Delta 表格、行内注释代码片段、可折叠边缘路径，以及交互式 **Step Into** 追问入口。
 
-源码导读默认只读，遵循你的个人导读策略，也可以脱离工作流，独立用于任何现有项目。支持的源码目标参见[源码导读指南](skill/references/walkthrough/walkthrough.md)。
+源码导读默认只读且直接在对话中呈现（仅在明确要求导出时才写入 Markdown 文件），遵循你的个人导读策略，也可以脱离工作流，独立用于任何现有项目。支持的源码目标参见[源码导读指南](skill/references/walkthrough/walkthrough.md)。
 
 ## CW 如何工作
 
@@ -101,7 +101,7 @@ flowchart TD
 
 1. **审核设计。** 从一个范围明确的实现切片（Implementation Slice）开始。Agent 会起草一份高信噪比、易于扫读的 Markdown 设计稿（`v1.md`），包含目标与边界、具体用法示例、外部输入 Schema、按需选型的 Mermaid 图、带职责注释的精简代码骨架、规则契约表以及显式呈现隐含决策的权衡表。你可以直接在磁盘上微调草稿，选择 **Feedback（反馈）**（多轮修订会自动展示精确 `diff`）或 **Approve（批准）**。批准后，该版本即被锁定为本切片的行为契约。
 2. **实现与验证。** 设计获批后，Agent 会提取行为需求、准备验收测试、在独立 Git 分支上按 TDD 完成实现，并为新拆分出的、带行为的类补齐单元测试，最后交由独立验证器核查。独立验证会直接对照已批准的设计稿和确切的 Git Commit 校验源码与测试证据；若发现设计缺陷，则退回人工设计审核。
-3. **竣工同步与源码导读（可选）。** 验证通过后，若存在结构增量，CW 会按需生成或更新完整独立的 `build-design.md`。你也可以随时通过可视化、类似调试器视角的 `walkthrough` 深入实际源码，并按需追问展开细节。
+3. **竣工同步与源码导读（可选）。** 验证通过后，若存在结构增量，CW 会按需生成或更新完整独立的 `build-design.md`——包含带状态徽章的 `Structural Delta`（`🟢`/`🔵`/`🟡`/`🔴`）、骨架 `diff`、`<details>` 折叠的未变更章节，以及 1:1 的 `Verification & Coverage` 覆盖矩阵（`✅ Tested` / `⚠️ Not Tested`）。你也可以随时运行 `walkthrough`，在对话中获得调试器视角的追踪与 **Step Into** 深入讲解。
 4. **改进或完成。** 如果觉得实现还不够清晰或可以更简洁，可以随时要求在保持已批准契约的前提下进行 **Refine（改进）**，改完后会重新执行独立验证。你可以反复导读和改进，也可以直接 **Finish（完成）**。过程中有价值的通用反馈，还可以随时通过 `cw learn` 沉淀为你的个人理解偏好策略。
 
 ## 实战示例：一个切片的完整协作过程

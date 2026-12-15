@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.3-dev3
+
+- **Domain-organized `lib/` & pruned examples**: Reorganized `lib/comprehension_workflow/` by domain (`design/`, `implementation/`, `policy/`), merged `artifact_error.rb` + `unique_json_object.rb` into `record_fields.rb` and `design/approve.rb` + `design/feedback.rb` into `design/decision.rb`, and removed the redundant `examples/personal-comprehension-policy/` starter directory.
+- **Upgraded `cw learn` experience**: Persisted pending proposals in `<policy_dir>/.pending/<sha256>.json` so `apply <SHA256>` needs only the digest, added exact `diff -u` output and rule-level `add` (`"rule"`) append mode to `propose` (plus `--init` for unconfigured directories), and preloaded `existing_policies` in `interact learn`.
+- **Documentation**: Updated `README.md` and `README.zh-CN.md` for layered personal policies, upgraded `cw learn`, `build-design.md` delta/coverage presentation, and chat-first debugger walkthroughs.
+
 ## 0.6.3-dev2
 
 - **Personal Policy layered discovery & visibility**: Replaced flat-only discovery with deterministic, `realpath`-deduplicated layered discovery (`policies/<phase>.md`, `policies/<phase>/*.md`, `policies/<lang>.md`, `policies/<lang>[-_]*.md`, `policies/implementation/<lang>/*.md`), added `ignored_files` reporting in `cw policy`, enabled subdirectory `propose`/`apply`, and exposed `loaded_policies` in phase-entry CLI outputs (`interact`, `create`, `approve`, `write`).
