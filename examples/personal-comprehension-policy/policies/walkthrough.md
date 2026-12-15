@@ -1,5 +1,5 @@
 # Walkthrough preferences
 
-- For stateful business logic, show a short trace with concrete before and after values.
-- Show important data shapes and method outcomes before stepping through nested logic.
-- Keep familiar syntax brief. Use a small input and output example for unfamiliar constructs when it helps.
+- Expand the `<details>` edge-path block inline whenever tracing payment, persistence, or concurrency logic.
+- Skip explanations of standard Ruby Enumerable idioms; spend the annotation budget on domain invariants and side effects.
+- For multi-file overviews, prefer a compact Mermaid `sequenceDiagram` over a `flowchart`.

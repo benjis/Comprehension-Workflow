@@ -50,8 +50,6 @@ Select the right Markdown/GFM visual primitive for each kind of information inst
 
 ## Explicitly Prohibited
 
-- No forced `Structured Behavioral Pseudocode` blocks.
-- No manual tracking IDs (`CONCEPT-001`, `RESPONSIBILITY-001`, `DATA-STRUCTURE-001`, `DATA-FLOW-001`, `RATIONALE-001`, `BLOCK-001`).
-- No `<!-- cw:... -->` HTML anchor comments.
+- No method body implementations or premature `private` helpers in `Sketch & Data`.
 - No redundant linear Mermaid diagrams that merely restate the `Usage` call sequence.
 - No dense multi-sentence bullet lists (> 3 items) where a contract or decision table fits.

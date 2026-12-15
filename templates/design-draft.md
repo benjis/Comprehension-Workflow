@@ -9,20 +9,19 @@
 ## Usage
 
 ```text
-# Annotated happy path + main error path in the target language
-# (Use a `diff` block instead when illustrating Before / After changes to an existing API)
+# Annotated happy path + main error path in target language (or `diff` for Before / After changes)
 ```
 
 ## Sketch & Data
 
-> Optional Mermaid diagram: include **only** when it adds structural clarity that code/text cannot easily convey (2+ collaborating components → `sequenceDiagram`, non-linear state/retry lifecycle → `stateDiagram-v2`, 3+ domain objects → `classDiagram`/`erDiagram`, or branching multi-stage flow → `flowchart`). Omit for simple single-component or linear APIs — never draw a linear diagram that merely restates `Usage`.
+> Optional Mermaid diagram: include only when warranted by collaborating components, non-linear states, or 3+ models (omit linear flows).
 
 ```text
-# Optional minimal external input/configuration example schema (required when the slice reads YAML/JSON config or external API input)
+# Optional minimal external input/configuration example schema (when reading YAML/JSON/API input)
 ```
 
 ```text
-# Core types / methods: every public and core collaboration method must include a concise one-line responsibility comment (no method bodies or premature private helpers)
+# Core types / methods: one-line responsibility comment per public/core method (no bodies or private helpers)
 ```
 
 ## Rules & Edge Cases
@@ -33,10 +32,10 @@
 
 ## Trade-offs
 
-> Omit this section **only** when the slice genuinely has no non-obvious trade-offs or implicit behavioral decisions. Surface implicit, high-impact decisions (such as lazy vs. eager side effects, explicit vs. implicit state persistence, fail-fast vs. tolerant fallback, or ownership/mutability boundaries) here instead of burying them in comments or prose.
+> Omit only if there are genuinely no non-obvious trade-offs or implicit behavioral decisions.
 
 > [!IMPORTANT]
-> Optional: call out irreversible or high-risk invariants here when critical; remove if not needed.
+> Optional: critical irreversible or high-risk invariant (remove if not needed).
 
 | Decision | Chosen | Alternative | Rationale / Cost |
 | --- | --- | --- | --- |

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.6.3-dev2
+
+- **Personal Policy layered discovery & visibility**: Replaced flat-only discovery with deterministic, `realpath`-deduplicated layered discovery (`policies/<phase>.md`, `policies/<phase>/*.md`, `policies/<lang>.md`, `policies/<lang>[-_]*.md`, `policies/implementation/<lang>/*.md`), added `ignored_files` reporting in `cw policy`, enabled subdirectory `propose`/`apply`, and exposed `loaded_policies` in phase-entry CLI outputs (`interact`, `create`, `approve`, `write`).
+- **`build-design.md` mental-model delta & Verification coverage matrix**: Upgraded `## Structural Delta` with GFM status badges (`🟢 As Designed`, `🔵 Added`, `🟡 Modified`, `🔴 Removed`) and a ```` ```diff ```` skeleton comparison, folded verbatim unchanged sections inside `<details>`, added a 1:1 `## Verification & Coverage` matrix (`✅ Tested` / `⚠️ Not Tested`), and surfaced coverage counts and `⚠️ Not Tested` gap reasons in Verified Implementation Review.
+- **Debugger-Style Walkthrough (Chat-First)**: Upgraded walkthroughs to render directly in chat (~1–1.5 screens) with 3–5 high-value breakpoints, a State-Delta table, 15–30 line excerpts with inline comments directly above key lines, a collapsible `<details>` edge path, opt-in file export only, and 2–3 interactive **Step Into** follow-ups.
+- **Design Phase pruning**: Extracted shared `Design::Decision` persistence across `Approve` and `Feedback`, removed the unused `overall_feedback` input alias, and pruned legacy v0.2/v0.5 migration fossils and duplicate wording across `standard.md`, `design.md`, and `design-draft.md`.
+
 ## 0.6.3-dev1
 
 - **Design Phase presentation & cognitive-load refinement**: Updated the Design Standard, draft template, authoring/review/as-built guides, and starter personal policy with a **Mental Model → Markdown Presentation** mapping table, conditional/purpose-fit Mermaid diagram rules (forbidding redundant linear flowcharts), compact `Rules & Edge Cases` contract tables, `Trade-offs` decision tables that explicitly surface implicit behavioral decisions (with `> [!IMPORTANT]` callouts when critical), and `<details>` progressive disclosure.

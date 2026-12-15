@@ -77,30 +77,26 @@ RSpec.describe ComprehensionWorkflow::SkillPackage do
     end
   end
 
-  it 'publishes all six targets and a debugger-perspective, read-only explanation procedure' do
+  it 'publishes all six targets and a chat-first debugger walkthrough standard' do
     entry = File.read(File.join(package, 'references/walkthrough/walkthrough.md'))
     targets = File.read(File.join(package, 'references/walkthrough/source-targets.md'))
     standard = File.read(File.join(package, 'references/walkthrough/standard.md'))
 
     expect(entry).to include('Begin with the source the developer requested', 'read-only by default',
-                             'explicit approval of the exact edit',
-                             'Refine procedure', 'policies/walkthrough.md',
-                             '.comprehension-workflow/implementation-slices/<slice-id>/walkthroughs/<slug>.md',
-                             '.comprehension-workflow/walkthroughs/<slug>.md',
-                             'Source Commit / Ref', 'Generated At', '3–5 line core conclusion summary')
+                             'directly in chat', 'Opt-in export only',
+                             'Step Into', 'policies/walkthrough.md',
+                             'explicit approval of the exact edit', 'Refine procedure')
     expect(targets.scan(/^## (.*)$/).flatten).to eq(
       ['File', 'Method or function', 'Selected code', 'Git commit', 'Git diff', 'Implementation Slice']
     )
     expect(targets).to include('Read exact revised or parent source', 'Preserve direction, baseline, and path scope',
                                'Bind verification claims to the checked attempt and Source Identity')
-    expect(standard).to include('1. Global Mental Model', '2. Data Transformation Trace',
-                                '3. Annotated Code Walkthrough', '4. Comprehension Gotchas',
-                                'Mermaid flowchart or call-chain diagram', 'step-by-step trace table',
+    expect(standard).to include('Chat-first, opt-in export', '3–5 High-Value Breakpoints',
+                                'State-Delta Table', 'Output / State Delta',
+                                '15–30 trickiest lines', 'directly above',
+                                '<details>', 'Step Into',
                                 'Illustrative', 'Real test fixture', 'Executed trace',
                                 'policies/walkthrough.md')
-    expect(standard).to include('Knowledge gap', 'Expression barrier', 'Data shape barrier',
-                                'Business contract barrier', 'Design barrier', 'Behavioral conformance concern',
-                                'Depth by Target Granularity', 'Mermaid Syntax Rules', 'snake_case')
   end
 
   it 'exposes the Implementation cycle and runs read-only status after the Skill moves' do
