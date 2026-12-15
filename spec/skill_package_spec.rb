@@ -129,10 +129,13 @@ RSpec.describe ComprehensionWorkflow::SkillPackage do
 
     expect(files).not_to have_key("references/#{reference}")
     expect(files.fetch('references/design/design.md')).to include('](standard.md)', '](review.md)')
-    expect(files.fetch('references/design/standard.md'))
+    standard = files.fetch('references/design/standard.md').dup.force_encoding(Encoding::UTF_8)
+    expect(standard)
       .to include('Goal & Scope', 'Usage', 'Sketch & Data', 'Rules & Edge Cases', 'Trade-offs',
-                  'Mermaid call-chain diagram', 'Mermaid Syntax Rules', 'snake_case',
-                  'minimal example schema', 'one-line responsibility comment')
+                  'Mental Model → Markdown Presentation', 'sequenceDiagram', 'stateDiagram-v2',
+                  'Scenario / Condition', 'Rationale / Cost', '[!IMPORTANT]', '<details>',
+                  'Mermaid Syntax Rules', 'snake_case', 'minimal example schema',
+                  'one-line responsibility comment')
   end
 
   it 'ships the five-section draft template and Markdown review contract' do
@@ -144,6 +147,9 @@ RSpec.describe ComprehensionWorkflow::SkillPackage do
     expect(draft.scan(/^## (.*)$/).flatten).to eq(
       ['Goal & Scope', 'Usage', 'Sketch & Data', 'Rules & Edge Cases', 'Trade-offs']
     )
+    expect(draft).to include('| Scenario / Condition | Expected Behavior |',
+                             '| Decision | Chosen | Alternative | Rationale / Cost |',
+                             '<details>')
     expect(draft).not_to include('CONCEPT-001', 'BLOCK-001')
     expect(guidance).to include('diff', 'v(N+1).md')
     expect(review).to include('**Approve**', '**Feedback**', 'edit `vN.md` directly on disk', '"feedback":')

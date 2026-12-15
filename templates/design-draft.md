@@ -9,17 +9,13 @@
 ## Usage
 
 ```text
-# Happy path + main error path in the target language
+# Annotated happy path + main error path in the target language
+# (Use a `diff` block instead when illustrating Before / After changes to an existing API)
 ```
 
 ## Sketch & Data
 
-Prefer a Mermaid call-chain diagram plus a concise code skeleton (classes, data structures, and method signatures without method bodies) over plain-text bulleted lists:
-
-```mermaid
-flowchart LR
-  step_one --> step_two --> step_three
-```
+> Optional Mermaid diagram: include **only** when it adds structural clarity that code/text cannot easily convey (2+ collaborating components → `sequenceDiagram`, non-linear state/retry lifecycle → `stateDiagram-v2`, 3+ domain objects → `classDiagram`/`erDiagram`, or branching multi-stage flow → `flowchart`). Omit for simple single-component or linear APIs — never draw a linear diagram that merely restates `Usage`.
 
 ```text
 # Optional minimal external input/configuration example schema (required when the slice reads YAML/JSON config or external API input)
@@ -31,10 +27,24 @@ flowchart LR
 
 ## Rules & Edge Cases
 
-- {{business_rules_validations_errors_ordering_or_immutability_not_obvious_from_above}}
+| Scenario / Condition | Expected Behavior |
+| --- | --- |
+| {{scenario_or_condition}} | {{atomic_expected_behavior}} |
 
 ## Trade-offs
 
-> Optional: omit this section if no real alternatives existed.
+> Omit this section **only** when the slice genuinely has no non-obvious trade-offs or implicit behavioral decisions. Surface implicit, high-impact decisions (such as lazy vs. eager side effects, explicit vs. implicit state persistence, fail-fast vs. tolerant fallback, or ownership/mutability boundaries) here instead of burying them in comments or prose.
 
-- Choose {{option_a}} over {{option_b}} because {{reason}}.
+> [!IMPORTANT]
+> Optional: call out irreversible or high-risk invariants here when critical; remove if not needed.
+
+| Decision | Chosen | Alternative | Rationale / Cost |
+| --- | --- | --- | --- |
+| {{decision_or_implicit_behavior}} | {{chosen_option}} | {{alternative_option}} | {{why_and_tradeoff}} |
+
+<details>
+<summary>Optional: Secondary details / verbose payloads (remove if not needed)</summary>
+
+{{verbose_payloads_secondary_error_details_or_extended_rationale}}
+
+</details>

@@ -29,10 +29,10 @@ Base `build-design.md` on the full text of the active **Approved Design** (`vers
 3. **Full `Approved Design` body sections (updated to the as-built state)**:
    - **`## Goal & Scope`**, **`## Usage`**, and **`## Rules & Edge Cases`**: **Preserve the full `Approved Design` text verbatim** (unless implementation or refinement genuinely changed a rule). **Never abbreviate, summarize, or omit unchanged sections.**
    - **`## Sketch & Data`**: Keep or synchronize the external input/configuration example schemas to match the final verified implementation, and update all of the following to reflect the actual state at the final verified `git_commit`:
-     - **Mermaid collaboration diagram**: Follow the Mermaid syntax rules in [Design Standard](../design/standard.md#mermaid-syntax-rules) — prefixed `snake_case` node IDs (never bare reserved keywords such as `call`, `end`, `class`, `click`, `style`, `subgraph`) and double-quoted display labels (for example, `step_call["ContactImporter#call"]`).
+     - **Conditional, purpose-fit Mermaid diagram**: Include or update a Mermaid diagram only when the as-built structure warrants it (2+ collaborating components → `sequenceDiagram`, non-linear state transitions → `stateDiagram-v2`, 3+ domain objects → `classDiagram`/`erDiagram`, or branching multi-stage flow → `flowchart`; omit redundant linear diagrams). Follow [Design Standard](../design/standard.md#mermaid-syntax-rules) — prefixed `snake_case` node IDs and double-quoted display labels for `flowchart` / `stateDiagram-v2`, and standard Mermaid syntax for `sequenceDiagram` / `classDiagram` / `erDiagram`.
      - **Class/module skeleton**: Show **only** public and core collaboration method signatures (including newly added or split internal collaborator class methods). Every listed public and core collaboration method **must** include a concise one-line responsibility comment rather than bare method signatures. Never include `private` helpers or method bodies.
      - **Primary file layout**: Update the file layout to include all newly added or split source files as well as `spec/acceptance/` and `spec/unit/` test files.
-   - **`## Trade-offs`**: Preserve the original text verbatim, and append any new architectural trade-offs introduced during implementation.
+   - **`## Trade-offs`**: Preserve the original text verbatim, and append rows to the decision table for any new architectural trade-offs or implicit behavioral decisions introduced during implementation.
 
 ## Chat presentation
 
