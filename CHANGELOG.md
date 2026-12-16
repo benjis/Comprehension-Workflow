@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.6.3-dev5
+
+- **Refined `design-draft` presentation & classification rules**:
+  - Removed standalone `Concrete Data Trace`; inlined separate `Input:` and `Output:` lines (semantic meaning + concrete example values at entry/transformation/exit boundaries) directly into the Skeleton, and ordered Skeleton before any conditional Mermaid diagram in `Sketch & Data`.
+  - Tightened `Product-Decision Edge Cases` with the **Reasonable Disagreement Test**, **No Duplication with `Usage`**, and 4 generic domain-agnostic negative categories routed to collapsed `Agent Guardrails`.
+  - Renamed `Trade-offs` to `Assumptions & Trade-offs`, placing the 3-column `Assumptions` table first and `One-Way Door Trade-offs` second, synced `design.md`, `review.md`, and `build-design.md`, and scrubbed remaining language/format leaks from design prompts.
+
 ## 0.6.3-dev4
 
 - **Inline `Agent Guardrails` & Mechanical Litmus Tests in Five-Section `design-draft`**: Retained the five existing design sections (`Goal & Scope`, `Usage`, `Sketch & Data`, `Rules & Edge Cases`, `Trade-offs`) while folding agent-only constraints (`Out of Scope / Non-Goals`, `Detailed Schemas, Templates & File Layouts`, `Technical-Defensive Edge Cases & Test Checklist`, `Reversible / Local Implementation Choices`) into inline `<details>` blocks inside each section.

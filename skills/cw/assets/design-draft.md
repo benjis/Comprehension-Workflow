@@ -21,23 +21,21 @@
 
 ## Sketch & Data
 
-> Optional Mermaid diagram: include only when warranted by >= 3 collaborating components, non-linear states, or 3+ domain models (omit redundant linear flows).
-
 ```text
-# Core types / methods: 1-line responsibility comment + explicit `Input -> Output` (or raised error) per public/core method (no bodies or private helpers)
+# Core Domain & Collaboration Skeleton (present BEFORE any diagram; no method bodies or premature private helpers)
+# For each public/core method:
+#   Responsibility: <1-line responsibility>
+#   Input: <semantic meaning> — e.g., <concrete domain-realistic value at entry/transform/exit boundaries>
+#   Output: <semantic meaning or raised error> — e.g., <concrete domain-realistic value>
 ```
 
-### Concrete Data Trace
-
-```text
-# 8–15 lines tracing ONE real, concrete example end-to-end with actual values (never abstract `<input>` placeholders)
-```
+> Optional Mermaid diagram *(after the skeleton)*: include only when warranted by >= 3 collaborating components, non-linear states, or 3+ domain models (omit redundant linear flows).
 
 <details>
 <summary>Agent Guardrails: Detailed Schemas, Templates & File Layouts (Not Required for Human Review)</summary>
 
 ```text
-# Exact JSON/YAML payload examples, prompt templates, and directory layouts needed for deterministic implementation
+# Exact payload schemas, templates, and directory layouts needed for deterministic implementation
 ```
 
 </details>
@@ -52,29 +50,37 @@
 
 | Scenario / Condition | Expected Behavior |
 | --- | --- |
-| {{externally_observable_edge_case}} | {{atomic_expected_behavior}} |
+| {{edge_case_passing_reasonable_disagreement_test_and_not_in_usage}} | {{atomic_expected_behavior}} |
 
 > If none exist beyond the spec, replace the table with: `None — all externally observable edge cases are already locked by the spec.`
 
 <details>
 <summary>Agent Guardrails: Technical-Defensive Edge Cases & Test Checklist (Not Required for Human Review)</summary>
 
-- [ ] {{internal_defensive_edge_case_such_as_atomic_write_cleanup_or_malformed_input_guard}}
+- [ ] {{required_input_fail_fast_malformed_syntax_optional_fallback_or_resource_safety_check}}
 
 </details>
 
-## Trade-offs
+## Assumptions & Trade-offs
+
+### Assumptions
+
+| Assumption (Defaulted To) | Alternative Considered | Impact if Wrong |
+| --- | --- | --- |
+| {{prerequisite_choice_defaulted_to}} | {{alternative_considered}} | {{concrete_impact_if_wrong}} |
+
+> If every prerequisite is locked by the spec, replace the table with: `None — all prerequisites are explicitly locked by the spec.`
+
+### One-Way Door Trade-offs
 
 > [!IMPORTANT]
-> Optional: critical irreversible or high-risk invariant (remove if not needed).
+> Optional: critical irreversible or high-risk decision (remove if not needed).
 
 | Decision | Chosen | Alternative | Rationale / Cost |
 | --- | --- | --- | --- |
 | {{one_way_door_decision_from_4_item_whitelist}} | {{chosen_option}} | {{alternative_option}} | {{why_and_tradeoff}} |
 
-- `Assumption: Defaulted to <Choice A> over <Choice B>; if wrong, consequence is <Concrete Impact>.`
-
-> If no One-Way Door trade-offs or pre-assumptions exist, replace the table/bullets above with: `None — all decisions in this slice are reversible and fully specified.`
+> If no One-Way Door trade-offs exist, replace the table with: `None — all decisions in this slice are reversible and fully specified.`
 
 <details>
 <summary>Agent Guardrails: Reversible / Local Implementation Choices (Not Required for Human Review)</summary>

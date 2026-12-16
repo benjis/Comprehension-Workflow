@@ -8,7 +8,7 @@ Before drafting or revising, run `personal-policy design` using the [Personal Co
 
 1. Read the slice goal, scope, and relevant repository context.
 2. Check for ambiguity or structural forks (such as script-style vs. object-oriented, or storage/API boundaries). If any material ambiguity exists, ask **1 short round of clarifying questions** in chat before drafting. If the developer already provided a rough design draft, build directly on it instead of starting from scratch.
-3. Write the draft in the [user's working language](../implementation-workflow.md#language) following the [Design Standard](standard.md). Remove unused template placeholders, apply the four Mechanical Classification Rules, fold agent-only constraints into inline `<details>Agent Guardrails: ...</details>` blocks, and use the explicit `None — ...` escape hatches when no Product-Decision Edge Cases or One-Way Door Trade-offs / Pre-Assumptions exist.
+3. Write the draft in the [user's working language](../implementation-workflow.md#language) following the [Design Standard](standard.md). Remove unused template placeholders, apply the four Mechanical Classification Rules, fold agent-only constraints into inline `<details>Agent Guardrails: ...</details>` blocks, and use the explicit `None — ...` escape hatches when no Product-Decision Edge Cases, Assumptions, or One-Way Door Trade-offs exist.
 4. Save the draft using the [artifact CLI](../implementation-workflow.md#artifact-cli) `draft` command. It automatically assigns the next integer version (`v1`, `v2`, ...) and saves `versions/vN/vN.md` with its SHA-256.
 5. Hand off to [Design Review](review.md).
 

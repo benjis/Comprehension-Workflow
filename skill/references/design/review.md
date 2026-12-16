@@ -5,7 +5,7 @@ Use plain Markdown review in chat. Follow the [artifact contract](../../../templ
 ## Presenting a Draft
 
 1. Share the exact file path (`absolute_path` returned by `draft`, e.g., `.../versions/v1/v1.md`) in chat.
-2. Highlight the **3–5 most important human-review items** from the visible sections — specifically **Surfaced Pre-Assumptions**, **One-Way Door Trade-offs**, **Core Invariants**, **Product-Decision Edge Cases**, and **Open Decisions** — in 3–5 concise sentences so the developer can decide quickly. Do **not** summarize collapsed `Agent Guardrails` blocks in chat.
+2. Highlight the **3–5 most important human-review items** from the visible sections — specifically **Assumptions**, **One-Way Door Trade-offs**, **Core Invariants**, **Product-Decision Edge Cases**, and **Open Decisions** — in 3–5 concise sentences so the developer can decide quickly. Do **not** summarize collapsed `Agent Guardrails` blocks in chat.
 3. For a revised draft (`v2` or later), include:
    - The exact unified `diff` output produced by the `diff` CLI command (or the key changed hunks if large).
    - A **3-sentence summary** of what changed and why.
@@ -32,5 +32,5 @@ Never record an approval or feedback without an explicit human response in chat.
 ## After Design Approval
 
 1. **Move quietly to Requirement Extraction** by default. Do not interrupt the handoff with unnecessary policy prompts.
-2. **Gentle `cw learn` reminder (only when warranted)**: If this review cycle included explicit feedback about writing style, structure, or formatting preferences (for example, "use tables instead of bullet lists" or "keep usage examples in Ruby"), add a single brief reminder that `cw learn` can save that preference for future slices. Otherwise, let the developer invoke `cw learn` on demand.
+2. **Gentle `cw learn` reminder (only when warranted)**: If this review cycle included explicit feedback about writing style, structure, or formatting preferences (for example, "use tables instead of bullet lists" or "keep usage examples in the target language"), add a single brief reminder that `cw learn` can save that preference for future slices. Otherwise, let the developer invoke `cw learn` on demand.
 3. If the developer already agreed to a policy update in chat, follow the [shared Personal Policy procedure](../personal-comprehension-policy.md#grow-a-personal-policy) without blocking downstream work.

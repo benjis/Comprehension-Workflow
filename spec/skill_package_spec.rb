@@ -133,11 +133,12 @@ RSpec.describe ComprehensionWorkflow::SkillPackage do
     expect(files.fetch('references/design/design.md')).to include('](standard.md)', '](review.md)')
     standard = files.fetch('references/design/standard.md').dup.force_encoding(Encoding::UTF_8)
     expect(standard)
-      .to include('Goal & Scope', 'Usage', 'Sketch & Data', 'Rules & Edge Cases', 'Trade-offs',
+      .to include('Goal & Scope', 'Usage', 'Sketch & Data', 'Rules & Edge Cases', 'Assumptions & Trade-offs',
                   'Mental Model → Markdown Presentation', 'sequenceDiagram', 'stateDiagram-v2',
                   'Scenario / Condition', 'Rationale / Cost', '[!IMPORTANT]', '<details>',
-                  'Mechanical Classification Rules', 'Input -> Output', 'Concrete Data Trace',
-                  'Core Invariants (Max 3–5)', 'One-Way Door', 'Assumption: Defaulted to',
+                  'Mechanical Classification Rules', 'Reasonable Disagreement Test', 'No Duplication with `Usage`',
+                  'Input:', 'Output:', 'Core Invariants (Max 3–5)', 'One-Way Door',
+                  'Assumption (Defaulted To)', 'Impact if Wrong',
                   'Agent Guardrails: Out of Scope / Non-Goals',
                   'Agent Guardrails: Technical-Defensive Edge Cases',
                   'None — all decisions in this slice are reversible and fully specified.',
@@ -152,19 +153,21 @@ RSpec.describe ComprehensionWorkflow::SkillPackage do
     review = files.fetch('references/design/review.md')
 
     expect(draft.scan(/^## (.*)$/).flatten).to eq(
-      ['Goal & Scope', 'Usage', 'Sketch & Data', 'Rules & Edge Cases', 'Trade-offs']
+      ['Goal & Scope', 'Usage', 'Sketch & Data', 'Rules & Edge Cases', 'Assumptions & Trade-offs']
     )
     expect(draft).to include('| Scenario / Condition | Expected Behavior |',
+                             '| Assumption (Defaulted To) | Alternative Considered | Impact if Wrong |',
                              '| Decision | Chosen | Alternative | Rationale / Cost |',
-                             '### Concrete Data Trace', '### Core Invariants (Max 3–5)',
+                             '### Core Invariants (Max 3–5)', '### Assumptions', '### One-Way Door Trade-offs',
                              'Agent Guardrails: Out of Scope / Non-Goals',
                              'Agent Guardrails: Technical-Defensive Edge Cases & Test Checklist',
                              'Agent Guardrails: Reversible / Local Implementation Choices',
                              '<details>')
-    expect(draft).not_to include('CONCEPT-001', 'BLOCK-001')
+    expect(draft.index('Core Domain & Collaboration Skeleton')).to be < draft.index('Optional Mermaid diagram')
+    expect(draft).not_to include('CONCEPT-001', 'BLOCK-001', '### Concrete Data Trace')
     expect(guidance).to include('diff', 'v(N+1).md', 'Mechanical Classification Rules')
     expect(review).to include('**Approve**', '**Feedback**', 'edit `vN.md` directly on disk', '"feedback":',
-                              'Surfaced Pre-Assumptions', 'Agent Guardrails')
+                              '**Assumptions**', 'Agent Guardrails')
     expect(files.fetch('references/implementation/requirements.md')).to include('Agent Guardrails')
     expect(files.fetch('references/implementation/verification.md')).to include('Agent Guardrails')
   end
@@ -233,7 +236,7 @@ RSpec.describe ComprehensionWorkflow::SkillPackage do
                                     '```diff', 'Verification & Coverage', '✅ Tested', '⚠️ Not Tested',
                                     'Unchanged from Approved Design',
                                     'Goal & Scope', 'Usage', 'Sketch & Data',
-                                    'Rules & Edge Cases', 'Trade-offs',
+                                    'Rules & Edge Cases', 'Assumptions & Trade-offs',
                                     'Never abbreviate, summarize, or omit unchanged sections',
                                     'external input/configuration example schemas',
                                     'one-line responsibility comment',
