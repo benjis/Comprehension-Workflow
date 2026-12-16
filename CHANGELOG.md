@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.3-dev4
+
+- **Inline `Agent Guardrails` & Mechanical Litmus Tests in Five-Section `design-draft`**: Retained the five existing design sections (`Goal & Scope`, `Usage`, `Sketch & Data`, `Rules & Edge Cases`, `Trade-offs`) while folding agent-only constraints (`Out of Scope / Non-Goals`, `Detailed Schemas, Templates & File Layouts`, `Technical-Defensive Edge Cases & Test Checklist`, `Reversible / Local Implementation Choices`) into inline `<details>` blocks inside each section.
+- **Explicit `Input -> Output` Skeleton, Concrete Data Trace & Core Invariants**: Embedded four domain-agnostic mechanical classification rules into `design/standard.md` and `templates/design-draft.md` (Edge Case observability test, 4-item One-Way Door trade-off whitelist + Anti-Completion-Bias escape hatches, 1-line Pre-Assumption surfacing format, and explicit `Input -> Output` skeleton + mandatory real-value Concrete Data Trace), and aligned `design.md`, `review.md`, `requirements.md`, `verification.md`, `build-design.md`, and `artifact-contract.md` so collapsed `Agent Guardrails` remain binding for implementation and verification.
+
 ## 0.6.3-dev3
 
 - **Domain-organized `lib/` & pruned examples**: Reorganized `lib/comprehension_workflow/` by domain (`design/`, `implementation/`, `policy/`), merged `artifact_error.rb` + `unique_json_object.rb` into `record_fields.rb` and `design/approve.rb` + `design/feedback.rb` into `design/decision.rb`, and removed the redundant `examples/personal-comprehension-policy/` starter directory.

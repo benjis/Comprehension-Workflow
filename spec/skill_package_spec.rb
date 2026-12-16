@@ -136,6 +136,11 @@ RSpec.describe ComprehensionWorkflow::SkillPackage do
       .to include('Goal & Scope', 'Usage', 'Sketch & Data', 'Rules & Edge Cases', 'Trade-offs',
                   'Mental Model → Markdown Presentation', 'sequenceDiagram', 'stateDiagram-v2',
                   'Scenario / Condition', 'Rationale / Cost', '[!IMPORTANT]', '<details>',
+                  'Mechanical Classification Rules', 'Input -> Output', 'Concrete Data Trace',
+                  'Core Invariants (Max 3–5)', 'One-Way Door', 'Assumption: Defaulted to',
+                  'Agent Guardrails: Out of Scope / Non-Goals',
+                  'Agent Guardrails: Technical-Defensive Edge Cases',
+                  'None — all decisions in this slice are reversible and fully specified.',
                   'Mermaid Syntax Rules', 'snake_case', 'minimal example schema',
                   'one-line responsibility comment')
   end
@@ -151,10 +156,17 @@ RSpec.describe ComprehensionWorkflow::SkillPackage do
     )
     expect(draft).to include('| Scenario / Condition | Expected Behavior |',
                              '| Decision | Chosen | Alternative | Rationale / Cost |',
+                             '### Concrete Data Trace', '### Core Invariants (Max 3–5)',
+                             'Agent Guardrails: Out of Scope / Non-Goals',
+                             'Agent Guardrails: Technical-Defensive Edge Cases & Test Checklist',
+                             'Agent Guardrails: Reversible / Local Implementation Choices',
                              '<details>')
     expect(draft).not_to include('CONCEPT-001', 'BLOCK-001')
-    expect(guidance).to include('diff', 'v(N+1).md')
-    expect(review).to include('**Approve**', '**Feedback**', 'edit `vN.md` directly on disk', '"feedback":')
+    expect(guidance).to include('diff', 'v(N+1).md', 'Mechanical Classification Rules')
+    expect(review).to include('**Approve**', '**Feedback**', 'edit `vN.md` directly on disk', '"feedback":',
+                              'Surfaced Pre-Assumptions', 'Agent Guardrails')
+    expect(files.fetch('references/implementation/requirements.md')).to include('Agent Guardrails')
+    expect(files.fetch('references/implementation/verification.md')).to include('Agent Guardrails')
   end
 
   it 'loads personal preferences from the active authoring instructions within the approval boundaries' do

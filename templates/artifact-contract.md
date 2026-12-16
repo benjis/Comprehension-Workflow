@@ -49,7 +49,7 @@ Use this `design` object to reference a design version. Compute SHA-256 from the
 
 | File | Fields |
 | --- | --- |
-| `<version>.md` | Plain Markdown following the five-section Design Standard. |
+| `<version>.md` | Plain Markdown following the five-section Design Standard (with inline collapsed `Agent Guardrails` `<details>` blocks). |
 | `decision.json` | `design`, `decision` (`approve` or `feedback`), `human_response`, `recorded_at`, optional `supersedes` (pointing to the prior version's `decision.json` or `design-defect.json`), and `overall_feedback` (required for `feedback`). |
 
 After `draft` saves `versions/v1/v1.md`, the slice enters `design_review / decide`. The developer may edit `vN.md` directly on disk before replying. Running `approve` re-reads `vN.md` from disk, recomputes its final SHA-256, and writes `decision.json` to lock the Approved Design. Running `feedback` records `decision.json` and moves the slice to `design / revise`, where the next `draft` creates `v(N+1).md` and `diff` outputs the exact unified diff between `vN.md` and `v(N+1).md`.

@@ -5,7 +5,7 @@ Use plain Markdown review in chat. Follow the [artifact contract](../../../templ
 ## Presenting a Draft
 
 1. Share the exact file path (`absolute_path` returned by `draft`, e.g., `.../versions/v1/v1.md`) in chat.
-2. Highlight the **3–5 most important implicit decisions, trade-offs, or open decisions** in 3–5 concise sentences so the developer can decide quickly.
+2. Highlight the **3–5 most important human-review items** from the visible sections — specifically **Surfaced Pre-Assumptions**, **One-Way Door Trade-offs**, **Core Invariants**, **Product-Decision Edge Cases**, and **Open Decisions** — in 3–5 concise sentences so the developer can decide quickly. Do **not** summarize collapsed `Agent Guardrails` blocks in chat.
 3. For a revised draft (`v2` or later), include:
    - The exact unified `diff` output produced by the `diff` CLI command (or the key changed hunks if large).
    - A **3-sentence summary** of what changed and why.
