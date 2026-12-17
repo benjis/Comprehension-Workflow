@@ -8,14 +8,13 @@ Before drafting or revising, run `personal-policy design` using the [Personal Co
 
 1. Read the slice goal, scope, and relevant repository context.
 2. Check for ambiguity or structural forks (such as script-style vs. object-oriented, or storage/API boundaries). If any material ambiguity exists, ask **1 short round of clarifying questions** in chat before drafting. If the developer already provided a rough design draft, build directly on it instead of starting from scratch.
-3. Write the draft in the [user's working language](../implementation-workflow.md#language) following the five-section [Design Standard](standard.md). Remove unused template placeholders and optional sections with no substance.
+3. Write the draft in the [user's working language](../implementation-workflow.md#language) following the [Design Standard](standard.md). Remove unused template placeholders, apply the four Mechanical Classification Rules, fold agent-only constraints into inline `<details>Agent Guardrails: ...</details>` blocks, and use the explicit `None — ...` escape hatches when no Product-Decision Edge Cases, Assumptions, or One-Way Door Trade-offs exist.
 4. Save the draft using the [artifact CLI](../implementation-workflow.md#artifact-cli) `draft` command. It automatically assigns the next integer version (`v1`, `v2`, ...) and saves `versions/vN/vN.md` with its SHA-256.
 5. Hand off to [Design Review](review.md).
 
 ## Revising a Reviewed Draft (`design / revise`)
 
 1. Read the saved decision (`feedback` in `resume`) or `design-defect.json` (`design_defect` in `resume`), and open the referenced `versions/vN/vN.md`.
-2. Apply the requested changes directly to the Markdown draft while preserving unchanged approved behavior. Keep **Sketch & Data** free of method body implementations and premature private helpers.
-3. Save the revised draft with the `draft` command to produce `versions/v(N+1)/v(N+1).md`.
-4. **Immediately run the `diff` CLI command** (`diff` with no arguments compares `vN` and `v(N+1)`). Never hand-write a summary in place of running `diff`.
-5. Present the revision in [Design Review](review.md) with the exact diff output, a 3-sentence summary, and the optional editor diff command.
+2. Apply the requested changes directly to the Markdown draft while preserving unchanged approved behavior and adhering to the [Design Standard](standard.md).
+3. Save the revised draft with the `draft` command to produce `versions/v(N+1)/v(N+1).md`. For `v2` and later, `draft` automatically includes `diff` (containing `diff` and `editor_command`) in its output — only run `diff` separately when comparing custom versions.
+4. Present the revision in [Design Review](review.md) with the exact diff output, a 3-sentence summary, and the optional editor diff command.

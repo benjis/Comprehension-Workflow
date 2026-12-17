@@ -12,7 +12,6 @@ RSpec.describe 'personal-policy' do
   let(:package) { File.join(@workspace, 'personal preferences') }
   let(:policy_home) { File.join(@workspace, 'home') }
   let(:default_package) { File.join(policy_home, '.config/comprehension-workflow') }
-  let(:starter) { File.expand_path('../examples/personal-comprehension-policy', __dir__) }
 
   around do |example|
     Dir.mktmpdir('cw-personal-policy') do |workspace|
@@ -119,10 +118,14 @@ RSpec.describe 'personal-policy' do
     expect(Dir.children(project)).to be_empty
   end
 
-  it 'loads the starter package through the public skill launcher' do
+  it 'loads a configured policy package through the public skill launcher' do
+    write_policy('design', "# Design\nPrefer compact tables.\n")
+    impl_rule = "# Implementation\nFor a simple formatter, prefer a direct return value.\n"
+    write_policy('implementation', impl_rule)
+    write_policy('ruby', "# Ruby\nPrefer explicit business branches.\n")
     executable = File.expand_path('../skills/cw/runtime/bin/comprehension-artifacts', __dir__)
-    design = selected('design', directory: starter, executable:)
-    implementation = selected('implementation', 'ruby', directory: starter, executable:)
+    design = selected('design', directory: package, executable:)
+    implementation = selected('implementation', 'ruby', directory: package, executable:)
 
     expect(design.map { |file| File.basename(file.fetch('path')) }).to eq(['design.md'])
     expect(implementation.map { |file| File.basename(file.fetch('path')) }).to eq(%w[implementation.md ruby.md])
@@ -134,25 +137,34 @@ RSpec.describe 'personal-policy' do
     selected('propose', directory: package, input: JSON.generate(request))
   end
 
-  def apply(proposal, digest = proposal.fetch('approval_sha256'), directory: package)
-    query('apply', digest, directory: directory, input: JSON.generate(proposal))
+  def apply(digest, directory: package)
+    query('apply', digest, directory: directory)
   end
 
   it 'leaves a proposal untouched until its exact digest is accepted' do
     path = write_policy('ruby', "# Ruby\n")
     proposal = propose('ruby', 'add', "# Ruby\nPrefer explicit outcomes.\n")
+    sha = proposal.fetch('approval_sha256')
+    pending = File.join(package, '.pending', "#{sha}.json")
     expect(proposal).to include('path' => path, 'before' => "# Ruby\n")
+    expect(proposal.fetch('diff')).to include('--- a/policies/ruby.md', '+Prefer explicit outcomes.')
+    expect(File).to be_file(pending)
     expect(File.read(path)).to eq("# Ruby\n")
 
-    _, error, status = apply(proposal.merge('content' => 'Different text'))
+    inspect_report = selected('inspect', directory: package)
+    expect(inspect_report.fetch('files')).to eq([path])
+    expect(inspect_report.fetch('ignored_files')).to be_empty
+
+    _, error, status = apply('0' * 64)
     expect(status).not_to be_success
     expect(error).to match(/approval/i)
     expect(File.read(path)).to eq("# Ruby\n")
 
-    output, error, status = apply(proposal)
+    output, error, status = apply(sha)
     expect(status).to be_success, error
     expect(JSON.parse(output)).to include('path' => path, 'operation' => 'add')
     expect(File.read(path)).to eq(proposal.fetch('content'))
+    expect(File).not_to exist(pending)
   end
 
   it 'applies all five approved edit operations to the Personal Design Policy' do
@@ -166,7 +178,8 @@ RSpec.describe 'personal-policy' do
       'retire' => "Use typed tables with field meanings.\nName material assumptions.\n"
     }
     edits.each do |operation, content|
-      _, error, status = apply(propose('design', operation, content))
+      proposal = propose('design', operation, content)
+      _, error, status = apply(proposal.fetch('approval_sha256'))
       expect(status).to be_success, error
       expect(File.read(path)).to eq(content)
       expect(File.read(unchanged)).to eq("# General\nKeep units visible.\n")
@@ -180,7 +193,7 @@ RSpec.describe 'personal-policy' do
     File.rename(path, moved)
     Dir.mkdir(path)
 
-    output, error, status = apply(proposal)
+    output, error, status = apply(proposal.fetch('approval_sha256'))
     expect(status).not_to be_success
     expect(output).to be_empty
     expect(error).to include(path, 'expected a regular policy file')
@@ -193,14 +206,14 @@ RSpec.describe 'personal-policy' do
     proposal = propose('design', 'clarify', 'Use compact typed tables.')
     File.write(path, 'Preserve this concurrent edit.')
 
-    _, error, status = apply(proposal)
+    _, error, status = apply(proposal.fetch('approval_sha256'))
     expect(status).not_to be_success
     expect(error).to match(/changed.*proposal/i)
     expect(File.read(path)).to eq('Preserve this concurrent edit.')
 
     moved = "#{package} moved"
     File.rename(package, moved)
-    _, error, status = apply(proposal, directory: moved)
+    _, error, status = apply(proposal.fetch('approval_sha256'), directory: moved)
     expect(status).not_to be_success
     expect(error).to match(/approval|target/i)
     expect(File.read(File.join(moved, 'policies/design.md'))).to eq('Preserve this concurrent edit.')
@@ -213,9 +226,21 @@ RSpec.describe 'personal-policy' do
     expect(proposal).to include('before' => nil)
     expect(File).not_to exist(path)
 
-    _, error, status = apply(proposal)
+    _, error, status = apply(proposal.fetch('approval_sha256'))
     expect(status).to be_success, error
     expect(File.read(path)).to eq('Prefer explicit business branches.')
+  end
+
+  it 'supports rule append mode and propose --init for unconfigured packages' do
+    request = { 'target' => 'policies/design.md', 'operation' => 'add', 'rule' => '- Prefer contract tables.' }
+    proposal = selected('propose', '--init', directory: package, input: JSON.generate(request))
+    expect(proposal.fetch('diff')).to include('+- Prefer contract tables.')
+    expect(File.read(File.join(package, 'policies/design.md'))).to eq("# Design\n")
+
+    output, error, status = apply(proposal.fetch('approval_sha256'))
+    expect(status).to be_success, error
+    expect(JSON.parse(output)).to include('status' => 'applied')
+    expect(File.read(File.join(package, 'policies/design.md'))).to eq("# Design\n- Prefer contract tables.\n")
   end
 
   context 'with the standalone Walkthrough launcher' do
@@ -309,17 +334,47 @@ RSpec.describe 'personal-policy' do
         proposal = standalone_result('propose', directory: package, data: request)
         expect(proposal).to include('before' => previous)
         expect(File.exist?(path) ? File.binread(path) : nil).to eq(previous)
-        _, error, rejected = standalone('apply', '0' * 64, directory: package, data: proposal)
+        _, error, rejected = standalone('apply', '0' * 64, directory: package)
         expect(rejected).not_to be_success
         expect(error).to include('approval digest')
 
-        applied = standalone_result('apply', proposal.fetch('approval_sha256'), directory: package, data: proposal)
+        applied = standalone_result('apply', proposal.fetch('approval_sha256'), directory: package)
         expect(applied).to include('path' => path, 'operation' => operation, 'status' => 'applied')
         expect(standalone_result('walkthrough', directory: package)).to eq([{ 'path' => path, 'content' => content }])
         expect(File.read(design)).to eq('# Design')
         previous = content
       end
       expect(Dir.children(project)).to be_empty
+    end
+
+    it 'auto-discovers layered phase/language policies, surfaces ignored_files, and applies subdir proposals' do
+      design_main = write_policy('design', "# Design\n")
+      design_extra = write_policy('design/tables', "# Tables\n")
+      impl_main = write_policy('implementation', "# Impl\n")
+      impl_extra = write_policy('implementation/naming', "# Naming\n")
+      ruby_main = write_policy('ruby', "# Ruby\n")
+      ruby_prefixed = write_policy('ruby_policy', "# Ruby Policy\n")
+      ruby_nested = write_policy('implementation/ruby/style', "# Ruby Style\n")
+      ignored = write_policy('README', "# Notes\n")
+
+      expect(selected('design', directory: package).map { |entry| entry.fetch('path') })
+        .to eq([design_main, design_extra])
+      expect(selected('implementation', directory: package).map { |entry| entry.fetch('path') })
+        .to eq([impl_main, impl_extra])
+      expect(selected('implementation', 'ruby', directory: package).map { |entry| entry.fetch('path') })
+        .to eq([impl_main, impl_extra, ruby_main, ruby_prefixed, ruby_nested])
+
+      report = standalone_result('inspect', directory: package)
+      expect(report.fetch('ignored_files')).to eq([ignored])
+      expect(report.dig('applies_to', 'implementation'))
+        .to contain_exactly(impl_main, impl_extra, ruby_main, ruby_prefixed, ruby_nested)
+
+      target = 'policies/implementation/ruby/extra.md'
+      payload = { 'target' => target, 'operation' => 'add', 'content' => "# Extra\n" }
+      proposal = standalone_result('propose', directory: package, data: payload)
+      applied = standalone_result('apply', proposal.fetch('approval_sha256'), directory: package)
+      expect(applied).to include('status' => 'applied', 'path' => File.join(package, target))
+      expect(File.read(File.join(package, target))).to eq("# Extra\n")
     end
   end
 end

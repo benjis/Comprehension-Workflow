@@ -54,23 +54,23 @@ To break the single-agent echo chamber—where the same agent writes the code, w
 
 Most agent skills are static prompts that drift out of sync with your engineering instincts over time. CW pairs **Personal Comprehension Policies** with **`cw learn`** to turn **Design**, **Implementation**, and **Walkthrough** into a continuously improving feedback loop:
 
-| Policy File | Stage | Purpose |
+| Policy File / Directory | Stage | Purpose |
 | --- | --- | --- |
-| `policies/design.md` | Design | Design document structure, level of detail, terminology, and framing. |
-| `policies/implementation.md` | Implementation | Language-agnostic code readability and implementation style preferences. |
-| `policies/ruby.md` (or other language policies) | Implementation | Language-specific idioms and readability conventions. |
-| `policies/walkthrough.md` | Walkthrough | Ordering, depth, examples, and data-tracing style for code walkthroughs. |
+| `policies/design.md` or `policies/design/*.md` | Design | Design document structure, level of detail, terminology, and framing. |
+| `policies/implementation.md` or `policies/implementation/*.md` | Implementation | Language-agnostic code readability and implementation style preferences. |
+| `policies/<lang>.md`, `policies/<lang>[-_]*.md`, or `policies/implementation/<lang>/*.md` | Implementation | Language-specific idioms and readability conventions (auto-discovered). |
+| `policies/walkthrough.md` or `policies/walkthrough/*.md` | Walkthrough | Ordering, depth, examples, and data-tracing style for code walkthroughs. |
 
-- **Persistent personal preferences**: Policies live as plain Markdown files in `~/.config/comprehension-workflow/` (overridable via `CW_PERSONAL_POLICY_DIR`; built-in defaults apply when unconfigured). Run `cw init` to scaffold default policy files, and future sessions on the same machine will pick them up automatically.
-- **Learn as you build (`cw learn`)**: Whenever a design review, code review, or walkthrough surfaces a reusable preference or lesson, run `cw learn` to distill it into a targeted diff proposal. Policy files are **only updated after you explicitly accept the proposal**, and the new rule takes effect automatically from the next slice onward.
+- **Persistent personal preferences**: Policies live as plain Markdown files in `~/.config/comprehension-workflow/` (overridable via `CW_PERSONAL_POLICY_DIR`; built-in defaults apply when unconfigured). Run `cw init` to scaffold default policy files, and future sessions on the same machine auto-discover flat and subdirectory policy files and report `loaded_policies` at phase entry.
+- **Learn as you build (`cw learn`)**: Whenever a design review, code review, or walkthrough surfaces a reusable preference or lesson, run `cw learn` to distill it into a targeted diff proposal (including one-line rule appends). Policy files are **only updated after you explicitly accept the proposal**, and the new rule takes effect automatically from the next slice onward.
 
-See the [Policy Guide](skill/references/personal-comprehension-policy.md) and [Examples](examples/personal-comprehension-policy/README.md) for details.
+See the [Policy Guide](skill/references/personal-comprehension-policy.md) for details.
 
 ### 4. On-Demand Code Walkthroughs
 
-Reviewing verified code doesn't have to mean grinding through dozens of raw diffs. At any point, run `cw walkthrough <target>` on a class, method, data flow, or staged diff to get a debugger-like mental model, step-by-step data transformations, and annotated code breakdowns.
+Reviewing verified code doesn't have to mean grinding through dozens of raw diffs. At any point, run `cw walkthrough <target>` on a class, method, data flow, or staged diff to get a concise, chat-first debugger breakdown (~1–1.5 screens): 3–5 high-value breakpoints, a State-Delta table, inline-annotated excerpts, a collapsible edge path, and interactive **Step Into** follow-ups.
 
-Walkthroughs are read-only by default, follow your personal walkthrough policy, and can also be used standalone on any existing codebase outside the workflow. See the [Walkthrough Guide](skill/references/walkthrough/walkthrough.md) for supported targets.
+Walkthroughs are read-only and chat-first by default (exporting to Markdown only when requested), follow your personal walkthrough policy, and can also be used standalone on any existing codebase outside the workflow. See the [Walkthrough Guide](skill/references/walkthrough/walkthrough.md) for supported targets.
 
 ## How CW Works
 
@@ -99,9 +99,9 @@ flowchart TD
     walkthrough -.-> learning
 ```
 
-1. **Review the design.** Start with a well-scoped implementation slice. The agent drafts a clear Markdown design (`v1.md`) covering goals and scope, usage examples, external input schemas, Mermaid collaboration diagrams, an annotated code skeleton, key rules, and trade-offs. You can edit the draft directly on disk, give **Feedback** (with exact diffs across revisions), or **Approve** it to lock the slice's behavioral contract.
+1. **Review the design.** Start with a well-scoped implementation slice. The agent drafts a scannable Markdown design (`v1.md`) covering goals and scope, concrete usage examples, external input schemas, purpose-fit Mermaid diagrams (when warranted), an annotated code skeleton, contract tables for rules, and decision tables for trade-offs. You can edit the draft directly on disk, give **Feedback** (with exact diffs across revisions), or **Approve** it to lock the slice's behavioral contract.
 2. **Implement and verify.** Once approved, the agent extracts behavioral requirements, prepares acceptance tests, implements the slice via TDD on a dedicated Git branch—adding unit tests for any newly split behavioral classes—and hands the commit to the independent verifier. The verifier checks the source and test evidence against the approved design and exact Git commit; any design flaw routes back to human design review.
-3. **As-built sync and walkthroughs (optional).** After verification passes, CW generates or updates the standalone `build-design.md` whenever there is a structural delta. You can also invoke `walkthrough` at any time to explore the real source code interactively.
+3. **As-built sync and walkthroughs (optional).** After verification passes, CW generates or updates the standalone `build-design.md` whenever there is a structural delta—featuring a status-badged `Structural Delta` (`🟢`/`🔵`/`🟡`/`🔴`), skeleton `diff`, `<details>`-folded unchanged sections, and a 1:1 `Verification & Coverage` matrix (`✅ Tested` / `⚠️ Not Tested`). You can also invoke `walkthrough` at any time for a chat-first debugger trace and **Step Into** follow-ups.
 4. **Refine or finish.** If the implementation could be cleaner or easier to read, request a **Refine** pass while preserving the approved contract—every refinement goes through independent verification again. Iterate with walkthroughs and refinements as needed, or **Finish** to close the slice. Any reusable insight along the way can be captured with `cw learn`.
 
 ## See It in Action: A Slice from Start to Finish
@@ -164,7 +164,7 @@ Common options:
 
 - **Global install** (available across projects): `npx skills add benjis/Comprehension-Workflow --skill cw --global`
 - **Target a specific agent** (e.g., `codex`, `claude-code`, `opencode`): `npx skills add benjis/Comprehension-Workflow --skill cw --agent codex`
-- **Pin a release tag**: `npx skills add benjis/Comprehension-Workflow@v0.6.2 --skill cw`
+- **Pin a release tag**: `npx skills add benjis/Comprehension-Workflow@v0.6.3 --skill cw`
 - **Install from a local clone**: `npx skills add /path/to/Comprehension-Workflow --skill cw`
 
 ### DeepSeek Harness (DSH)

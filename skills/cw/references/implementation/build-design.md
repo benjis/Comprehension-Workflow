@@ -1,6 +1,6 @@
 # Build Design (Standalone As-Built Design)
 
-Keep `versions/vN/vN.md` (the **Approved Design**) immutable for Independent Verification. When the verified implementation introduces internal structure beyond the Approved Design, produce a complete, standalone as-built design (`build-design.md`) by merging the full `Approved Design` (`versions/vN/vN.md`) with the verified structural delta and current source facts. Readers (such as PR or Code Reviewers) must be able to understand the full design from `build-design.md` alone without opening `vN.md`.
+Keep `versions/vN/vN.md` (the **Approved Design**) immutable for Independent Verification. When the verified implementation introduces internal structure beyond the Approved Design, produce a complete, standalone as-built design (`build-design.md`) by merging the full `Approved Design` (`versions/vN/vN.md`) with the verified structural delta, verification coverage matrix, and current source facts. Readers (such as PR or Code Reviewers) must be able to understand the full design from `build-design.md` alone without opening `vN.md`.
 
 ## When to generate or update
 
@@ -15,7 +15,7 @@ Keep `versions/vN/vN.md` (the **Approved Design**) immutable for Independent Ver
 
 ## Factual grounding
 
-Before writing or updating `build-design.md`, **re-read the actual source files at the final verified `git_commit`**. Never rely on conversation memory for class names, module names, or method signatures.
+Before writing or updating `build-design.md`, **re-read the actual source files at the final verified `git_commit`**, along with the active `requirements/<n>.json`, `test-plans/<n>.json`, and conformant `verification/<n>.json`. Never rely on conversation memory for class names, module names, method signatures, or test coverage.
 
 ## Format and granularity
 
@@ -25,15 +25,20 @@ Base `build-design.md` on the full text of the active **Approved Design** (`vers
    - `Approved Design`: `<version>` (for example, `v1`)
    - `Source Commit`: `<full git_commit SHA>`
 2. **`## Structural Delta`** *(immediately after the metadata header)*:
-   - A concise table listing each added or adjusted internal class or module, its one-line responsibility, and why it was split (incorporating `structural_decisions` from `implementation/<n>.json`), so reviewers familiar with `vN.md` can spot the delta at a glance.
-3. **Full `Approved Design` body sections (updated to the as-built state)**:
-   - **`## Goal & Scope`**, **`## Usage`**, and **`## Rules & Edge Cases`**: **Preserve the full `Approved Design` text verbatim** (unless implementation or refinement genuinely changed a rule). **Never abbreviate, summarize, or omit unchanged sections.**
-   - **`## Sketch & Data`**: Keep or synchronize the external input/configuration example schemas to match the final verified implementation, and update all of the following to reflect the actual state at the final verified `git_commit`:
-     - **Mermaid collaboration diagram**: Follow the Mermaid syntax rules in [Design Standard](../design/standard.md#mermaid-syntax-rules) — prefixed `snake_case` node IDs (never bare reserved keywords such as `call`, `end`, `class`, `click`, `style`, `subgraph`) and double-quoted display labels (for example, `step_call["ContactImporter#call"]`).
-     - **Class/module skeleton**: Show **only** public and core collaboration method signatures (including newly added or split internal collaborator class methods). Every listed public and core collaboration method **must** include a concise one-line responsibility comment rather than bare method signatures. Never include `private` helpers or method bodies.
+   - Use a status-badged table (`| Component | Status | Responsibility | Delta Rationale |`) with GFM badges: `🟢 As Designed`, `🔵 Added`, `🟡 Modified`, `🔴 Removed`, incorporating `structural_decisions` from `implementation/<n>.json` so reviewers can spot the mental-model delta at a glance.
+   - Immediately below the table, include a compact ```` ```diff ```` block comparing the as-built public/core skeleton against `versions/vN/vN.md`.
+3. **`## Verification & Coverage`** *(immediately after `## Structural Delta`)*:
+   - Present a 1:1 contract matrix (`| Requirement / Rule | Status | Test Evidence / Gap |`) mapping every extracted Behavioral Requirement (`BR-*`) — covering `Core Invariants`, `Product-Decision Edge Cases`, and `Agent Guardrails: Technical-Defensive Edge Cases` — to actual verification evidence:
+     - `✅ Tested` — exact spec file + test case name (or line/check reference)
+     - `⚠️ Not Tested` — explicit `gap.reason` + `planned_check` / residual risk
+4. **Full `Approved Design` body sections (updated to the as-built state)**:
+   - **`## Goal & Scope`**, **`## Usage`**, and **`## Rules & Edge Cases`**: **Preserve the full `Approved Design` text verbatim** (unless implementation or refinement genuinely changed a rule). **Never abbreviate, summarize, or omit unchanged sections.** Wrap unchanged sections inside `<details><summary>Unchanged from Approved Design (vN)</summary>...</details>` so reviewers scan the delta and coverage matrix first and expand unchanged sections on demand.
+   - **`## Sketch & Data`**: Keep or synchronize any external input/configuration example schemas to match the final verified implementation, and update all of the following in order to reflect the actual state at the final verified `git_commit`:
+     - **Class/module skeleton (first)**: Show **only** public and core collaboration method signatures (including newly added or split internal collaborator class methods) with a concise one-line responsibility comment plus separate `Input:` and `Output:` lines (semantic meaning + concrete example values at entry/transformation/exit boundaries). Never include `private` helpers or method bodies.
+     - **Conditional, purpose-fit Mermaid diagram (second)**: Include or update a Mermaid diagram only when the as-built structure warrants it (3+ collaborating components → `sequenceDiagram`, non-linear state transitions → `stateDiagram-v2`, 3+ domain objects → `classDiagram`/`erDiagram`, or branching multi-stage flow → `flowchart`; omit redundant linear diagrams). Follow [Design Standard](../design/standard.md#mermaid-syntax-rules) — prefixed `snake_case` node IDs and double-quoted display labels for `flowchart` / `stateDiagram-v2`, and standard Mermaid syntax for `sequenceDiagram` / `classDiagram` / `erDiagram`.
      - **Primary file layout**: Update the file layout to include all newly added or split source files as well as `spec/acceptance/` and `spec/unit/` test files.
-   - **`## Trade-offs`**: Preserve the original text verbatim, and append any new architectural trade-offs introduced during implementation.
+   - **`## Assumptions & Trade-offs`**: Preserve the original text verbatim (folded inside `<details>` if unchanged), and append rows to the tables for any new assumptions or architectural trade-offs introduced during implementation.
 
 ## Chat presentation
 
-In the Verified Implementation Review reply, show only a brief summary of the structural delta and a clickable link to `build-design.md` (or `Build Design: No structural delta from Approved Design` when omitted). Do not paste the full `build-design.md` inline in chat.
+In the Verified Implementation Review reply, show only a brief summary of the structural delta, the coverage count (`Tested: X/Y; Gaps/Not Tested: Z`), and a clickable link to `build-design.md` (or `Build Design: No structural delta from Approved Design` when omitted). Do not paste the full `build-design.md` inline in chat.

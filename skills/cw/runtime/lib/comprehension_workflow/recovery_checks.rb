@@ -84,7 +84,7 @@ module ComprehensionWorkflow
 
     def validate_capture(metadata)
       log = metadata.delete_suffix('.run.json')
-      match = CommandCapture::OUTPUT_PATH.match(log)
+      match = Implementation::CommandCapture::OUTPUT_PATH.match(log)
       return unless match
 
       record = @store.record(metadata)

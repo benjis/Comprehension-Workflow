@@ -1,16 +1,15 @@
 # frozen_string_literal: true
 
 require_relative 'artifact_store'
-require_relative 'design/approve'
+require_relative 'design/decision'
 require_relative 'design/diff'
 require_relative 'design/draft'
-require_relative 'design/feedback'
 require_relative 'implementation/source_identity'
 require_relative 'record_fields'
-require_relative 'evidence_checks'
+require_relative 'implementation/evidence_checks'
 require_relative 'record_checks'
 require_relative 'recovery_checks'
-require_relative 'command_capture'
+require_relative 'implementation/command_capture'
 require_relative 'workflow_status'
 
 module ComprehensionWorkflow

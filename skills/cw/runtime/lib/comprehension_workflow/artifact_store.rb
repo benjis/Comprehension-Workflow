@@ -4,7 +4,7 @@ require 'digest'
 require 'fileutils'
 require 'json'
 require 'tempfile'
-require_relative 'artifact_error'
+require_relative 'record_fields'
 require_relative 'design/version'
 
 # Persistence and validation for the Comprehension Workflow.

@@ -34,5 +34,6 @@ RSpec.describe ComprehensionWorkflow::Design::Feedback do
   it 'rejects empty feedback or unsupported fields' do
     expect { artifacts.feedback('feedback' => '   ') }.to raise_error(error, /nonempty text/)
     expect { artifacts.feedback('feedback' => 'Ok', 'extra' => 1) }.to raise_error(error, /unsupported/)
+    expect { artifacts.feedback('overall_feedback' => 'Legacy') }.to raise_error(error, /unsupported/)
   end
 end

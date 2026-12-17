@@ -1,9 +1,10 @@
 # frozen_string_literal: true
 
 require_relative 'interaction_status'
+require_relative 'guide_paths'
 require_relative 'package_version'
 require_relative 'artifacts'
-require_relative 'personal_policy'
+require_relative 'policy/store'
 require_relative 'implementation/git'
 
 module ComprehensionWorkflow
@@ -46,19 +47,37 @@ module ComprehensionWorkflow
       return status if command == 'status' || status['route'] == 'select'
 
       route = workflow_route(command, status)
+      guides = GuidePaths.new.for_route(route)
+      policies = route_policies(route)
       status.merge('route' => route, 'arguments' => arguments).tap do |result|
+        result['next_guides'] = guides unless guides.empty?
+        result['loaded_policies'] = policies if policies
         result['message'] = unavailable(command, status) if route == 'unavailable'
       end
     end
 
     private
 
-    def side_action(command, arguments)
-      result = { 'route' => command, 'arguments' => arguments, 'project' => @project, 'slice_id' => @slice }.compact
-      return result if command == 'walkthrough'
+    def route_policies(route)
+      case route
+      when 'start' then Policy::Store.new(@project).loaded_paths('design')
+      when 'refine' then Policy::Store.new(@project).loaded_paths('implementation', all_languages: true)
+      end
+    end
 
-      policy = PersonalPolicy.new(@project)
-      result['policy'] = command == 'policy' ? policy.report(*arguments) : policy.report
+    def side_action(command, arguments)
+      policy = Policy::Store.new(@project)
+      report = case command
+               when 'walkthrough' then policy.report('walkthrough')
+               when 'policy' then policy.report(*arguments)
+               else policy.report
+               end
+      guides = GuidePaths.new.for_route(command)
+      result = {
+        'route' => command, 'arguments' => arguments, 'project' => @project,
+        'slice_id' => @slice, 'policy' => report, 'next_guides' => (guides unless guides.empty?)
+      }.compact
+      result['existing_policies'] = policy.existing_policies if command == 'learn'
       result
     end
 

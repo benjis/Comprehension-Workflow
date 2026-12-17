@@ -1,51 +1,28 @@
 # Walkthrough Quality Standard
 
-By default, explain code like a live debugger (`byebug` / `debugger`) tracing real data through the system. Keep explanations thorough, visual, and grounded in exact source lines. Scale the depth to the requested target granularity, and apply any developer `policies/walkthrough.md` preferences to trim, fold, or customize the presentation.
+Explain code like a senior engineer stepping through a live debugger (`byebug` / `debugger`). Keep the initial response **chat-first** and scannable in **~1–1.5 screens**, grounded strictly in real source lines.
 
-## Depth by Target Granularity
+## Core Rules
 
-- **Slice / module / multi-file level**: Focus on the global Mermaid architecture diagram, module responsibility boundaries, and main data flow. Do not expand every method line-by-line.
-- **Method / local snippet level**: Expand the full Debugger perspective — Data Transformation Trace (step-by-step table or value snapshots), Annotated Code Walkthrough with side-by-side notes, and Comprehension Gotchas.
+- **Chat-first, opt-in export**: Render the walkthrough directly in chat. **Never** write walkthrough Markdown files to disk by default (avoid repo noise and rotting docs). Export to a file only when the developer explicitly asks to export or share it.
+- **3–5 High-Value Breakpoints**: Focus strictly on key inflection points — data-shape transformations, key branches, and external side effects. Skip boilerplate, trivial passthroughs, and obvious getters/setters.
+- **Ground every claim**: Read actual source first. Distinguish evidence explicitly: **Illustrative** (derived from reading source) vs. **Real test fixture** or **Executed trace** (backed by actual test/command evidence).
+- **Conditional Mermaid**: Omit diagrams for single-method or local traces. Include a purpose-fit diagram (`sequenceDiagram`, `stateDiagram-v2`, or `flowchart`) only for multi-file or slice-level overviews, following [Design Standard Mermaid Syntax Rules](../design/standard.md#mermaid-syntax-rules).
 
-## Mermaid Syntax Rules
+## Debugger-Style Structure
 
-- Always use prefixed `snake_case` for Mermaid node IDs (for example, `step_call`, `node_class`, `n1`). Never use Mermaid reserved keywords (`call`, `end`, `class`, `click`, `style`, `subgraph`) directly as node IDs.
-- Always wrap node display labels in double quotes (for example, `step_call["ContactImporter#call"]`) so method names and symbols (`#`, `:`, `()`) render safely.
+1. **State-Delta Table (1 Happy Path)**:
+   Trace **1 concrete sample input** across the 3–5 breakpoints, showing only what changed at each step:
 
-## Four-Section Structure
+   | Breakpoint | Key Input / State | Decision / Transformation | Output / State Delta |
+   | --- | --- | --- | --- |
+   | `Class#method` (line) | Minimal relevant input | Branch taken or transform | Only fields/state that changed |
 
-### 1. Global Mental Model
+2. **Focused Excerpts + Inline Annotations**:
+   Show only the **15–30 trickiest lines** with native file/line links and concise inline comments placed **directly above** the corresponding code lines (no disconnected line-number explanations below the code block).
+3. **1 Key Edge Path & Gotchas *(collapsible)***:
+   When helpful, tuck **1 critical error or boundary path** (plus any implicit side effect or conformance gotcha) inside a `<details><summary>Edge Path & Gotchas</summary>...</details>` block so the main view stays scannable.
+4. **Interactive "Step Into" Follow-Ups**:
+   End every walkthrough with **2–3 specific "Step Into" targets** (for example, a callee method, error branch, or upstream caller) so the developer can drill deeper on demand.
 
-- Start with a **Mermaid flowchart or call-chain diagram** showing the core components, call relationships, and data flow so the reader grasps the whole picture in 10 seconds. (For a tiny expression selection, skip the large diagram and focus directly on the expression.)
-- When helpful, include a compact class or module skeleton with real source signatures for the major operations.
-
-### 2. Data Transformation Trace (Required)
-
-- Pick **1–2 representative concrete inputs** covering at least **one happy path** and **one key error or boundary path**.
-- Use a **step-by-step trace table** (`Step | Method | Input Shape | Output & State Change`) or **annotated value snapshots** (JSON or target-language object literals) to show exact field changes, type conversions, and state transitions after each key step.
-- Distinguish evidence sources explicitly: label deduced examples as **Illustrative** (derived from reading the source) vs. **Real test fixture** or **Executed trace** (only when backed by actual test or command evidence).
-
-### 3. Annotated Code Walkthrough
-
-- Show the key source excerpts alongside native host file/line links.
-- Explain important branches, error paths, invariants, state changes, concurrency boundaries, and *why* the code is written that way right next to the code, rather than writing disconnected prose.
-- Summarize routine delegation and trivial helpers briefly.
-
-### 4. Comprehension Gotchas
-
-Identify and highlight implicit side effects, edge-case traps, and potential readability issues using these six barrier categories:
-
-| Barrier | What to explain |
-| --- | --- |
-| Knowledge gap | Explain unfamiliar syntax, library calls, or concepts with a small example. |
-| Expression barrier | Unpack compressed or implicit expressions and offer a clearer form only if helpful. |
-| Data shape barrier | Show actual keys, values, ownership, and mutability or immutability guarantees. |
-| Business contract barrier | Trace meaningful return outcomes and flag scalars overloaded with multiple meanings. |
-| Design barrier | Trace responsibilities and dependencies; cite documented rationale and label inference. |
-| Behavioral conformance concern | Compare observed code with the Approved Design or requirements without altering code. |
-
-## Grounding & Personalization
-
-- Read the actual source before explaining; a symbol name alone supplies no behavioral guarantee.
-- Distinguish what the source shows, what tests demonstrate, what the Approved Design requires, and what you infer.
-- If `policies/walkthrough.md` is configured, follow it to simplify, fold code excerpts, skip basics, or switch diagram styles; otherwise use this full four-section default.
+Apply any configured `policies/walkthrough.md` (or `policies/walkthrough/*.md`) preferences on top of this default.

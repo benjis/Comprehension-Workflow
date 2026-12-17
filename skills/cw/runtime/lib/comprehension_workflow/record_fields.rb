@@ -3,6 +3,18 @@
 require 'time'
 
 module ComprehensionWorkflow
+  # Reports a failed artifact or workflow check.
+  class ArtifactError < StandardError; end
+
+  # JSON.parse inserts fields through this hash so duplicate keys cannot replace evidence.
+  class UniqueJsonObject < Hash
+    def []=(key, value)
+      raise ArtifactError, "Duplicate JSON key #{key.inspect}" if key?(key)
+
+      super
+    end
+  end
+
   # Shared checks for values read from artifact JSON.
   module RecordFields
     private

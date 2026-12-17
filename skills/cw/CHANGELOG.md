@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.6.3
+
+### Design Phase — Cognitive-Load Reduction & Mechanical Guardrails
+- **Mental Model → Markdown Presentation & inline `Agent Guardrails`**: Kept the five-section structure (`Goal & Scope`, `Usage`, `Sketch & Data`, `Rules & Edge Cases`, `Assumptions & Trade-offs`) while folding agent-only constraints (`Out of Scope / Non-Goals`, `Detailed Schemas, Templates & File Layouts`, `Technical-Defensive Edge Cases & Test Checklist`, `Reversible / Local Implementation Choices`) into inline `<details>` blocks that remain binding for requirements extraction, implementation, and independent verification.
+- **Skeleton-first `Sketch & Data`**: Placed the Core Domain & Collaboration Skeleton before any conditional, purpose-fit Mermaid diagram (forbidding redundant linear flowcharts), with separate `Input:` and `Output:` lines carrying semantic meaning and concrete example values at entry/transformation/exit boundaries.
+- **Mechanical classification rules**: Embedded four domain-agnostic litmus tests — the **Reasonable Disagreement Test** (+ 4 negative categories routed to `Agent Guardrails` and no duplication with `Usage`), `Core Invariants (Max 3–5)`, a 3-column `Assumptions` table placed before the 4-item **One-Way Door Trade-offs** whitelist, and explicit `None — ...` anti-completion-bias escape hatches.
+
+### Phase 2 — Personal Policy, `cw learn`, & As-Built Deliverables
+- **Layered Personal Policy auto-discovery & visibility**: Added deterministic, `realpath`-deduplicated discovery for `policies/<phase>.md`, `policies/<phase>/*.md`, `policies/<lang>.md`, `policies/<lang>[-_]*.md`, and `policies/implementation/<lang>/*.md`, `ignored_files` reporting in `cw policy`, subdirectory `propose`/`apply`, and `loaded_policies` visibility in phase-entry CLI outputs.
+- **Streamlined `cw learn`**: Persisted pending proposals in `<policy_dir>/.pending/<sha256>.json` so `apply <SHA256>` requires only the digest, added exact `diff -u` output and rule-level `add` (`"rule"`) append mode to `propose` (plus `--init`), and preloaded `existing_policies` in `interact learn`.
+- **Upgraded `build-design.md` & Verified Review**: Added GFM status badges (`🟢 As Designed`, `🔵 Added`, `🟡 Modified`, `🔴 Removed`) and a skeleton ```` ```diff ```` to `## Structural Delta`, `<details>` folding for verbatim unchanged sections, a 1:1 `## Verification & Coverage` matrix (`✅ Tested` / `⚠️ Not Tested`), and explicit coverage counts and gap reasons in Verified Implementation Review.
+
+### Debugger-Style Walkthrough, Latency Compression & Codebase Cleanup
+- **Chat-first Debugger-Style Walkthrough**: Replaced default-to-disk 4-section walkthroughs with ~1–1.5 screen chat-first debugger traces (3–5 high-value breakpoints, State-Delta table, 15–30 line inline-annotated excerpts, collapsible `<details>` edge path, opt-in Markdown export only, and 2–3 interactive **Step Into** follow-ups).
+- **Agent round-trip optimizations**: Inlined the `interact` CLI command in `SKILL.md`, auto-included `diff` in `draft` stdout for `v2+`, preloaded walkthrough policy in `interact walkthrough`, removed redundant `resume` calls, and added runtime-resolved `next_guides` paths to `interact`, `create`, `approve`, and `write`.
+- **Domain-organized `lib/` & pruning**: Reorganized `lib/comprehension_workflow/` into `design/`, `implementation/`, and `policy/`, merged micro-files (`artifact_error.rb` + `unique_json_object.rb` into `record_fields.rb`, `design/approve.rb` + `feedback.rb` into `design/decision.rb`), and removed the redundant `examples/personal-comprehension-policy/` directory.
+
 ## 0.6.2
 
 - **DeepSeek Harness (DSH) minimal plugin wrapper**: Added `package.json` (`dsh-comprehension-workflow`), `cordis.patch.yml`, and `lib/index.js` so Comprehension Workflow can be loaded as a DSH plugin, mounting `skills/cw` (symlink with copy fallback) with lifecycle cleanup and a non-blocking Ruby 3.3+ startup check. No breaking changes to the core workflow.

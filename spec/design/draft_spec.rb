@@ -24,6 +24,7 @@ RSpec.describe ComprehensionWorkflow::Design::Draft do
   it 'saves v1.md and increments integer versions on feedback or design defect' do
     d1 = artifacts.draft(v1_text)
     expect(d1).to include('version' => 'v1', 'path' => 'versions/v1/v1.md')
+    expect(d1).not_to have_key('diff')
     expect(File.read(d1.fetch('absolute_path'))).to eq(v1_text)
     expect(artifacts.status).to include('phase' => 'design_review', 'action' => 'decide', 'version' => 'v1')
 
@@ -32,6 +33,10 @@ RSpec.describe ComprehensionWorkflow::Design::Draft do
 
     d2 = artifacts.draft(v2_text)
     expect(d2).to include('version' => 'v2', 'path' => 'versions/v2/v2.md')
+    expect(d2.fetch('diff')).to include('changed' => true,
+                                        'from' => include('version' => 'v1'),
+                                        'to' => include('version' => 'v2'))
+    expect(d2.dig('diff', 'diff')).to include('-Initial draft.', '+Revised draft.')
     expect(artifacts.status).to include('phase' => 'design_review', 'action' => 'decide', 'version' => 'v2')
   end
 

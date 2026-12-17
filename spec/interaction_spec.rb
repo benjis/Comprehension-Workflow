@@ -75,6 +75,30 @@ RSpec.describe 'CW interaction commands' do
     expect(slice.status).to include('action' => 'decide')
   end
 
+  it 'surfaces loaded_policies when entering design or implementation (including language policies)' do
+    policy_dir = File.join(File.realpath(@project), '../policy-pkg')
+    FileUtils.mkdir_p(File.join(policy_dir, 'policies/implementation'))
+    design_file = File.realpath(File.join(policy_dir, 'policies/design.md').tap { |p| File.write(p, "# Design\n") })
+    impl_file = File.realpath(File.join(policy_dir, 'policies/implementation.md').tap { |p| File.write(p, "# Impl\n") })
+    ruby_file = File.realpath(File.join(policy_dir, 'policies/ruby_policy.md').tap { |p| File.write(p, "# Ruby\n") })
+
+    cli = File.expand_path('../bin/comprehension-artifacts', __dir__)
+    env = { 'HOME' => File.join(@project, 'home'), 'CW_PERSONAL_POLICY_DIR' => policy_dir }
+
+    start_out, err, status = Open3.capture3(env, RbConfig.ruby, cli, '--project', @project, '--slice', 'p1',
+                                            'interact', 'start')
+    expect(status).to be_success, err
+    expect(JSON.parse(start_out).fetch('loaded_policies')).to eq([design_file])
+
+    slice = save_slice('p1', pending: true)
+    approve_out, err, status = Open3.capture3(env, RbConfig.ruby, cli, '--project', @project,
+                                              '--slice', slice.store.slice_id, 'approve')
+    expect(status).to be_success, err
+    expect(JSON.parse(approve_out).fetch('loaded_policies')).to contain_exactly(impl_file, ruby_file)
+
+    FileUtils.rm_rf(policy_dir)
+  end
+
   it 'requires selection when two slices are active and honors the selected one' do
     save_slice('first-order')
     save_slice('second-order', pending: true)
@@ -84,7 +108,10 @@ RSpec.describe 'CW interaction commands' do
     expect(status.fetch('slices').map { |entry| entry.fetch('slice_id') }).to eq(%w[first-order second-order])
     expect(route('status', slice: 'second-order')).to include('current' => 'Design Review')
     expect(route('design', slice: 'first-order')).to include('route' => 'design')
-    expect(route('walkthrough', 'Order#show')).to include('route' => 'walkthrough', 'arguments' => ['Order#show'])
+    walkthrough = route('walkthrough', 'Order#show')
+    expect(walkthrough).to include('route' => 'walkthrough', 'arguments' => ['Order#show'])
+    expect(walkthrough.fetch('policy')).to include('configured' => false, 'rules' => [])
+    expect(walkthrough.fetch('next_guides')).to all(satisfy { |path| File.file?(path) })
   end
 
   it 'reports an integrity error without advancing or rewriting a damaged slice' do
@@ -133,8 +160,23 @@ RSpec.describe 'CW interaction commands' do
   it 'routes learning and setup independently of slice state and shows policy configuration without writing' do
     expected = { 'configured' => false, 'directory' => File.join(@project, 'home/.config/comprehension-workflow') }
     learn = route('learn', 'walkthrough: use a concrete trace')
-    expect(learn).to include('route' => 'learn', 'arguments' => ['walkthrough: use a concrete trace'])
+    expect(learn).to include('route' => 'learn', 'arguments' => ['walkthrough: use a concrete trace'],
+                             'existing_policies' => [])
     expect(learn.fetch('policy')).to include(expected)
+
+    policy_dir = File.join(File.realpath(@project), '../learn-policy-pkg')
+    FileUtils.mkdir_p(File.join(policy_dir, 'policies'))
+    design_path = File.realpath(File.join(policy_dir, 'policies/design.md').tap do |p|
+      File.write(p, "# Design\n#{'x' * 5000}\n")
+    end)
+    cli = File.expand_path('../bin/comprehension-artifacts', __dir__)
+    out, err, status = Open3.capture3({ 'HOME' => File.join(@project, 'home'), 'CW_PERSONAL_POLICY_DIR' => policy_dir },
+                                      RbConfig.ruby, cli, '--project', @project, 'interact', 'learn', 'Use tables')
+    expect(status).to be_success, err
+    preloaded = JSON.parse(out).fetch('existing_policies')
+    expect(preloaded.first).to include('path' => design_path, 'truncated' => true)
+    expect(preloaded.first.fetch('content').bytesize).to be <= 4096
+    FileUtils.rm_rf(policy_dir)
     expect(route('policy', 'walkthrough').fetch('policy')).to include(expected.merge('rules' => []))
     expect(route('init')).to include('route' => 'init')
     expect(route('init').fetch('policy')).to include(expected)

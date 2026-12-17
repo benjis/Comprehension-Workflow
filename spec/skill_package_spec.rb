@@ -49,7 +49,8 @@ RSpec.describe ComprehensionWorkflow::SkillPackage do
     expect(described_class.new(source).publish(check: true)).to eq(package)
     files = files_at(package)
     expect(files.keys.grep(%r{(?:\A|/)SKILL\.md\z})).to eq(['SKILL.md'])
-    expect(files.fetch('SKILL.md')).to include("name: cw\n", 'With no subcommand or other request, show status')
+    expect(files.fetch('SKILL.md')).to include("name: cw\n", 'With no subcommand or other request, show status',
+                                               described_class::LAUNCHER, 'interact [COMMAND [ARGS]]', 'next_guides')
     expect(Dir.children(File.join(source, 'skills'))).to eq(['cw'])
     expect(files).to include('assets/artifact-contract.md', 'assets/design-draft.md',
                              'references/design/design.md', 'references/design/standard.md',
@@ -76,30 +77,26 @@ RSpec.describe ComprehensionWorkflow::SkillPackage do
     end
   end
 
-  it 'publishes all six targets and a debugger-perspective, read-only explanation procedure' do
+  it 'publishes all six targets and a chat-first debugger walkthrough standard' do
     entry = File.read(File.join(package, 'references/walkthrough/walkthrough.md'))
     targets = File.read(File.join(package, 'references/walkthrough/source-targets.md'))
     standard = File.read(File.join(package, 'references/walkthrough/standard.md'))
 
     expect(entry).to include('Begin with the source the developer requested', 'read-only by default',
-                             'explicit approval of the exact edit',
-                             'Refine procedure', 'policies/walkthrough.md',
-                             '.comprehension-workflow/implementation-slices/<slice-id>/walkthroughs/<slug>.md',
-                             '.comprehension-workflow/walkthroughs/<slug>.md',
-                             'Source Commit / Ref', 'Generated At', '3–5 line core conclusion summary')
+                             'directly in chat', 'Opt-in export only',
+                             'Step Into', 'policies/walkthrough.md',
+                             'explicit approval of the exact edit', 'Refine procedure')
     expect(targets.scan(/^## (.*)$/).flatten).to eq(
       ['File', 'Method or function', 'Selected code', 'Git commit', 'Git diff', 'Implementation Slice']
     )
     expect(targets).to include('Read exact revised or parent source', 'Preserve direction, baseline, and path scope',
                                'Bind verification claims to the checked attempt and Source Identity')
-    expect(standard).to include('1. Global Mental Model', '2. Data Transformation Trace',
-                                '3. Annotated Code Walkthrough', '4. Comprehension Gotchas',
-                                'Mermaid flowchart or call-chain diagram', 'step-by-step trace table',
+    expect(standard).to include('Chat-first, opt-in export', '3–5 High-Value Breakpoints',
+                                'State-Delta Table', 'Output / State Delta',
+                                '15–30 trickiest lines', 'directly above',
+                                '<details>', 'Step Into',
                                 'Illustrative', 'Real test fixture', 'Executed trace',
                                 'policies/walkthrough.md')
-    expect(standard).to include('Knowledge gap', 'Expression barrier', 'Data shape barrier',
-                                'Business contract barrier', 'Design barrier', 'Behavioral conformance concern',
-                                'Depth by Target Granularity', 'Mermaid Syntax Rules', 'snake_case')
   end
 
   it 'exposes the Implementation cycle and runs read-only status after the Skill moves' do
@@ -112,6 +109,11 @@ RSpec.describe ComprehensionWorkflow::SkillPackage do
       check_implementation_guidance(moved)
       moved_cli = File.join(moved, described_class::LAUNCHER)
       check_status(moved_cli, project)
+      start_route = installed_command(moved_cli, project, '--slice', 'demo', 'interact', 'start')
+      guides = start_route.fetch('next_guides')
+      expect(guides).not_to be_empty
+      expect(guides).to all(start_with("#{File.realpath(moved)}/"))
+      expect(guides).to all(satisfy { |path| File.file?(path) })
 
       cli = File.join(directory, 'launcher')
       File.symlink(moved_cli, cli)
@@ -129,10 +131,19 @@ RSpec.describe ComprehensionWorkflow::SkillPackage do
 
     expect(files).not_to have_key("references/#{reference}")
     expect(files.fetch('references/design/design.md')).to include('](standard.md)', '](review.md)')
-    expect(files.fetch('references/design/standard.md'))
-      .to include('Goal & Scope', 'Usage', 'Sketch & Data', 'Rules & Edge Cases', 'Trade-offs',
-                  'Mermaid call-chain diagram', 'Mermaid Syntax Rules', 'snake_case',
-                  'minimal example schema', 'one-line responsibility comment')
+    standard = files.fetch('references/design/standard.md').dup.force_encoding(Encoding::UTF_8)
+    expect(standard)
+      .to include('Goal & Scope', 'Usage', 'Sketch & Data', 'Rules & Edge Cases', 'Assumptions & Trade-offs',
+                  'Mental Model → Markdown Presentation', 'sequenceDiagram', 'stateDiagram-v2',
+                  'Scenario / Condition', 'Rationale / Cost', '[!IMPORTANT]', '<details>',
+                  'Mechanical Classification Rules', 'Reasonable Disagreement Test', 'No Duplication with `Usage`',
+                  'Input:', 'Output:', 'Core Invariants (Max 3–5)', 'One-Way Door',
+                  'Assumption (Defaulted To)', 'Impact if Wrong',
+                  'Agent Guardrails: Out of Scope / Non-Goals',
+                  'Agent Guardrails: Technical-Defensive Edge Cases',
+                  'None — all decisions in this slice are reversible and fully specified.',
+                  'Mermaid Syntax Rules', 'snake_case', 'minimal example schema',
+                  'one-line responsibility comment')
   end
 
   it 'ships the five-section draft template and Markdown review contract' do
@@ -142,11 +153,23 @@ RSpec.describe ComprehensionWorkflow::SkillPackage do
     review = files.fetch('references/design/review.md')
 
     expect(draft.scan(/^## (.*)$/).flatten).to eq(
-      ['Goal & Scope', 'Usage', 'Sketch & Data', 'Rules & Edge Cases', 'Trade-offs']
+      ['Goal & Scope', 'Usage', 'Sketch & Data', 'Rules & Edge Cases', 'Assumptions & Trade-offs']
     )
-    expect(draft).not_to include('CONCEPT-001', 'BLOCK-001')
-    expect(guidance).to include('diff', 'v(N+1).md')
-    expect(review).to include('**Approve**', '**Feedback**', 'edit `vN.md` directly on disk', '"feedback":')
+    expect(draft).to include('| Scenario / Condition | Expected Behavior |',
+                             '| Assumption (Defaulted To) | Alternative Considered | Impact if Wrong |',
+                             '| Decision | Chosen | Alternative | Rationale / Cost |',
+                             '### Core Invariants (Max 3–5)', '### Assumptions', '### One-Way Door Trade-offs',
+                             'Agent Guardrails: Out of Scope / Non-Goals',
+                             'Agent Guardrails: Technical-Defensive Edge Cases & Test Checklist',
+                             'Agent Guardrails: Reversible / Local Implementation Choices',
+                             '<details>')
+    expect(draft.index('Core Domain & Collaboration Skeleton')).to be < draft.index('Optional Mermaid diagram')
+    expect(draft).not_to include('CONCEPT-001', 'BLOCK-001', '### Concrete Data Trace')
+    expect(guidance).to include('diff', 'v(N+1).md', 'Mechanical Classification Rules')
+    expect(review).to include('**Approve**', '**Feedback**', 'edit `vN.md` directly on disk', '"feedback":',
+                              '**Assumptions**', 'Agent Guardrails')
+    expect(files.fetch('references/implementation/requirements.md')).to include('Agent Guardrails')
+    expect(files.fetch('references/implementation/verification.md')).to include('Agent Guardrails')
   end
 
   it 'loads personal preferences from the active authoring instructions within the approval boundaries' do
@@ -162,7 +185,7 @@ RSpec.describe ComprehensionWorkflow::SkillPackage do
     expect(guide).to include('Preserve the higher-priority requirement',
                              'Tell the developer which preference conflicts',
                              'keep that interface even if the personal policy prefers a nullable fee',
-                             'complete JSON returned by `personal-policy propose`')
+                             'personal-policy apply APPROVED_SHA256')
     %w[implementation/requirements.md implementation/test-preparation.md
        implementation/verification.md].each do |phase|
       expect(files.fetch("references/#{phase}")).not_to include('personal-policy')
@@ -202,14 +225,18 @@ RSpec.describe ComprehensionWorkflow::SkillPackage do
     expect(entry).to include('After human Design Approval, continue through Requirements',
                              'when the developer explicitly chooses Finish')
     expect(workflow).to include('Link the actual source or diff', '**Walkthrough / Explain**', '**Refine**',
-                                '**Finish**', 'Walkthrough guide', 'build-design.md')
+                                '**Finish**', 'Walkthrough guide', 'build-design.md',
+                                'Tested: X/Y; Gaps/Not Tested: Z', '⚠️ Not Tested')
     expect(refine).to include('Keep the current slice branch and worktree', 'commit-source', 'Independent Verification',
                               'build-design.md')
     expect(build_design).to include('Build Design: No structural delta from Approved Design',
                                     're-read the actual source files',
                                     'versions/vN/vN.md',
-                                    'Structural Delta', 'Goal & Scope', 'Usage', 'Sketch & Data',
-                                    'Rules & Edge Cases', 'Trade-offs',
+                                    'Structural Delta', '🟢 As Designed', '🔵 Added', '🟡 Modified', '🔴 Removed',
+                                    '```diff', 'Verification & Coverage', '✅ Tested', '⚠️ Not Tested',
+                                    'Unchanged from Approved Design',
+                                    'Goal & Scope', 'Usage', 'Sketch & Data',
+                                    'Rules & Edge Cases', 'Assumptions & Trade-offs',
                                     'Never abbreviate, summarize, or omit unchanged sections',
                                     'external input/configuration example schemas',
                                     'one-line responsibility comment',
@@ -329,8 +356,7 @@ RSpec.describe ComprehensionWorkflow::SkillPackage do
     proposal = installed_command(cli, project, 'personal-policy', 'propose', '-', env:, input: request)
     expect(File.read(proposal.fetch('path'))).to eq("# Walkthrough\n")
     approved = proposal.fetch('approval_sha256')
-    result = installed_command(cli, project, 'personal-policy', 'apply', approved, '-',
-                               env:, input: JSON.generate(proposal))
+    result = installed_command(cli, project, 'personal-policy', 'apply', approved, env:)
     expect(result).to include('status' => 'applied')
     expect(installed_command(cli, project, 'personal-policy', 'walkthrough', env:).first)
       .to include('content' => content)
