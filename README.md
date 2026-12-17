@@ -164,7 +164,7 @@ Common options:
 
 - **Global install** (available across projects): `npx skills add benjis/Comprehension-Workflow --skill cw --global`
 - **Target a specific agent** (e.g., `codex`, `claude-code`, `opencode`): `npx skills add benjis/Comprehension-Workflow --skill cw --agent codex`
-- **Pin a release tag**: `npx skills add benjis/Comprehension-Workflow@v0.6.2 --skill cw`
+- **Pin a release tag**: `npx skills add benjis/Comprehension-Workflow@v0.6.3 --skill cw`
 - **Install from a local clone**: `npx skills add /path/to/Comprehension-Workflow --skill cw`
 
 ### DeepSeek Harness (DSH)

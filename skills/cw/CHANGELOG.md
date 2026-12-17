@@ -1,34 +1,21 @@
 # Changelog
 
-## 0.6.3-dev5
+## 0.6.3
 
-- **Refined `design-draft` presentation & classification rules**:
-  - Removed standalone `Concrete Data Trace`; inlined separate `Input:` and `Output:` lines (semantic meaning + concrete example values at entry/transformation/exit boundaries) directly into the Skeleton, and ordered Skeleton before any conditional Mermaid diagram in `Sketch & Data`.
-  - Tightened `Product-Decision Edge Cases` with the **Reasonable Disagreement Test**, **No Duplication with `Usage`**, and 4 generic domain-agnostic negative categories routed to collapsed `Agent Guardrails`.
-  - Renamed `Trade-offs` to `Assumptions & Trade-offs`, placing the 3-column `Assumptions` table first and `One-Way Door Trade-offs` second, synced `design.md`, `review.md`, and `build-design.md`, and scrubbed remaining language/format leaks from design prompts.
+### Design Phase — Cognitive-Load Reduction & Mechanical Guardrails
+- **Mental Model → Markdown Presentation & inline `Agent Guardrails`**: Kept the five-section structure (`Goal & Scope`, `Usage`, `Sketch & Data`, `Rules & Edge Cases`, `Assumptions & Trade-offs`) while folding agent-only constraints (`Out of Scope / Non-Goals`, `Detailed Schemas, Templates & File Layouts`, `Technical-Defensive Edge Cases & Test Checklist`, `Reversible / Local Implementation Choices`) into inline `<details>` blocks that remain binding for requirements extraction, implementation, and independent verification.
+- **Skeleton-first `Sketch & Data`**: Placed the Core Domain & Collaboration Skeleton before any conditional, purpose-fit Mermaid diagram (forbidding redundant linear flowcharts), with separate `Input:` and `Output:` lines carrying semantic meaning and concrete example values at entry/transformation/exit boundaries.
+- **Mechanical classification rules**: Embedded four domain-agnostic litmus tests — the **Reasonable Disagreement Test** (+ 4 negative categories routed to `Agent Guardrails` and no duplication with `Usage`), `Core Invariants (Max 3–5)`, a 3-column `Assumptions` table placed before the 4-item **One-Way Door Trade-offs** whitelist, and explicit `None — ...` anti-completion-bias escape hatches.
 
-## 0.6.3-dev4
+### Phase 2 — Personal Policy, `cw learn`, & As-Built Deliverables
+- **Layered Personal Policy auto-discovery & visibility**: Added deterministic, `realpath`-deduplicated discovery for `policies/<phase>.md`, `policies/<phase>/*.md`, `policies/<lang>.md`, `policies/<lang>[-_]*.md`, and `policies/implementation/<lang>/*.md`, `ignored_files` reporting in `cw policy`, subdirectory `propose`/`apply`, and `loaded_policies` visibility in phase-entry CLI outputs.
+- **Streamlined `cw learn`**: Persisted pending proposals in `<policy_dir>/.pending/<sha256>.json` so `apply <SHA256>` requires only the digest, added exact `diff -u` output and rule-level `add` (`"rule"`) append mode to `propose` (plus `--init`), and preloaded `existing_policies` in `interact learn`.
+- **Upgraded `build-design.md` & Verified Review**: Added GFM status badges (`🟢 As Designed`, `🔵 Added`, `🟡 Modified`, `🔴 Removed`) and a skeleton ```` ```diff ```` to `## Structural Delta`, `<details>` folding for verbatim unchanged sections, a 1:1 `## Verification & Coverage` matrix (`✅ Tested` / `⚠️ Not Tested`), and explicit coverage counts and gap reasons in Verified Implementation Review.
 
-- **Inline `Agent Guardrails` & Mechanical Litmus Tests in Five-Section `design-draft`**: Retained the five existing design sections (`Goal & Scope`, `Usage`, `Sketch & Data`, `Rules & Edge Cases`, `Trade-offs`) while folding agent-only constraints (`Out of Scope / Non-Goals`, `Detailed Schemas, Templates & File Layouts`, `Technical-Defensive Edge Cases & Test Checklist`, `Reversible / Local Implementation Choices`) into inline `<details>` blocks inside each section.
-- **Explicit `Input -> Output` Skeleton, Concrete Data Trace & Core Invariants**: Embedded four domain-agnostic mechanical classification rules into `design/standard.md` and `templates/design-draft.md` (Edge Case observability test, 4-item One-Way Door trade-off whitelist + Anti-Completion-Bias escape hatches, 1-line Pre-Assumption surfacing format, and explicit `Input -> Output` skeleton + mandatory real-value Concrete Data Trace), and aligned `design.md`, `review.md`, `requirements.md`, `verification.md`, `build-design.md`, and `artifact-contract.md` so collapsed `Agent Guardrails` remain binding for implementation and verification.
-
-## 0.6.3-dev3
-
-- **Domain-organized `lib/` & pruned examples**: Reorganized `lib/comprehension_workflow/` by domain (`design/`, `implementation/`, `policy/`), merged `artifact_error.rb` + `unique_json_object.rb` into `record_fields.rb` and `design/approve.rb` + `design/feedback.rb` into `design/decision.rb`, and removed the redundant `examples/personal-comprehension-policy/` starter directory.
-- **Upgraded `cw learn` experience**: Persisted pending proposals in `<policy_dir>/.pending/<sha256>.json` so `apply <SHA256>` needs only the digest, added exact `diff -u` output and rule-level `add` (`"rule"`) append mode to `propose` (plus `--init` for unconfigured directories), and preloaded `existing_policies` in `interact learn`.
-- **Documentation**: Updated `README.md` and `README.zh-CN.md` for layered personal policies, upgraded `cw learn`, `build-design.md` delta/coverage presentation, and chat-first debugger walkthroughs.
-
-## 0.6.3-dev2
-
-- **Personal Policy layered discovery & visibility**: Replaced flat-only discovery with deterministic, `realpath`-deduplicated layered discovery (`policies/<phase>.md`, `policies/<phase>/*.md`, `policies/<lang>.md`, `policies/<lang>[-_]*.md`, `policies/implementation/<lang>/*.md`), added `ignored_files` reporting in `cw policy`, enabled subdirectory `propose`/`apply`, and exposed `loaded_policies` in phase-entry CLI outputs (`interact`, `create`, `approve`, `write`).
-- **`build-design.md` mental-model delta & Verification coverage matrix**: Upgraded `## Structural Delta` with GFM status badges (`🟢 As Designed`, `🔵 Added`, `🟡 Modified`, `🔴 Removed`) and a ```` ```diff ```` skeleton comparison, folded verbatim unchanged sections inside `<details>`, added a 1:1 `## Verification & Coverage` matrix (`✅ Tested` / `⚠️ Not Tested`), and surfaced coverage counts and `⚠️ Not Tested` gap reasons in Verified Implementation Review.
-- **Debugger-Style Walkthrough (Chat-First)**: Upgraded walkthroughs to render directly in chat (~1–1.5 screens) with 3–5 high-value breakpoints, a State-Delta table, 15–30 line excerpts with inline comments directly above key lines, a collapsible `<details>` edge path, opt-in file export only, and 2–3 interactive **Step Into** follow-ups.
-- **Design Phase pruning**: Extracted shared `Design::Decision` persistence across `Approve` and `Feedback`, removed the unused `overall_feedback` input alias, and pruned legacy v0.2/v0.5 migration fossils and duplicate wording across `standard.md`, `design.md`, and `design-draft.md`.
-
-## 0.6.3-dev1
-
-- **Design Phase presentation & cognitive-load refinement**: Updated the Design Standard, draft template, authoring/review/as-built guides, and starter personal policy with a **Mental Model → Markdown Presentation** mapping table, conditional/purpose-fit Mermaid diagram rules (forbidding redundant linear flowcharts), compact `Rules & Edge Cases` contract tables, `Trade-offs` decision tables that explicitly surface implicit behavioral decisions (with `> [!IMPORTANT]` callouts when critical), and `<details>` progressive disclosure.
-- **Agent round-trip & latency optimizations (Quick Wins)**: Inlined the `interact` CLI invocation in `cw.md` (`SKILL.md`), auto-included `diff` in `draft` stdout for `v2+`, preloaded `walkthrough` personal policy in `interact walkthrough`, removed redundant `resume` CLI calls after `interact resume`/`design`, and added runtime-resolved `next_guides` paths to `interact`, `create`, `approve`, and `write` outputs.
+### Debugger-Style Walkthrough, Latency Compression & Codebase Cleanup
+- **Chat-first Debugger-Style Walkthrough**: Replaced default-to-disk 4-section walkthroughs with ~1–1.5 screen chat-first debugger traces (3–5 high-value breakpoints, State-Delta table, 15–30 line inline-annotated excerpts, collapsible `<details>` edge path, opt-in Markdown export only, and 2–3 interactive **Step Into** follow-ups).
+- **Agent round-trip optimizations**: Inlined the `interact` CLI command in `SKILL.md`, auto-included `diff` in `draft` stdout for `v2+`, preloaded walkthrough policy in `interact walkthrough`, removed redundant `resume` calls, and added runtime-resolved `next_guides` paths to `interact`, `create`, `approve`, and `write`.
+- **Domain-organized `lib/` & pruning**: Reorganized `lib/comprehension_workflow/` into `design/`, `implementation/`, and `policy/`, merged micro-files (`artifact_error.rb` + `unique_json_object.rb` into `record_fields.rb`, `design/approve.rb` + `feedback.rb` into `design/decision.rb`), and removed the redundant `examples/personal-comprehension-policy/` directory.
 
 ## 0.6.2
 
