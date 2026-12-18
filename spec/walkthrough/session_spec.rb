@@ -95,4 +95,23 @@ RSpec.describe ComprehensionWorkflow::Walkthrough::Session do
     end
     expect(File.read(lock_path)).to eq('{broken-json')
   end
+
+  it 'raises git_error after reset when working tree remains dirty and still removes lock and trace' do
+    repo = init_repo
+    session = described_class.new(repo)
+    started = session.begin
+    trace_path = started.fetch('trace_path')
+    lock_path = File.expand_path(git(repo, 'rev-parse', '--git-path', 'cw-walkthrough-lock.json'), repo)
+    File.write(trace_path, "anything\n")
+    File.write(File.join(repo, 'leftover.txt'), 'untracked')
+
+    expect { session.capture(cmd: 'true') }.to raise_error(ComprehensionWorkflow::Walkthrough::Error) do |err|
+      expect(err.code).to eq('git_error')
+      expect(err.message).to include('Working tree is still dirty after reset', 'leftover.txt')
+    end
+    expect(File.exist?(trace_path)).to be(false)
+    expect(File.exist?(lock_path)).to be(false)
+  ensure
+    FileUtils.rm_f(trace_path) if trace_path
+  end
 end

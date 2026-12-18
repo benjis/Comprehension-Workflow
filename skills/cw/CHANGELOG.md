@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.4-dev2
+
+- **Walkthrough rollback guardrails**: Updated `skill/references/walkthrough/walkthrough.md` to require strictly sequential execution (wait for instrumentation edits to finish before invoking `walkthrough capture`) and a post-capture `git status --porcelain` check to catch delayed editor-buffer flushes. Added `ensure_clean_after_reset!` in `Walkthrough::Session#rollback_and_cleanup` to surface a dirty working tree immediately after `git reset --hard` while still cleaning up trace and lock files.
+
 ## 0.6.4-dev1
 
 ### Runtime-Grounded Walkthrough (Two-Phase Capture)

@@ -200,9 +200,19 @@ module ComprehensionWorkflow
       def rollback_and_cleanup(baseline_sha, trace_path, lock_path)
         _stdout, stderr, status = git('reset', '--hard', baseline_sha)
         raise Error.new('git_error', "Git reset failed: #{stderr.strip}") unless status.success?
+
+        ensure_clean_after_reset!
       ensure
         FileUtils.rm_f(trace_path)
         FileUtils.rm_f(lock_path)
+      end
+
+      def ensure_clean_after_reset!
+        stdout, stderr, status = git('status', '--porcelain')
+        raise Error.new('git_error', "Git status failed after reset: #{stderr.strip}") unless status.success?
+        return if stdout.empty?
+
+        raise Error.new('git_error', "Working tree is still dirty after reset: #{stdout.strip}")
       end
 
       def git(*)
