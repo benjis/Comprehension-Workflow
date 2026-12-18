@@ -9,6 +9,7 @@ require_relative '../lib/comprehension_workflow/record_fields'
 require_relative '../lib/comprehension_workflow/implementation/commit_gate'
 require_relative '../lib/comprehension_workflow/policy/command'
 require_relative '../lib/comprehension_workflow/interaction'
+require_relative '../lib/comprehension_workflow/walkthrough/command'
 
 module ComprehensionWorkflow
   # Reads CLI arguments and writes artifact results to standard output.
@@ -27,6 +28,7 @@ module ComprehensionWorkflow
         feedback [JSON_FILE|-]
         approve [JSON_FILE|-]
         personal-policy design|implementation|walkthrough|inspect|init|propose|apply [ARGS]
+        walkthrough begin | capture --cmd COMMAND
         write ARTIFACT_PATH [JSON_FILE|-]
         commit-source [JSON_FILE|-]
         evidence ARTIFACT_PATH [FILE|-]
@@ -45,6 +47,9 @@ module ComprehensionWorkflow
 
       puts JSON.pretty_generate(result(options, args))
       0
+    rescue Walkthrough::Error => e
+      puts JSON.pretty_generate(e.to_h)
+      1
     rescue ArtifactError, OptionParser::ParseError, JSON::ParserError, SystemCallError => e
       warn e.message
       1
@@ -53,6 +58,18 @@ module ComprehensionWorkflow
     private
 
     def result(options, args)
+      project = resolve_project(options)
+      slice = options[:slice]
+      return Interaction.new(project, slice).run(args.drop(1)) if args.first == 'interact'
+      return personal_policy(project, slice, args.drop(1)) if args.first == 'personal-policy'
+      return Walkthrough::Command.new(project).run(args.drop(1)) if args.first == 'walkthrough'
+
+      raise ArtifactError, '--slice is required' unless slice
+
+      dispatch(Artifacts.new(project, slice), args)
+    end
+
+    def resolve_project(options)
       projects = options.fetch(:projects, [])
       raise ArtifactError, 'Supply exactly one explicit --project DIR' unless projects.one?
 
@@ -63,13 +80,7 @@ module ComprehensionWorkflow
         raise ArtifactError, 'The target must be outside the installed Skill'
       end
 
-      slice = options[:slice]
-      return Interaction.new(project, slice).run(args.drop(1)) if args.first == 'interact'
-      return personal_policy(project, slice, args.drop(1)) if args.first == 'personal-policy'
-
-      raise ArtifactError, '--slice is required' unless slice
-
-      dispatch(Artifacts.new(project, slice), args)
+      project
     end
 
     def personal_policy(project, slice, args)
