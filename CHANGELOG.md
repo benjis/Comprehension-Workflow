@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.6.4-dev1
+
+### Runtime-Grounded Walkthrough (Two-Phase Capture)
+- **Two-Phase Capture Ruby backend (`walkthrough begin`, `capture`, `abort`)**: Added `ComprehensionWorkflow::Walkthrough` (`Command`, `Session`, `ProcessRunner`, `TraceReader`, `Error`) under `bin/comprehension-artifacts --project DIR walkthrough ...` (no `--slice` required) to enforce clean-Git preconditions, lock `baseline_sha` and `/tmp/cw-trace-<run_id>.jsonl` in `.git/cw-walkthrough-lock.json`, execute target test commands in an isolated process group, and unconditionally revert temporary instrumentation via `git reset --hard <baseline_sha>` in `ensure`.
+- **Guardrails, truncation & crash recovery**: Added `stale_lock_present` detection on `begin`, `walkthrough abort` recovery, `--timeout <seconds>` (default `30`) process-group termination (`SIGTERM` -> `SIGKILL`), malformed/incomplete JSONL line skipping (`skipped_lines`), and deterministic caps (5 hits per `file:line`, 50 total events, 2000-char payload truncation with length indicator).
+- **Agent orchestration & Structural Signal presentation**: Updated `skill/references/walkthrough/` (`walkthrough.md`, `standard.md`, `source-targets.md`) and `interaction.md` so `cw walkthrough [target]` silently orchestrates Two-Phase Capture using a single representative happy-path test and 6 cross-language instrumentation rules, presents noise-free Structural Signal explanations in chat (ADR-0003), and falls back explicitly to **Static Fallback** when runtime capture is unavailable.
+
 ## 0.6.3
 
 ### Design Phase — Cognitive-Load Reduction & Mechanical Guardrails

@@ -3,5 +3,4 @@
 /.bundle/
 /.ruby-lsp/
 .DS_Store
-LEAN-CTX.md
-AGENTS.md.bak
+.agents/
