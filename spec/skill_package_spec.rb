@@ -99,6 +99,51 @@ RSpec.describe ComprehensionWorkflow::SkillPackage do
                                 'policies/walkthrough.md')
   end
 
+  it 'publishes Runtime-Grounded Walkthrough orchestration, instrumentation rules, and fallback guidance' do
+    entry = File.read(File.join(package, 'references/walkthrough/walkthrough.md'))
+    targets = File.read(File.join(package, 'references/walkthrough/source-targets.md'))
+    standard = File.read(File.join(package, 'references/walkthrough/standard.md'))
+    interaction = File.read(File.join(package, 'references/interaction.md'))
+
+    expect(interaction).to include('Two-Phase Capture', 'Static Fallback')
+    expect(entry).to include('walkthrough begin', 'walkthrough capture', 'walkthrough abort',
+                             'Single Happy-Path Igniter', 'Acceptance Tests',
+                             'Universal Instrumentation Rules', 'trace_path', 'return value',
+                             'unmodified source', 'stdout', 'untracked files', 'stale_lock_present',
+                             'Static Fallback')
+    expect(targets).to include('Static Fallback', 'happy-path test')
+    expect(standard).to include('Structural Signal', 'scalar micro-operations',
+                                'source badges', 'test commands', 'Static Fallback')
+  end
+
+  it 'executes walkthrough begin, capture, and abort through the packaged skill launcher' do
+    Dir.mktmpdir('cw-packaged-walkthrough-') do |dir|
+      project = File.join(dir, 'repo')
+      FileUtils.mkdir_p(project)
+      Open3.capture2e('git', '-C', project, 'init', '-q')
+      Open3.capture2e('git', '-C', project, 'config', 'user.email', 'pkg@example.com')
+      Open3.capture2e('git', '-C', project, 'config', 'user.name', 'Pkg')
+      File.write(File.join(project, 'demo.rb'), "def ok\n  true\nend\n")
+      Open3.capture2e('git', '-C', project, 'add', 'demo.rb')
+      Open3.capture2e('git', '-C', project, 'commit', '-qm', 'init')
+
+      launcher = File.join(package, described_class::LAUNCHER)
+      started = installed_command(launcher, project, 'walkthrough', 'begin')
+      trace_path = started.fetch('trace_path')
+      File.write(File.join(project, 'demo.rb'), "# temp\n")
+      aborted = installed_command(launcher, project, 'walkthrough', 'abort')
+      expect(aborted).to eq('status' => 'aborted', 'baseline_sha' => started.fetch('baseline_sha'))
+      expect(File.exist?(trace_path)).to be(false)
+
+      restarted = installed_command(launcher, project, 'walkthrough', 'begin')
+      trace_path = restarted.fetch('trace_path')
+      cmd = %(ruby -rjson -e 'File.write(#{trace_path.inspect}, {file:"demo.rb",line:1,label:"ok",data:{v:1}}.to_json)')
+      captured = installed_command(launcher, project, 'walkthrough', 'capture', '--cmd', cmd)
+      expect(captured['status']).to eq('ok')
+      expect(captured['events'].length).to eq(1)
+    end
+  end
+
   it 'exposes the Implementation cycle and runs read-only status after the Skill moves' do
     Dir.mktmpdir('cw-portable-skill') do |directory|
       project = FileUtils.mkdir_p(File.join(directory, 'target project')).first
