@@ -3,7 +3,7 @@
 
 require 'optparse'
 require_relative '../scripts/skill_package'
-require_relative '../lib/comprehension_workflow/package_version'
+require_relative '../skills/cw/runtime/lib/comprehension_workflow/package_version'
 
 source = File.realpath(File.join(__dir__, '..'))
 package_mode = nil

@@ -5,9 +5,9 @@ require 'json'
 require 'open3'
 require 'shellwords'
 require 'tmpdir'
-require_relative '../../lib/comprehension_workflow/walkthrough/error'
-require_relative '../../lib/comprehension_workflow/walkthrough/trace_reader'
-require_relative '../../lib/comprehension_workflow/walkthrough/session'
+require_relative '../../skills/cw/runtime/lib/comprehension_workflow/walkthrough/error'
+require_relative '../../skills/cw/runtime/lib/comprehension_workflow/walkthrough/trace_reader'
+require_relative '../../skills/cw/runtime/lib/comprehension_workflow/walkthrough/session'
 
 RSpec.describe ComprehensionWorkflow::Walkthrough::Session do
   around do |example|

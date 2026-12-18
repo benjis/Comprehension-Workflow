@@ -38,7 +38,7 @@ RSpec.describe ComprehensionWorkflow::ReleaseManagement do
 
   def prepare_repository
     source = File.realpath('..', __dir__)
-    inputs = %w[bin lib scripts skill templates].map { |path| File.join(source, path) }
+    inputs = %w[bin scripts skills].map { |path| File.join(source, path) }
     FileUtils.cp_r(inputs, @root)
     File.write(File.join(@root, 'VERSION'), "#{baseline}\n")
     File.write(File.join(@root, 'CHANGELOG.md'), "# Changelog\n\n## #{baseline}\n\n- Original fixture.\n")

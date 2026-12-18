@@ -2,8 +2,8 @@
 
 require 'open3'
 require 'tmpdir'
-require_relative '../../lib/comprehension_workflow/artifact_store'
-require_relative '../../lib/comprehension_workflow/implementation/source_identity'
+require_relative '../../skills/cw/runtime/lib/comprehension_workflow/artifact_store'
+require_relative '../../skills/cw/runtime/lib/comprehension_workflow/implementation/source_identity'
 
 RSpec.describe ComprehensionWorkflow::Implementation::SourceIdentity do
   around do |example|

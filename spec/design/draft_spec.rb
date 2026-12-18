@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 require 'tmpdir'
-require_relative '../../lib/comprehension_workflow/artifacts'
+require_relative '../../skills/cw/runtime/lib/comprehension_workflow/artifacts'
 
 RSpec.describe ComprehensionWorkflow::Design::Draft do
   let(:artifacts) { ComprehensionWorkflow::Artifacts.new(@project, 'example') }

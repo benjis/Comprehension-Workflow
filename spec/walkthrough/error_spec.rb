@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-require_relative '../../lib/comprehension_workflow/walkthrough/error'
+require_relative '../../skills/cw/runtime/lib/comprehension_workflow/walkthrough/error'
 
 RSpec.describe ComprehensionWorkflow::Walkthrough::Error do
   it 'stores code and message and serializes to an error hash' do

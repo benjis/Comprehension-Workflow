@@ -3,7 +3,7 @@
 require 'fileutils'
 require 'open3'
 require 'tmpdir'
-require_relative '../lib/comprehension_workflow/artifacts'
+require_relative '../skills/cw/runtime/lib/comprehension_workflow/artifacts'
 
 RSpec.describe 'CW interaction commands' do
   around do |example|

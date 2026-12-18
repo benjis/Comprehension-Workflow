@@ -3,8 +3,8 @@
 require 'fileutils'
 require 'open3'
 require 'tmpdir'
-require_relative '../../lib/comprehension_workflow/artifacts'
-require_relative '../../lib/comprehension_workflow/implementation/commit_gate'
+require_relative '../../skills/cw/runtime/lib/comprehension_workflow/artifacts'
+require_relative '../../skills/cw/runtime/lib/comprehension_workflow/implementation/commit_gate'
 
 RSpec.describe ComprehensionWorkflow::Implementation::CommitGate do
   around do |example|

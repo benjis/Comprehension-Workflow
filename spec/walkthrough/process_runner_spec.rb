@@ -1,8 +1,8 @@
 # frozen_string_literal: true
 
 require 'tmpdir'
-require_relative '../../lib/comprehension_workflow/walkthrough/error'
-require_relative '../../lib/comprehension_workflow/walkthrough/process_runner'
+require_relative '../../skills/cw/runtime/lib/comprehension_workflow/walkthrough/error'
+require_relative '../../skills/cw/runtime/lib/comprehension_workflow/walkthrough/process_runner'
 
 RSpec.describe ComprehensionWorkflow::Walkthrough::ProcessRunner do
   subject(:runner) { described_class.new }

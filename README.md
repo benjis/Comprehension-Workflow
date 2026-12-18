@@ -95,11 +95,11 @@ flowchart TD
 
 ### 3. Debugger-Style Code Walkthroughs (`cw walkthrough`)
 - **Chat-first, ~1–1.5 screens**: Instead of paraphrasing every line or dumping stale docs into your repo, `cw walkthrough <target>` acts like a senior engineer stepping through a live debugger—3–5 high-value breakpoints, a **State-Delta table**, 15–30 line excerpts with inline comments directly above key lines, a collapsible `<details>` edge path, and 2–3 interactive **Step Into** follow-ups.
-- **Standalone & read-only**: Works on any class, method, commit, or staged diff outside a workflow slice, and only exports to Markdown if you explicitly ask. See the [Walkthrough Guide](skill/references/walkthrough/walkthrough.md).
+- **Standalone & read-only**: Works on any class, method, commit, or staged diff outside a workflow slice, and only exports to Markdown if you explicitly ask. See the [Walkthrough Guide](skills/cw/references/walkthrough/walkthrough.md).
 
 ### 4. Self-Improving Personal Policies (`cw learn`)
 - **Adapts to how you read and write code**: Store Markdown preferences in `~/.config/comprehension-workflow/` (or `CW_PERSONAL_POLICY_DIR`). CW auto-discovers flat and layered files across `policies/design*.md`, `policies/implementation*.md`, language policies (`policies/ruby.md`, `policies/ruby_*.md`, `policies/implementation/ruby/*.md`), and `policies/walkthrough*.md`, reporting `loaded_policies` at phase entry.
-- **One-step `cw learn`**: Turn any review or walkthrough feedback into a rule-append or edit proposal with an exact `diff -u` preview. Policies only change after you explicitly accept the digest—and apply automatically from the next slice onward. See the [Policy Guide](skill/references/personal-comprehension-policy.md).
+- **One-step `cw learn`**: Turn any review or walkthrough feedback into a rule-append or edit proposal with an exact `diff -u` preview. Policies only change after you explicitly accept the digest—and apply automatically from the next slice onward. See the [Policy Guide](skills/cw/references/personal-comprehension-policy.md).
 
 ---
 
@@ -153,7 +153,7 @@ CW focuses strictly on turning a **well-scoped slice** into **verified, comprehe
 | `cw init` | Initialize default personal policy files in your policy directory. |
 | `cw version` / `cw help` | Show installed CW version or list commands. |
 
-For details on the underlying Ruby CLI, see the [Interaction Guide](skill/references/interaction.md).
+For details on the underlying Ruby CLI, see the [Interaction Guide](skills/cw/references/interaction.md).
 
 ---
 

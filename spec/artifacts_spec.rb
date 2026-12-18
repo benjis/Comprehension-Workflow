@@ -1,9 +1,9 @@
 # frozen_string_literal: true
 
 require 'tmpdir'
-require_relative '../lib/comprehension_workflow/artifacts'
-require_relative '../lib/comprehension_workflow/implementation/commit_gate'
-require_relative '../lib/comprehension_workflow/interaction'
+require_relative '../skills/cw/runtime/lib/comprehension_workflow/artifacts'
+require_relative '../skills/cw/runtime/lib/comprehension_workflow/implementation/commit_gate'
+require_relative '../skills/cw/runtime/lib/comprehension_workflow/interaction'
 
 RSpec.describe ComprehensionWorkflow::Artifacts do
   let(:artifacts) { described_class.new(@project, 'example') }

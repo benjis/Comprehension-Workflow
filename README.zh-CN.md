@@ -95,11 +95,11 @@ flowchart TD
 
 ### 3. 调试器视角的源码导读（`cw walkthrough`）
 - **对话直出、1 屏看懂**：不再逐行翻译代码，也不会默认往仓库里堆过时的文档。`cw walkthrough <目标>` 像资深工程师带你打断点调试一样——只抓 3–5 个关键断点，用 **State-Delta 表格**追踪真实数据变化，给出 15–30 行紧贴代码行上方的内联注释片段、可折叠的边缘路径，以及 2–3 个交互式 **Step Into** 钻取入口。
-- **独立可用、默认只读**：脱离工作流也能在任意项目里分析类、方法、Commit 或暂存区 Diff，仅在你明确要求导出时才写入 Markdown 文件。详见[源码导读指南](skill/references/walkthrough/walkthrough.md)。
+- **独立可用、默认只读**：脱离工作流也能在任意项目里分析类、方法、Commit 或暂存区 Diff，仅在你明确要求导出时才写入 Markdown 文件。详见[源码导读指南](skills/cw/references/walkthrough/walkthrough.md)。
 
 ### 4. 越用越顺手的个人偏好（`cw learn`）
 - **贴合你的阅读与编码习惯**：个人偏好以纯 Markdown 存放在 `~/.config/comprehension-workflow/`（可通过 `CW_PERSONAL_POLICY_DIR` 自定义）。CW 会自动分层发现 `policies/design*.md`、`policies/implementation*.md`、各语言策略（如 `policies/ruby.md`、`policies/ruby_*.md`、`policies/implementation/ruby/*.md`）及 `policies/walkthrough*.md`，并在进入阶段时显式报告 `loaded_policies`。
-- **一步沉淀（`cw learn`）**：审查或导读中发现任何可复用经验，一句 `cw learn` 即可生成带精确 `diff -u` 的规则追加或修改提案；只有你明确确认后才会写入，从下一个切片起自动生效。详见[策略指南](skill/references/personal-comprehension-policy.md)。
+- **一步沉淀（`cw learn`）**：审查或导读中发现任何可复用经验，一句 `cw learn` 即可生成带精确 `diff -u` 的规则追加或修改提案；只有你明确确认后才会写入，从下一个切片起自动生效。详见[策略指南](skills/cw/references/personal-comprehension-policy.md)。
 
 ---
 
@@ -153,7 +153,7 @@ CW 专注把**范围清晰的小切片**交付为**可理解、已验证的代�
 | `cw init` | 初始化默认个人策略文件。 |
 | `cw version` / `cw help` | 查看已安装的 CW 版本号或命令列表。 |
 
-底层 Ruby CLI 用法参见[交互指南](skill/references/interaction.md)。
+底层 Ruby CLI 用法参见[交互指南](skills/cw/references/interaction.md)。
 
 ---
 

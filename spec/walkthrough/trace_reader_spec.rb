@@ -2,8 +2,8 @@
 
 require 'json'
 require 'tmpdir'
-require_relative '../../lib/comprehension_workflow/walkthrough/error'
-require_relative '../../lib/comprehension_workflow/walkthrough/trace_reader'
+require_relative '../../skills/cw/runtime/lib/comprehension_workflow/walkthrough/error'
+require_relative '../../skills/cw/runtime/lib/comprehension_workflow/walkthrough/trace_reader'
 
 RSpec.describe ComprehensionWorkflow::Walkthrough::TraceReader do
   subject(:reader) { described_class.new }

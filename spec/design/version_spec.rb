@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
-require_relative '../../lib/comprehension_workflow/record_fields'
-require_relative '../../lib/comprehension_workflow/design/version'
+require_relative '../../skills/cw/runtime/lib/comprehension_workflow/record_fields'
+require_relative '../../skills/cw/runtime/lib/comprehension_workflow/design/version'
 
 RSpec.describe ComprehensionWorkflow::Design::Version do
   describe '.valid?' do

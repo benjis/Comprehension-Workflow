@@ -15,7 +15,7 @@ RSpec.describe 'Development Skill installation' do
       @source, @project, @home = %w[source project home].map do |name|
         File.realpath(FileUtils.mkdir_p(File.join(directory, name)).first)
       end
-      FileUtils.cp_r(Dir.glob('{bin,scripts,skill,templates,lib,VERSION,CHANGELOG.md}', base: checkout)
+      FileUtils.cp_r(Dir.glob('{bin,scripts,skills,VERSION,CHANGELOG.md}', base: checkout)
                          .map { |path| File.join(checkout, path) }, @source)
       git('init', '-q', '-b', 'dogfood')
       git('add', '.')
@@ -73,8 +73,9 @@ RSpec.describe 'Development Skill installation' do
   it 'replaces the current bundle with tracked and untracked source changes' do
     install
     previous = provenance
-    File.write(File.join(@source, 'skill/references/design.md'), "\nDevelopment-only design note.\n", mode: 'a')
-    File.write(File.join(@source, 'lib/comprehension_workflow/dev_trace.rb'), "# Untracked runtime source\n")
+    File.write(File.join(@source, 'skills/cw/references/design.md'), "\nDevelopment-only design note.\n", mode: 'a')
+    File.write(File.join(@source, 'skills/cw/runtime/lib/comprehension_workflow/dev_trace.rb'),
+               "# Untracked runtime source\n")
     install
 
     bundle = contents(destination)
@@ -89,7 +90,7 @@ RSpec.describe 'Development Skill installation' do
   it 'keeps the previous valid bundle when a new build fails validation' do
     install
     before = contents(destination)
-    path = File.join(@source, 'skill/cw.md')
+    path = File.join(@source, 'skills/cw/SKILL.md')
     File.write(path, File.read(path).sub('name: cw', 'name: some-other-skill'))
 
     _, error, status = run_command('install', @project)

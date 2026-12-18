@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
-require_relative '../../lib/comprehension_workflow/walkthrough/error'
-require_relative '../../lib/comprehension_workflow/walkthrough/command'
+require_relative '../../skills/cw/runtime/lib/comprehension_workflow/walkthrough/error'
+require_relative '../../skills/cw/runtime/lib/comprehension_workflow/walkthrough/command'
 
 RSpec.describe ComprehensionWorkflow::Walkthrough::Command do
   let(:session) { instance_double(ComprehensionWorkflow::Walkthrough::Session) }

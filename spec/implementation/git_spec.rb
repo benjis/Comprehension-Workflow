@@ -2,8 +2,8 @@
 
 require 'open3'
 require 'tmpdir'
-require_relative '../../lib/comprehension_workflow/artifact_store'
-require_relative '../../lib/comprehension_workflow/implementation/git'
+require_relative '../../skills/cw/runtime/lib/comprehension_workflow/artifact_store'
+require_relative '../../skills/cw/runtime/lib/comprehension_workflow/implementation/git'
 
 RSpec.describe ComprehensionWorkflow::Implementation::Git do
   around do |example|

@@ -32,10 +32,9 @@ module ComprehensionWorkflow
       %w[verification record_completion] => %w[guide:implementation/build-design.md guide:implementation-workflow.md]
     }.freeze
 
-    # @param root [String, nil] optional Skill or repository root override
+    # @param root [String, nil] optional Skill root override
     def initialize(root = nil)
       @root = root || detect_root
-      @packaged = File.file?(File.join(@root, 'SKILL.md')) && File.directory?(File.join(@root, 'assets'))
     end
 
     # @param route [String] interaction route name
@@ -68,11 +67,11 @@ module ComprehensionWorkflow
     end
 
     def guide(relative)
-      @packaged ? File.join(@root, 'references', relative) : File.join(@root, 'skill/references', relative)
+      File.join(@root, 'references', relative)
     end
 
     def template(relative)
-      @packaged ? File.join(@root, 'assets', relative) : File.join(@root, 'templates', relative)
+      File.join(@root, 'assets', relative)
     end
   end
 end
