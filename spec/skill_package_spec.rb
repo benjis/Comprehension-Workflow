@@ -154,7 +154,7 @@ RSpec.describe ComprehensionWorkflow::SkillPackage do
       check_implementation_guidance(moved)
       moved_cli = File.join(moved, described_class::LAUNCHER)
       check_status(moved_cli, project)
-      start_route = installed_command(moved_cli, project, '--slice', 'demo', 'interact', 'start')
+      start_route = installed_command(moved_cli, project, '--slice', 'demo', 'interact', 'design')
       guides = start_route.fetch('next_guides')
       expect(guides).not_to be_empty
       expect(guides).to all(start_with("#{File.realpath(moved)}/"))

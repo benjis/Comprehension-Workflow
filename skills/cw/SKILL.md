@@ -1,11 +1,11 @@
 ---
 name: cw
-description: Use Comprehension Workflow to check status, start or resume a slice, review designs, refine verified work, explain source on demand, or manage Personal Policy. Accepts cw subcommands and defaults to status.
+description: Use Comprehension Workflow to design, implement, verify, explain source via runtime-grounded walkthroughs, or manage Personal Policy. Accepts status, design, implement, walkthrough, learn, policy, and version.
 ---
 
 # Comprehension Workflow
 
-With no subcommand or other request, show status using the same route as `cw status`. Starting a slice requires an explicit request to start design or implementation.
+With no subcommand or other request, show status using the same route as `cw status`. Starting a slice requires an explicit request to start design (`cw design`).
 
 ## Quick Route
 

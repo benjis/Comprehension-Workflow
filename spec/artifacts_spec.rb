@@ -206,7 +206,7 @@ RSpec.describe ComprehensionWorkflow::Artifacts do
     expect(display).to include('current' => 'Implementation', 'mode' => 'Autonomous', 'source' => candidate['source'])
     expect(display.fetch('verification')).to match(/historical/)
     expect(display.fetch('actions')).not_to include('Finish')
-    expect(interaction('refine')).to include('route' => 'refine')
+    expect(interaction('implement')).to include('route' => 'refine')
     expect { artifacts.write('completion.json', completion(verification)) }.to raise_error(error, /conformant/)
     File.write(store.path(run['output']), 'altered')
     expect { artifacts.status }.to raise_error(error, /command output SHA-256/)
@@ -216,7 +216,7 @@ RSpec.describe ComprehensionWorkflow::Artifacts do
     prepare_plan
     display = interaction
     expect(display).to include('current' => 'Implementation', 'mode' => 'Autonomous')
-    expect(display.fetch('actions')).to include('cw resume', 'Inspect current artifacts')
+    expect(display.fetch('actions')).to include('cw implement', 'Inspect current artifacts')
     expect(interaction('design')).to include('route' => 'unavailable')
     original = report(ready_candidate, capture)
     expect(interaction).to include('current' => 'Independent Verification', 'mode' => 'Autonomous')
@@ -225,13 +225,13 @@ RSpec.describe ComprehensionWorkflow::Artifacts do
     expect(artifacts.resume).to include('action' => 'record_completion', 'verification' => baseline)
     display = interaction
     expect(display).to include('current' => 'Verified Review', 'mode' => 'Human Decision')
-    expect(display.fetch('actions')).to include('Walkthrough / Explain', 'cw refine', 'Finish', 'cw learn')
+    expect(display.fetch('actions')).to include('Walkthrough / Explain', 'Refine', 'Finish', 'cw learn')
     expect(display.fetch('phases').map { |phase| phase.fetch('id') }).not_to include('walkthrough')
     2.times do
       expect(interaction('walkthrough', 'spec/example_spec.rb')).to include('route' => 'walkthrough')
     end
     expect(interaction).to eq(display)
-    expect(interaction('refine')).to include('route' => 'refine')
+    expect(interaction('implement')).to include('route' => 'refine')
     expect(store).not_to be_exist('completion.json')
     expect { artifacts.write("#{base}/implementation/2.json", attempt) }.to raise_error(error, /refines/)
 
@@ -264,8 +264,8 @@ RSpec.describe ComprehensionWorkflow::Artifacts do
     expect(display).to include('current' => 'Completed', 'mode' => 'Complete', 'source' => fixed['source'])
     expect(display).to eq(interaction('status'))
     expect(display.fetch('phases').map { |phase| phase.fetch('state') }.uniq).to eq(['completed'])
-    expect(display.fetch('actions')).to include('cw walkthrough', 'Inspect completed artifacts', 'cw start')
-    expect(display.fetch('actions')).not_to include('cw refine', 'Finish')
+    expect(display.fetch('actions')).to include('cw walkthrough', 'Inspect completed artifacts', 'cw design')
+    expect(display.fetch('actions')).not_to include('Refine', 'Finish')
     expect(store.record(baseline)).to eq(original)
   end
 

@@ -39,8 +39,9 @@ RSpec.describe 'CW interaction commands' do
   end
 
   it 'shows the public commands and a full workflow before any records exist' do
-    commands = %w[help status start resume design refine walkthrough learn policy init version]
-    expect(route('help').fetch('commands').keys).to contain_exactly(*commands)
+    expect(ComprehensionWorkflow::Interaction::COMMANDS.keys).to contain_exactly(
+      *%w[status design implement walkthrough learn policy version]
+    )
     expect(route('version')).to eq('route' => 'version', 'version' => ComprehensionWorkflow::PackageVersion.read)
     state = route('status')
     expect(route).to eq(state)
@@ -49,30 +50,38 @@ RSpec.describe 'CW interaction commands' do
       ['Design', 'Design Review', 'Requirements', 'Test Preparation', 'Implementation', 'Independent Verification',
        'Verified Review', 'Completed']
     )
-    expect(state.fetch('actions')).to include('cw start', 'cw walkthrough', 'cw policy')
+    expect(state.fetch('actions')).to include('cw design', 'cw walkthrough', 'cw learn', 'cw policy')
+    expect(state.fetch('actions')).not_to include('cw start', 'cw init', 'cw help')
     expect(Dir.children(@project)).to be_empty
   end
 
-  it 'routes an explicit new slice through the existing start procedure' do
-    expect(route('start', slice: 'new-orders')).to include('route' => 'start', 'slice_id' => 'new-orders')
+  it 'rejects removed legacy commands (start, resume, refine, init, help)' do
+    cli = File.expand_path('../bin/comprehension-artifacts', __dir__)
+    %w[start resume refine init help].each do |legacy|
+      output, error, status = Open3.capture3(RbConfig.ruby, cli, '--project', @project, 'interact', legacy)
+      expect(status).not_to be_success
+      expect(output).to be_empty
+      expect(error).to include('Unknown CW command')
+    end
+  end
+
+  it 'routes an explicit new slice via design to start and rejects implement before a slice exists' do
+    expect(route('design', slice: 'new-orders')).to include('route' => 'start', 'slice_id' => 'new-orders')
     expect(route('design')).to include('route' => 'start')
-    expect(route('resume')).to include('route' => 'unavailable')
+    expect(route('implement')).to include('route' => 'unavailable')
     expect(Dir.children(@project)).to be_empty
   end
 
   it 'selects the checked pending review and gives only valid state-specific commands' do
-    slice = save_slice('order-display', pending: true)
+    save_slice('order-display', pending: true)
     status = route('status')
     expect(route).to eq(status)
     expect(status).to include('slice_id' => 'order-display', 'current' => 'Design Review', 'mode' => 'Human Decision')
     expect(status.fetch('actions')).to include('Approve', 'Submit feedback')
-    expect(status.fetch('actions')).not_to include('Reject with reason', 'Finish', 'cw refine')
+    expect(status.fetch('actions')).not_to include('Reject with reason', 'Finish', 'Refine')
     expect(status.fetch('references')).to include('design' => include('version' => 'v1', 'path' => 'versions/v1/v1.md'))
-    expect(route('resume')).to include('route' => 'resume')
+    expect(route('implement')).to include('route' => 'resume')
     expect(route('design')).to include('route' => 'design_review')
-    expect(route('refine')).to include('route' => 'unavailable')
-    expect(route('start', slice: slice.store.slice_id)).to include('route' => 'unavailable')
-    expect(slice.status).to include('action' => 'decide')
   end
 
   it 'surfaces loaded_policies when entering design or implementation (including language policies)' do
@@ -86,7 +95,7 @@ RSpec.describe 'CW interaction commands' do
     env = { 'HOME' => File.join(@project, 'home'), 'CW_PERSONAL_POLICY_DIR' => policy_dir }
 
     start_out, err, status = Open3.capture3(env, RbConfig.ruby, cli, '--project', @project, '--slice', 'p1',
-                                            'interact', 'start')
+                                            'interact', 'design')
     expect(status).to be_success, err
     expect(JSON.parse(start_out).fetch('loaded_policies')).to eq([design_file])
 
@@ -122,7 +131,7 @@ RSpec.describe 'CW interaction commands' do
     status = route('status')
     expect(status).to include('current' => 'Integrity Error', 'mode' => 'Human Decision')
     expect(status.fetch('blocker')).to match(/Integrity error:.*SHA-256/)
-    expect(route('resume')).to include('route' => 'unavailable')
+    expect(route('implement')).to include('route' => 'unavailable')
     expect(slice.store.read('versions/v1/v1.md')).to eq('damaged')
     File.write(slice.store.path('versions/v1/v1.md'), original)
     File.unlink(slice.store.path('slice.json'))
@@ -136,7 +145,7 @@ RSpec.describe 'CW interaction commands' do
     File.write(path, 'unrelated file')
 
     expect(route('status')).to include('current' => 'Integrity Error', 'slice_id' => 'order-display')
-    expect(route('start', slice: 'order-display')).to include('route' => 'unavailable')
+    expect(route('design', slice: 'order-display')).to include('route' => 'unavailable')
     expect(File.read(path)).to eq('unrelated file')
   end
 
@@ -148,8 +157,8 @@ RSpec.describe 'CW interaction commands' do
     slice = save_slice('orders', pending: true, project: @worktree)
 
     expect(route('status')).to include('project' => slice.store.project, 'current' => 'Design Review')
-    expect(route('resume', slice: 'orders')).to include('route' => 'resume', 'project' => slice.store.project)
-    expect(route('start', slice: 'orders')).to include('route' => 'unavailable')
+    expect(route('implement', slice: 'orders')).to include('route' => 'resume', 'project' => slice.store.project)
+    expect(route('design', slice: 'orders')).to include('route' => 'design_review', 'project' => slice.store.project)
     save_slice('separate-task')
     expect(route('status').fetch('slices')).to contain_exactly(
       include('slice_id' => 'orders', 'project' => slice.store.project),
@@ -178,8 +187,8 @@ RSpec.describe 'CW interaction commands' do
     expect(preloaded.first.fetch('content').bytesize).to be <= 4096
     FileUtils.rm_rf(policy_dir)
     expect(route('policy', 'walkthrough').fetch('policy')).to include(expected.merge('rules' => []))
-    expect(route('init')).to include('route' => 'init')
-    expect(route('init').fetch('policy')).to include(expected)
+    expect(route('policy', 'init')).to include('route' => 'init')
+    expect(route('policy', 'init').fetch('policy')).to include(expected)
     expect(Dir.children(@project)).to be_empty
   end
 

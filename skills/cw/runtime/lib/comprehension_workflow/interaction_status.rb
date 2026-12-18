@@ -17,7 +17,7 @@ module ComprehensionWorkflow
       'complete' => 'Completed'
     }.freeze
 
-    STANDALONE = ['cw walkthrough', 'cw learn', 'cw policy', 'cw help'].freeze
+    STANDALONE = ['cw walkthrough', 'cw learn', 'cw policy'].freeze
     ACTIONS = {
       'draft' => 'Draft the design for this slice.',
       'revise' => 'Revise the draft using the saved feedback or Design Defect.',
@@ -45,7 +45,7 @@ module ComprehensionWorkflow
     def self.unselected(current, message)
       { 'current' => current, 'mode' => current == 'Not Started' ? 'Idle' : 'Human Decision', 'next' => message,
         'phases' => progress(nil, current == 'Not Started' ? 'upcoming' : 'unknown'),
-        'actions' => ['cw start', 'cw init', *STANDALONE] }
+        'actions' => ['cw design', *STANDALONE] }
     end
 
     # @param active [String, nil] checked phase to highlight
@@ -130,14 +130,14 @@ module ComprehensionWorkflow
 
     def actions(refinement)
       main = case @action
-             when 'decide' then ['Approve', 'Submit feedback', 'cw resume']
-             when 'record_completion' then ['Walkthrough / Explain', 'Finish', 'cw resume']
-             when 'done' then ['Inspect completed artifacts', 'cw start']
-             when 'draft', 'revise' then ['cw design', 'cw resume', 'Inspect current artifacts']
-             when 'resolve_block' then ['Provide required input', 'cw resume', 'Inspect current artifacts']
-             else ['cw resume', 'Inspect current artifacts']
+             when 'decide' then ['Approve', 'Submit feedback', 'cw implement']
+             when 'record_completion' then ['Walkthrough / Explain', 'Finish', 'cw implement']
+             when 'done' then ['Inspect completed artifacts', 'cw design']
+             when 'draft', 'revise' then ['cw design', 'cw implement', 'Inspect current artifacts']
+             when 'resolve_block' then ['Provide required input', 'cw implement', 'Inspect current artifacts']
+             else ['cw implement', 'Inspect current artifacts']
              end
-      main.insert(1, 'cw refine') if refinement
+      main.insert(1, 'Refine') if refinement
       [*main, 'cw status', *STANDALONE]
     end
 

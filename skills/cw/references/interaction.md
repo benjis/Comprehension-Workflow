@@ -11,7 +11,7 @@ ruby "/absolute/path/to/installed/cw/runtime/bin/comprehension-artifacts" \
   --project PROJECT --slice SLICE interact [COMMAND]
 ```
 
-Run `interact` with no command or use `interact status` for the same checked status. Use `interact help` to show the full command reference. Pass optional arguments literally, as in `interact walkthrough 'TransactionProcessor#process'` or `interact policy implementation ruby`. If the route is `select`, show the slices with their checked phases and checkout paths, then rerun with the developer's chosen project and slice. Reuse a selection already made in this conversation. The controller can also find an unambiguous active slice in the target checkout and its registered worktrees.
+Run `interact` with no command or use `interact status` for the same checked status. Public commands are `status`, `design`, `implement`, `walkthrough`, `learn`, `policy`, and `version`. Pass optional arguments literally, as in `interact walkthrough 'TransactionProcessor#process'` or `interact policy implementation ruby`. If the route is `select`, show the slices with their checked phases and checkout paths, then rerun with the developer's chosen project and slice. Reuse a selection already made in this conversation. The controller can also find an unambiguous active slice in the target checkout and its registered worktrees.
 
 ## Show status
 
@@ -46,7 +46,7 @@ flowchart TD
 
 For the text fallback, show the eight phases in order using ✓ completed, ● current, ○ upcoming, and ? unknown. Feedback returns to Design. At Verified Review show three choices. Optional Walkthrough / Explain can be repeated and returns to the same review. Refine returns through Implementation and Independent Verification. Finish can complete the slice directly. Present Personal Policy Learning as an optional side action. Show the mode, next step, available actions, and relevant links beneath either view.
 
-Give concise command hints using the returned actions. For Not Started, show `cw start <goal>` and `cw help` alongside the workflow overview.
+Give concise command hints using the returned actions. For Not Started, show `cw design <goal>` alongside the workflow overview.
 
 ## Follow the route
 
@@ -57,9 +57,9 @@ Give concise command hints using the returned actions. For Not Started, show `cw
 | `design` or `design_review` | Use the checked `controller` state and `next_guides` already returned by `interact design` (do not run a separate `resume` CLI call). Continue the current draft, revision, or pending Markdown review. At `record_defect`, follow the [Design Defect outcome](implementation-workflow.md#verification-outcomes) before drafting. Once the developer approves, proceed with the normal handoff. |
 | `refine` | Recheck state and Source Identity, then follow [Refine verified code](implementation/refine.md). Obtain the requested improvement if missing. For a stale candidate, explain the drift and check the exact recorded baseline before starting. Return to Verified Review after fresh verification. Wait for a separate Finish decision. |
 | `walkthrough` | Read the bundled [Walkthrough guide](walkthrough/walkthrough.md) and use it for the requested source target. Uses Two-Phase Capture (`walkthrough begin`/`capture`/`abort`) silently behind the scenes for runtime-grounded traces with deterministic Git rollback, falls back to explicit Static Fallback when unavailable, keeps persistent repo state read-only by default, replies directly in chat (~1–1.5 screens, debugger-style with **Step Into** follow-ups), and only exports to Markdown on explicit request. |
-| `learn` | Follow [Personal Policy Growth](personal-comprehension-policy.md#grow-a-personal-policy) with the developer feedback identified by the request. If no reusable preference is supported, say so. When the package is unconfigured or its directory is missing, offer `cw init`. Report other read errors. |
-| `policy` | Show the returned directory, discovery source, applicable files and read errors. Include rule contents for a focused request. Explain that the developer can edit the Markdown or use `cw learn` to propose an exact change. |
-| `init` | Show the target and starter files. An explicit request for `cw init` authorizes those files. Use the [setup command](personal-comprehension-policy.md#configure-the-directory) and report the files created and preserved. A suggestion to initialize does not authorize writes. |
+| `learn` | Follow [Personal Policy Growth](personal-comprehension-policy.md#grow-a-personal-policy) with the developer feedback identified by the request. If no reusable preference is supported, say so. When the package is unconfigured or its directory is missing, offer `cw policy init`. Report other read errors. |
+| `policy` | Show the returned directory, discovery source, applicable files and read errors. Include rule contents for a focused request. Explain that the developer can edit the Markdown or use `cw learn` to propose an exact change. Use `cw policy init` to initialize starter files. |
+| `init` | Show the target and starter files. An explicit request for `cw policy init` authorizes those files. Use the [setup command](personal-comprehension-policy.md#configure-the-directory) and report the files created and preserved. A suggestion to initialize does not authorize writes. |
 | `version` | Show the returned CW package `version` from the bundled runtime. |
 | `unavailable` | Explain the returned message and checked next step. A refinement needs an open Workflow slice and the relevant verification baseline. Use ordinary editing for other projects only if the developer asks for that work. |
 

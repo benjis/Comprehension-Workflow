@@ -11,19 +11,15 @@ module ComprehensionWorkflow
   # Routes developer intentions to the existing Workflow and Walkthrough procedures.
   class Interaction
     COMMANDS = {
-      'help' => 'Show CW commands.',
       'status' => 'Show workflow progress and available actions.',
-      'start' => 'Start a new Implementation Slice.',
-      'resume' => 'Continue a saved slice.',
-      'design' => 'Start or continue permitted Design work.',
-      'refine' => 'Improve a verified slice and re-verify it.',
+      'design' => 'Start a new slice or continue permitted Design work.',
+      'implement' => 'Continue autonomous implementation/verification or refine a verified slice.',
       'walkthrough' => 'Explain a file, method, selection, commit, diff, or slice.',
       'learn' => 'Propose a reusable Personal Policy preference.',
-      'policy' => 'Inspect Personal Policy and its configuration.',
-      'init' => 'Set up optional Personal Policy files.',
+      'policy' => 'Inspect or initialize Personal Policy configuration.',
       'version' => 'Show the CW package version.'
     }.freeze
-    SLICE_COMMANDS = %w[status start resume design refine].freeze
+    SLICE_COMMANDS = %w[status design implement].freeze
 
     # @param project [String] the target project directory
     # @param slice [String, nil] an explicitly selected slice
@@ -37,13 +33,12 @@ module ComprehensionWorkflow
     def run(args)
       command, *arguments = args
       command ||= 'status'
-      raise ArtifactError, 'Unknown CW command. Use cw help.' unless COMMANDS.key?(command)
+      raise ArtifactError, 'Unknown CW command.' unless COMMANDS.key?(command)
 
-      return { 'commands' => COMMANDS } if command == 'help'
       return { 'route' => 'version', 'version' => PackageVersion.read } if command == 'version'
       return side_action(command, arguments) unless SLICE_COMMANDS.include?(command)
 
-      status = selection(command)
+      status = selection
       return status if command == 'status' || status['route'] == 'select'
 
       route = workflow_route(command, status)
@@ -67,23 +62,24 @@ module ComprehensionWorkflow
 
     def side_action(command, arguments)
       policy = Policy::Store.new(@project)
-      report = case command
+      policy_init = command == 'policy' && arguments == ['init']
+      route = policy_init ? 'init' : command
+      report = case route
                when 'walkthrough' then policy.report('walkthrough')
                when 'policy' then policy.report(*arguments)
                else policy.report
                end
-      guides = GuidePaths.new.for_route(command)
+      guides = GuidePaths.new.for_route(route)
       result = {
-        'route' => command, 'arguments' => arguments, 'project' => @project,
+        'route' => route, 'arguments' => (policy_init ? [] : arguments), 'project' => @project,
         'slice_id' => @slice, 'policy' => report, 'next_guides' => (guides unless guides.empty?)
       }.compact
       result['existing_policies'] = policy.existing_policies if command == 'learn'
       result
     end
 
-    def selection(command)
+    def selection
       return explicit_selection if @slice
-      return not_started if command == 'start'
 
       slices = projects.flat_map { |project| ArtifactStore.slice_ids(project).map { |id| checked(id, project) } }
       choose(slices, not_started)
@@ -140,11 +136,10 @@ module ComprehensionWorkflow
 
     def workflow_route(command, status)
       if status['current'] == 'Not Started'
-        return %w[start design].include?(command) ? 'start' : 'unavailable'
+        return command == 'design' ? 'start' : 'unavailable'
       end
       return 'unavailable' if status['current'] == 'Integrity Error'
-      return 'resume' if command == 'resume'
-      return status.fetch('refinement', 'unavailable') if command == 'refine'
+      return status.fetch('refinement', 'resume') if command == 'implement'
       return 'unavailable' unless command == 'design'
 
       case status.dig('controller', 'phase')
@@ -158,9 +153,7 @@ module ComprehensionWorkflow
       return status['blocker'] if status['current'] == 'Integrity Error'
 
       case command
-      when 'start' then 'This slice ID already exists. Use cw resume or choose a new ID.'
-      when 'resume' then 'There is no saved slice here. Use cw start to create one.'
-      when 'refine' then 'Refinement requires an open slice with conformant verification or a saved refinement attempt.'
+      when 'implement' then 'There is no saved slice here. Use cw design to start one.'
       else "Design cannot start from #{status['current']}. Follow the current workflow action."
       end
     end

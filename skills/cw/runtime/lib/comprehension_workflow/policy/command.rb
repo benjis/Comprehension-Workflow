@@ -234,7 +234,7 @@ module ComprehensionWorkflow
         assert(target.is_a?(String) && TARGET.match?(target),
                'Target must be a valid Markdown path under policies/ (e.g., policies/design.md)')
         configured = @policy.policy_directory
-        assert(configured, 'Set up a Personal Policy with cw init or set CW_PERSONAL_POLICY_DIR')
+        assert(configured, 'Set up a Personal Policy with cw policy init or set CW_PERSONAL_POLICY_DIR')
         directory = File.realpath(configured)
         assert(File.directory?(directory), "#{directory}: expected a policies directory")
         protect_distribution(directory)
