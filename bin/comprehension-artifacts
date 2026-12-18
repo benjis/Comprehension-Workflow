@@ -28,7 +28,7 @@ module ComprehensionWorkflow
         feedback [JSON_FILE|-]
         approve [JSON_FILE|-]
         personal-policy design|implementation|walkthrough|inspect|init|propose|apply [ARGS]
-        walkthrough begin | capture --cmd COMMAND
+        walkthrough begin | capture --cmd COMMAND [--timeout SECONDS] | abort
         write ARTIFACT_PATH [JSON_FILE|-]
         commit-source [JSON_FILE|-]
         evidence ARTIFACT_PATH [FILE|-]

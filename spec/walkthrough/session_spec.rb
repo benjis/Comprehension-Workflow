@@ -82,4 +82,17 @@ RSpec.describe ComprehensionWorkflow::Walkthrough::Session do
   ensure
     FileUtils.rm_f(trace_path) if trace_path
   end
+
+  it 'raises stale_lock_present with baseline_sha=nil when existing lock JSON is corrupted' do
+    repo = init_repo
+    session = described_class.new(repo)
+    lock_path = File.expand_path(git(repo, 'rev-parse', '--git-path', 'cw-walkthrough-lock.json'), repo)
+    File.write(lock_path, '{broken-json')
+
+    expect { session.begin }.to raise_error(ComprehensionWorkflow::Walkthrough::Error) do |err|
+      expect(err.code).to eq('stale_lock_present')
+      expect(err.to_h).to include('error' => 'stale_lock_present', 'baseline_sha' => nil)
+    end
+    expect(File.read(lock_path)).to eq('{broken-json')
+  end
 end

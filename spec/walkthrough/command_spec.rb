@@ -14,23 +14,40 @@ RSpec.describe ComprehensionWorkflow::Walkthrough::Command do
     expect(command.run(['begin'])).to eq(expected)
   end
 
-  it 'routes capture --cmd to Session#capture with the command string' do
-    expected = { 'status' => 'ok', 'exit_code' => 0, 'events' => [] }
-    allow(session).to receive(:capture).with(cmd: 'bundle exec rspec').and_return(expected)
+  it 'routes abort to Session#abort when given no extra arguments' do
+    expected = { 'status' => 'aborted', 'baseline_sha' => 'abc123' }
+    allow(session).to receive(:abort).and_return(expected)
 
-    expect(command.run(['capture', '--cmd', 'bundle exec rspec'])).to eq(expected)
+    expect(command.run(['abort'])).to eq(expected)
   end
 
-  it 'raises invalid_arguments for unknown subcommands, extra args, or missing/empty --cmd' do
+  it 'routes capture --cmd with optional --timeout in any order to Session#capture' do
+    expected = { 'status' => 'ok', 'exit_code' => 0, 'events' => [] }
+    allow(session).to receive(:capture).with(cmd: 'bundle exec rspec', timeout: 30).and_return(expected)
+    allow(session).to receive(:capture).with(cmd: 'ruby test.rb', timeout: 5.5).and_return(expected)
+    allow(session).to receive(:capture).with(cmd: 'ruby test.rb', timeout: 10.0).and_return(expected)
+
+    expect(command.run(['capture', '--cmd', 'bundle exec rspec'])).to eq(expected)
+    expect(command.run(['capture', '--timeout', '5.5', '--cmd', 'ruby test.rb'])).to eq(expected)
+    expect(command.run(['capture', '--cmd', 'ruby test.rb', '--timeout=10'])).to eq(expected)
+  end
+
+  it 'raises invalid_arguments for unknown subcommands, extra args, or invalid --cmd/--timeout' do
     invalid_invocations = [
       [],
       ['unknown'],
       ['begin', 'extra'],
+      ['abort', 'extra'],
       ['capture'],
       ['capture', '--cmd'],
       ['capture', '--cmd', '   '],
       ['capture', '--cmd', 'true', 'extra'],
-      ['capture', '--timeout', '5']
+      ['capture', '--timeout', '5'],
+      ['capture', '--cmd', 'true', '--timeout'],
+      ['capture', '--cmd', 'true', '--timeout', '0'],
+      ['capture', '--cmd', 'true', '--timeout', '-2'],
+      ['capture', '--cmd', 'true', '--timeout', 'abc'],
+      ['capture', '--cmd', 'true', '--unknown', '1']
     ]
 
     invalid_invocations.each do |args|

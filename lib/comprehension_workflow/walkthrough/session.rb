@@ -5,12 +5,14 @@ require 'json'
 require 'open3'
 require 'securerandom'
 require_relative 'error'
+require_relative 'process_runner'
 require_relative 'trace_reader'
 
 module ComprehensionWorkflow
   module Walkthrough
-    # Manages Two-Phase Capture lifecycle: Git gate, lock file persistence, test run, and ensure rollback.
+    # Manages Two-Phase Capture lifecycle: Git gate, lock file, timeout execution, abort, and rollback.
     class Session
+      DEFAULT_TIMEOUT = 30
       LOCK_FILENAME = 'cw-walkthrough-lock.json'
       TRACE_DIRECTORY = '/tmp'
       TRACE_PREFIX = 'cw-trace-'
@@ -25,12 +27,14 @@ module ComprehensionWorkflow
 
       # @param project [String] canonical target project path
       # @param trace_reader [TraceReader] JSONL trace reader
-      def initialize(project, trace_reader: TraceReader.new)
+      # @param process_runner [ProcessRunner] subprocess group timeout runner
+      def initialize(project, trace_reader: TraceReader.new, process_runner: ProcessRunner.new)
         @project = project
         @trace_reader = trace_reader
+        @process_runner = process_runner
       end
 
-      # Verifies clean Git preconditions, locks HEAD as Baseline SHA, and writes the lock state file.
+      # Verifies Git repo, stale lock absence, and clean working tree, then writes lock state.
       #
       # @return [Hash{String => String}] baseline_sha and trace_path
       def begin
@@ -45,30 +49,45 @@ module ComprehensionWorkflow
         payload
       end
 
-      # Executes the test command, reads Runtime Trace events, and unconditionally resets and cleans up.
+      # Executes the test command with timeout, reads Runtime Trace events, and resets in ensure.
       #
       # @param cmd [String] shell command to run the target test case
-      # @return [Hash] capture status, exit code, and parsed events
-      def capture(cmd:)
+      # @param timeout [Numeric] positive timeout in seconds
+      # @return [Hash] capture status, exit code, truncation metadata, and parsed events
+      def capture(cmd:, timeout: DEFAULT_TIMEOUT)
         lock_path = validate_capture_preconditions!(cmd)
         lock_data = read_lock(lock_path)
         baseline_sha = lock_data.fetch('baseline_sha')
         trace_path = lock_data.fetch('trace_path')
 
         begin
-          exit_code = execute_test_command(cmd)
+          run_result = @process_runner.run(cmd: cmd, chdir: @project, timeout: timeout)
           trace_result = @trace_reader.read(trace_path)
-          status = capture_status(exit_code)
+          status, exit_code = interpret_run_result(run_result)
           { 'status' => status, 'exit_code' => exit_code }.merge(trace_result)
         ensure
           rollback_and_cleanup(baseline_sha, trace_path, lock_path)
         end
       end
 
+      # Restores the repository to the locked Baseline SHA and removes trace and lock files.
+      #
+      # @return [Hash{String => String}] aborted status and restored baseline_sha
+      def abort
+        lock_path = validate_abort_preconditions!
+        lock_data = read_lock(lock_path)
+        baseline_sha = lock_data.fetch('baseline_sha')
+        trace_path = lock_data.fetch('trace_path')
+
+        rollback_and_cleanup(baseline_sha, trace_path, lock_path)
+        { 'status' => 'aborted', 'baseline_sha' => baseline_sha }
+      end
+
       private
 
       def validate_begin_preconditions!
         ensure_git_repo!
+        ensure_no_stale_lock!
         ensure_clean_working_tree!
         resolve_head_sha
       end
@@ -78,6 +97,14 @@ module ComprehensionWorkflow
           raise Error.new('invalid_arguments', 'capture requires a non-empty --cmd command.')
         end
 
+        validate_active_lock_path!
+      end
+
+      def validate_abort_preconditions!
+        validate_active_lock_path!
+      end
+
+      def validate_active_lock_path!
         ensure_git_repo!
         lock_path = resolve_lock_path
         unless File.file?(lock_path)
@@ -94,6 +121,27 @@ module ComprehensionWorkflow
         end
       rescue Errno::ENOENT
         raise Error.new('git_error', 'Git executable is unavailable.')
+      end
+
+      def ensure_no_stale_lock!
+        lock_path = resolve_lock_path
+        return unless File.file?(lock_path)
+
+        baseline_sha = safe_stale_baseline_sha(lock_path)
+        raise Error.new(
+          'stale_lock_present',
+          'An unfinished walkthrough lock exists. Run walkthrough abort to restore the repository.',
+          details: { 'baseline_sha' => baseline_sha }
+        )
+      end
+
+      def safe_stale_baseline_sha(lock_path)
+        data = JSON.parse(File.read(lock_path))
+        return data['baseline_sha'] if data.is_a?(Hash) && data['baseline_sha'].is_a?(String)
+
+        nil
+      rescue JSON::ParserError, SystemCallError
+        nil
       end
 
       def ensure_clean_working_tree!
@@ -141,18 +189,12 @@ module ComprehensionWorkflow
         raise Error.new('git_error', "Walkthrough lock file is unreadable: #{e.message}")
       end
 
-      def execute_test_command(cmd)
-        pid = Process.spawn(cmd, chdir: @project, in: File::NULL, out: File::NULL, err: File::NULL)
-        _waited_pid, process_status = Process.wait2(pid)
-        return process_status.exitstatus unless process_status.exitstatus.nil?
+      def interpret_run_result(run_result)
+        return ['timeout', nil] if run_result['timed_out']
 
-        128 + process_status.termsig
-      end
-
-      def capture_status(exit_code)
-        return 'ok' if exit_code.zero?
-
-        'test_failed'
+        exit_code = run_result.fetch('exit_code')
+        status = exit_code.zero? ? 'ok' : 'test_failed'
+        [status, exit_code]
       end
 
       def rollback_and_cleanup(baseline_sha, trace_path, lock_path)

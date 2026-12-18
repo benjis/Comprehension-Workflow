@@ -270,7 +270,7 @@ RSpec.describe 'Walkthrough Two-Phase Capture CLI' do
     expect(File.exist?(lock_file_path(repo))).to be(false)
   end
 
-  it 'still resets repository and deletes lock and trace files when trace parsing fails' do
+  it 'skips malformed or incomplete JSONL lines with skipped_lines and still resets repository' do
     repo = create_clean_repo
     original_content = File.read(File.join(repo, 'calculator.rb'))
     begin_out, = run_cli(repo, 'walkthrough', 'begin')
@@ -279,18 +279,170 @@ RSpec.describe 'Walkthrough Two-Phase Capture CLI' do
     baseline_sha = begin_payload.fetch('baseline_sha')
     @created_traces << trace_path
 
-    File.write(File.join(repo, 'calculator.rb'), "# broken trace run\n")
-    test_cmd = %(ruby -e 'File.write(#{trace_path.inspect}, "not valid json\\n")')
+    File.write(File.join(repo, 'calculator.rb'), "# resilient trace run\n")
+    script = <<~RUBY
+      File.write(#{trace_path.inspect}, [
+        "not valid json",
+        { file: "calculator.rb", line: 1, label: "missing_data" }.to_json,
+        "[1, 2, 3]",
+        { file: "calculator.rb", line: 2, label: "valid_one", data: { ok: true } }.to_json,
+        { file: "calculator.rb", line: 3, label: "valid_two", data: 42 }.to_json
+      ].join("\\n") + "\\n")
+    RUBY
+    test_cmd = "ruby -rjson -e #{Shellwords.escape(script)}"
 
     stdout, stderr, status = run_cli(repo, 'walkthrough', 'capture', '--cmd', test_cmd)
 
-    expect(status.exitstatus).to eq(1)
+    expect(status.exitstatus).to eq(0), stderr
     expect(stderr).to be_empty
-    expect(JSON.parse(stdout)['error']).to be_a(String).and(satisfy { |code| !code.empty? })
+    expect(JSON.parse(stdout)).to eq(
+      'status' => 'ok',
+      'exit_code' => 0,
+      'truncated' => false,
+      'truncation_reason' => nil,
+      'skipped_lines' => 3,
+      'events' => [
+        { 'file' => 'calculator.rb', 'line' => 2, 'label' => 'valid_one', 'data' => { 'ok' => true } },
+        { 'file' => 'calculator.rb', 'line' => 3, 'label' => 'valid_two', 'data' => 42 }
+      ]
+    )
     expect(git(repo, 'status', '--porcelain')).to be_empty
     expect(git(repo, 'rev-parse', 'HEAD')).to eq(baseline_sha)
     expect(File.read(File.join(repo, 'calculator.rb'))).to eq(original_content)
     expect(File.exist?(trace_path)).to be(false)
     expect(File.exist?(lock_file_path(repo))).to be(false)
+  end
+
+  it 'exits 1 with stale_lock_present on second begin even if dirty, and abort restores baseline_sha' do
+    repo = create_clean_repo
+    original_content = File.read(File.join(repo, 'calculator.rb'))
+    begin_out, _, begin_status = run_cli(repo, 'walkthrough', 'begin')
+    expect(begin_status.exitstatus).to eq(0)
+    begin_payload = JSON.parse(begin_out)
+    baseline_sha = begin_payload.fetch('baseline_sha')
+    trace_path = begin_payload.fetch('trace_path')
+    @created_traces << trace_path
+
+    File.write(File.join(repo, 'calculator.rb'), "# crash edit\n")
+    File.write(trace_path, "partial\n")
+
+    second_out, second_err, second_status = run_cli(repo, 'walkthrough', 'begin')
+    expect(second_status.exitstatus).to eq(1)
+    expect(second_err).to be_empty
+    expect(JSON.parse(second_out)).to include(
+      'error' => 'stale_lock_present',
+      'baseline_sha' => baseline_sha
+    )
+    expect(File.exist?(lock_file_path(repo))).to be(true)
+
+    abort_out, abort_err, abort_status = run_cli(repo, 'walkthrough', 'abort')
+    expect(abort_status.exitstatus).to eq(0), abort_err
+    expect(abort_err).to be_empty
+    expect(JSON.parse(abort_out)).to eq('status' => 'aborted', 'baseline_sha' => baseline_sha)
+    expect(git(repo, 'status', '--porcelain')).to be_empty
+    expect(git(repo, 'rev-parse', 'HEAD')).to eq(baseline_sha)
+    expect(File.read(File.join(repo, 'calculator.rb'))).to eq(original_content)
+    expect(File.exist?(trace_path)).to be(false)
+    expect(File.exist?(lock_file_path(repo))).to be(false)
+  end
+
+  it 'exits 1 with missing_lock or invalid_arguments on abort without altering repo' do
+    repo = create_clean_repo
+    File.write(File.join(repo, 'calculator.rb'), "# local edit\n")
+
+    missing_out, missing_err, missing_status = run_cli(repo, 'walkthrough', 'abort')
+    expect(missing_status.exitstatus).to eq(1)
+    expect(missing_err).to be_empty
+    expect(JSON.parse(missing_out)['error']).to eq('missing_lock')
+    expect(File.read(File.join(repo, 'calculator.rb'))).to eq("# local edit\n")
+
+    git(repo, 'checkout', '--', 'calculator.rb')
+    begin_out, = run_cli(repo, 'walkthrough', 'begin')
+    @created_traces << JSON.parse(begin_out).fetch('trace_path')
+
+    extra_out, extra_err, extra_status = run_cli(repo, 'walkthrough', 'abort', 'extra')
+    expect(extra_status.exitstatus).to eq(1)
+    expect(extra_err).to be_empty
+    expect(JSON.parse(extra_out)['error']).to eq('invalid_arguments')
+    expect(File.exist?(lock_file_path(repo))).to be(true)
+  end
+
+  it 'terminates hanging process group on --timeout, returns timeout with partial events, and resets repo' do
+    repo = create_clean_repo
+    original_content = File.read(File.join(repo, 'calculator.rb'))
+    begin_out, = run_cli(repo, 'walkthrough', 'begin')
+    begin_payload = JSON.parse(begin_out)
+    trace_path = begin_payload.fetch('trace_path')
+    baseline_sha = begin_payload.fetch('baseline_sha')
+    @created_traces << trace_path
+
+    File.write(File.join(repo, 'calculator.rb'), "# hanging run\n")
+    script = <<~RUBY
+      File.write(#{trace_path.inspect}, { file: "calculator.rb", line: 1, label: "before_hang", data: { step: 1 } }.to_json + "\\n")
+      exec("sh", "-c", "sleep 20 & wait")
+    RUBY
+    test_cmd = "ruby -rjson -e #{Shellwords.escape(script)}"
+
+    started_at = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+    stdout, stderr, status = run_cli(repo, 'walkthrough', 'capture', '--timeout', '0.5', '--cmd', test_cmd)
+    elapsed = Process.clock_gettime(Process::CLOCK_MONOTONIC) - started_at
+
+    expect(status.exitstatus).to eq(0), stderr
+    expect(stderr).to be_empty
+    expect(elapsed).to be < 5.0
+    expect(JSON.parse(stdout)).to eq(
+      'status' => 'timeout',
+      'exit_code' => nil,
+      'truncated' => false,
+      'truncation_reason' => nil,
+      'skipped_lines' => 0,
+      'events' => [
+        { 'file' => 'calculator.rb', 'line' => 1, 'label' => 'before_hang', 'data' => { 'step' => 1 } }
+      ]
+    )
+    expect(git(repo, 'status', '--porcelain')).to be_empty
+    expect(git(repo, 'rev-parse', 'HEAD')).to eq(baseline_sha)
+    expect(File.read(File.join(repo, 'calculator.rb'))).to eq(original_content)
+    expect(File.exist?(trace_path)).to be(false)
+    expect(File.exist?(lock_file_path(repo))).to be(false)
+  end
+
+  it 'caps per-site hits at 5, total events at 50, and truncates oversized payloads' do
+    repo = create_clean_repo
+    begin_out, = run_cli(repo, 'walkthrough', 'begin')
+    trace_path = JSON.parse(begin_out).fetch('trace_path')
+    @created_traces << trace_path
+
+    script = <<~RUBY
+      File.open(#{trace_path.inspect}, "w") do |f|
+        20.times do |i|
+          f.puts({ file: "loop.rb", line: 10, label: "hit", data: { i: i } }.to_json)
+        end
+        60.times do |i|
+          payload = i == 0 ? ("a" * 10_000) : { idx: i }
+          f.puts({ file: "site_\#{i}.rb", line: 1, label: "step", data: payload }.to_json)
+        end
+      end
+    RUBY
+    test_cmd = "ruby -rjson -e #{Shellwords.escape(script)}"
+
+    stdout, stderr, status = run_cli(repo, 'walkthrough', 'capture', '--cmd', test_cmd)
+
+    expect(status.exitstatus).to eq(0), stderr
+    result = JSON.parse(stdout)
+    expect(result['status']).to eq('ok')
+    expect(result['truncated']).to be(true)
+    expect(result['truncation_reason']).to include(
+      'per_site_limit_exceeded',
+      'total_events_limit_exceeded',
+      'payload_truncated'
+    )
+    expect(result['events'].length).to eq(50)
+    loop_events = result['events'].select { |ev| ev['file'] == 'loop.rb' && ev['line'] == 10 }
+    expect(loop_events.length).to eq(5)
+    oversized = result['events'].find { |ev| ev['file'] == 'site_0.rb' }
+    expect(oversized['data']).to be_a(String)
+    expect(oversized['data']).to include('... [truncated, total 10002 chars]')
+    expect(oversized['data'].length).to be < 2100
   end
 end

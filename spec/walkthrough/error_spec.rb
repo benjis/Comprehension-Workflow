@@ -14,4 +14,19 @@ RSpec.describe ComprehensionWorkflow::Walkthrough::Error do
       'message' => 'Target directory is not inside a Git repository.'
     )
   end
+
+  it 'merges optional details into to_h without overriding error or message' do
+    error = described_class.new(
+      'stale_lock_present',
+      'An unfinished walkthrough lock exists.',
+      details: { 'baseline_sha' => 'abc123', 'error' => 'ignored' }
+    )
+
+    expect(error.details).to eq('baseline_sha' => 'abc123', 'error' => 'ignored')
+    expect(error.to_h).to eq(
+      'error' => 'stale_lock_present',
+      'message' => 'An unfinished walkthrough lock exists.',
+      'baseline_sha' => 'abc123'
+    )
+  end
 end

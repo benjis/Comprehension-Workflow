@@ -55,23 +55,54 @@ RSpec.describe ComprehensionWorkflow::Walkthrough::TraceReader do
     )
   end
 
-  it 'raises Walkthrough::Error for malformed JSON, non-object JSON, or missing required keys' do
-    bad_json = File.join(@dir, 'bad.jsonl')
-    File.write(bad_json, "{not-json}\n")
-    expect { reader.read(bad_json) }.to raise_error(ComprehensionWorkflow::Walkthrough::Error) do |err|
-      expect(err.code).to eq('invalid_trace')
+  it 'skips malformed JSON, non-object JSON, and missing required keys without consuming quotas' do
+    trace_path = File.join(@dir, 'mixed.jsonl')
+    lines = [
+      '{not-json}',
+      '[1, 2, 3]',
+      JSON.generate('file' => 'a.rb', 'line' => 1, 'label' => 'step')
+    ]
+    6.times do |i|
+      lines << JSON.generate('file' => 'a.rb', 'line' => 1, 'label' => "hit_#{i}", 'data' => i)
     end
+    File.write(trace_path, lines.join("\n"))
 
-    non_object = File.join(@dir, 'array.jsonl')
-    File.write(non_object, "[1, 2, 3]\n")
-    expect { reader.read(non_object) }.to raise_error(ComprehensionWorkflow::Walkthrough::Error) do |err|
-      expect(err.code).to eq('invalid_trace')
-    end
+    result = reader.read(trace_path)
 
-    missing_data = File.join(@dir, 'missing_data.jsonl')
-    File.write(missing_data, JSON.generate('file' => 'a.rb', 'line' => 1, 'label' => 'step'))
-    expect { reader.read(missing_data) }.to raise_error(ComprehensionWorkflow::Walkthrough::Error) do |err|
-      expect(err.code).to eq('invalid_trace')
+    expect(result['skipped_lines']).to eq(3)
+    expect(result['events'].length).to eq(5)
+    expect(result['truncated']).to be(true)
+    expect(result['truncation_reason']).to eq('per_site_limit_exceeded (max 5 per file:line)')
+  end
+
+  it 'caps total events at 50 while continuing to count skipped_lines on remaining lines' do
+    trace_path = File.join(@dir, 'total_cap.jsonl')
+    lines = (1..55).map do |i|
+      JSON.generate('file' => "f#{i}.rb", 'line' => i, 'label' => 'step', 'data' => i)
     end
+    lines << 'corrupted-tail-line'
+    File.write(trace_path, lines.join("\n"))
+
+    result = reader.read(trace_path)
+
+    expect(result['events'].length).to eq(50)
+    expect(result['skipped_lines']).to eq(1)
+    expect(result['truncated']).to be(true)
+    expect(result['truncation_reason']).to eq('total_events_limit_exceeded (max 50 events)')
+  end
+
+  it 'truncates serialized data payloads exceeding 2000 characters with a length indicator' do
+    trace_path = File.join(@dir, 'payload_cap.jsonl')
+    big_array = Array.new(600, 'abcd')
+    serialized = JSON.generate(big_array)
+    File.write(trace_path, JSON.generate('file' => 'big.rb', 'line' => 4, 'label' => 'big', 'data' => big_array))
+
+    result = reader.read(trace_path)
+
+    expect(result['truncated']).to be(true)
+    expect(result['truncation_reason']).to eq('payload_truncated (max 2000 chars)')
+    expect(result['events'].first['data']).to eq(
+      "#{serialized[0, 2000]}... [truncated, total #{serialized.length} chars]"
+    )
   end
 end
