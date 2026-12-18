@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.4-dev3
+
+- **Design Standard triage & responsibility matrix**: Updated `skill/references/design/standard.md` with the **Human–AI Routing Rule** (three-question top-level triage where context overrides topic), the **Design Responsibility Matrix** (business logic, security & trust, frontend & UX, data lifecycle & contracts, external side-effects & cost, engineering hygiene & reliability), and expanded the defensive edge-case routing category to explicitly include implementation-level security hygiene.
+
 ## 0.6.4-dev2
 
 - **Walkthrough rollback guardrails**: Updated `skill/references/walkthrough/walkthrough.md` to require strictly sequential execution (wait for instrumentation edits to finish before invoking `walkthrough capture`) and a post-capture `git status --porcelain` check to catch delayed editor-buffer flushes. Added `ensure_clean_after_reset!` in `Walkthrough::Session#rollback_and_cleanup` to surface a dirty working tree immediately after `git reset --hard` while still cleaning up trace and lock files.

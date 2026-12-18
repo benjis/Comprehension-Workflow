@@ -61,16 +61,39 @@ Keep all five top-level `##` sections in order. Within each section, keep the **
 
 ## Mechanical Classification Rules
 
-Apply these four litmus tests mechanically instead of guessing what is "important":
+Before writing, inventory every relevant design dimension using the **Design Responsibility Matrix** (so nothing important is omitted), then route each item through the **Three-Question Routing Rule** (context wins over topic) and apply the four mechanical rules (A–D) instead of guessing what is "important".
+
+### Human–AI Routing Rule (Top-Level Triage)
+
+Route every design item to **Visible (Human Review)** or **Collapsed (`Agent Guardrails`)** using these three questions in order:
+
+1. **Are there multiple valid business or product answers?** (e.g., ambiguous requirements, product policy, user-facing flows/states, or who can access/mutate what) → **Visible (Human Review)**.
+2. **Is it a one-way door, external contract, or irreversible/cost-bearing boundary?** (e.g., public CLI/API/schema, irreversible data migration, or external billing/email side-effects) → **Visible (Human Review)**.
+3. **Is it industry-standard engineering hygiene, implementation-level security, or framework boilerplate?** (e.g., atomic temp-file writes, SQL parameterization, framework defaults like Devise setup, resource cleanup, or defensive guards) → **Collapsed (`Agent Guardrails`)**.
+
+*Context overrides topic*: A single feature often splits across both zones. For example, adding authentication via Devise puts **access boundaries, registration policy, and custom user fields** in the visible human section, while folding **Devise initializers, bcrypt/cookie flags, and CSRF boilerplate** into `Agent Guardrails`.
+
+### Design Responsibility Matrix (Inventory Reference)
+
+| Dimension | Visible (Human Review) | Collapsed (`Agent Guardrails`) |
+| --- | --- | --- |
+| **Business Logic & Product Rules** | Core domain rules, state machines, calculations, ambiguous requirement interpretations | Internal helper decomposition, boilerplate glue |
+| **Security & Trust** | Business trust boundaries: authz/ownership rules, who can access/delete data, sensitive data exposure/retention | Implementation security hygiene: SQL parameterization, XSS/CSRF/path-traversal/shell-injection guards, framework security defaults |
+| **Frontend & UX** *(when applicable)* | User journeys and core UI states (normal, loading, empty, error) | CSS layout details, internal component state plumbing |
+| **Data Lifecycle & Contracts** | External API/CLI/config contracts, persisted schemas, soft vs. hard delete, irreversible migrations | Internal DTOs, serialization helpers, reversible local data structures |
+| **External Side-Effects & Cost** | Idempotency, retry/deduplication policy, rate/cost caps for paid APIs, billing, emails, or SMS | HTTP client timeouts, connection pooling, low-level transport retries |
+| **Engineering Hygiene & Reliability** | *(Only if an explicit product/SLA decision)* | Atomic file writes (temp + rename), process-group timeouts, monotonic clocks, `ensure` cleanup, defensive nil/type checks |
+
+*(Note: Code readability and style conventions are enforced automatically during implementation via personal coding policies and linters, not debated in Design.)*
 
 ### A. Edge Case Classifier (Product-Decision vs. Technical-Defensive)
 - **Reasonable Disagreement Test**: Include an edge case in visible `Product-Decision Edge Cases` **only if** two reasonable product owners or engineers could legitimately disagree on the desired behavior (for example, ambiguous failure-continuation policy, semantic classification of borderline inputs, or non-obvious behavioral defaults).
 - **No Duplication with `Usage`**: Do not repeat basic error paths in `Product-Decision Edge Cases` if they are already demonstrated in `Usage`.
-- **Route to Collapsed `Agent Guardrails: Technical-Defensive Edge Cases & Test Checklist`**: Always move the following generic categories out of the human view and into `Agent Guardrails`:
+- **Route to Collapsed `Agent Guardrails: Technical-Defensive Edge Cases & Test Checklist`**: Always move the following four generic negative categories out of the human view and into `Agent Guardrails`:
   1. Missing or invalid required inputs that have only one obvious fail-fast behavior.
   2. Malformed input/serialization syntax or structural parsing errors.
   3. Obvious optional-field fallbacks (for example, treating an omitted or null optional configuration field as empty).
-  4. Internal resource safety, crash/atomicity guarantees, and cleanup.
+  4. Internal resource safety, crash/atomicity guarantees, implementation-level security hygiene, and cleanup.
 
 ### B. Trade-off Classifier (One-Way Door vs. Reversible Local Choice)
 - **Whitelist** — **only** these 4 categories may appear in the visible `One-Way Door Trade-offs` table:
@@ -89,6 +112,7 @@ Apply these four litmus tests mechanically instead of guessing what is "importan
 - Always present the **Core Domain & Collaboration Skeleton** *before* any visual diagram.
 - Every public or core collaboration method in the skeleton must list `Input:` and `Output:` on separate lines with semantic meaning plus a concrete, domain-realistic example value (never abstract placeholders such as `<input>` or `<object>`).
 - Keep examples concrete at data entry, transformation, and exit boundaries; avoid repeating identical nested payloads on trivial pass-through methods.
+
 
 ## Progressive Disclosure
 
