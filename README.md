@@ -6,24 +6,25 @@
 
 AI coding agents can generate a thousand lines of code in five minutes—and leave you spending two hours figuring out what they actually changed, what hidden assumptions they made, and whether the tests prove anything.
 
-**Comprehension Workflow (CW)** fixes that with a lightweight, engineer-first loop: approve a concise design first, let the agent implement and independently verify on a dedicated branch, then review with a debugger-style walkthrough. **You only step in twice: before coding and after verification.**
+**Comprehension Workflow (CW)** fixes that with a lightweight loop: approve a short, clear design first; let the agent implement, write tests, and get checked by a separate verifier on its own branch; then step through what changed like a debugger. **You only step in twice: before coding and after verification.**
 
 ---
 
 ## Try It in 30 Seconds
 
-**Prerequisites:** Git and Ruby 3.3+ (standard library only — **zero external gems**), plus Node.js 22.20+ if installing via `npx skills add`, and a coding agent (Codex, Claude Code, OpenCode, or DeepSeek Harness).
+**Prerequisites:** Git and Ruby 3.3+ (standard library only — **zero external gems**). You only need Node.js 22.20+ if installing via `npx skills add`. Works with Codex, Claude Code, OpenCode, or DeepSeek Harness.
 
 <details>
 <summary>Need Ruby 3.3+? (1-minute setup)</summary>
 
-- **macOS (Homebrew)**: `brew install ruby` (then ensure Homebrew's Ruby bin is first on `PATH`)
+- **macOS (Homebrew)**: `brew install ruby` (then make sure Homebrew's Ruby bin is first on `PATH`)
 - **macOS / Linux / WSL ([mise](https://mise.jdx.dev/))**: `mise use -g ruby@3.3`
-- **Verify**: `ruby -v` (should report `ruby 3.3.x` or newer)
+- **Verify**: `ruby -v` (should print `ruby 3.3.x` or newer)
 
 </details>
 
 ### Install via Skills CLI
+
 ```bash
 npx skills add benjis/Comprehension-Workflow --skill cw
 ```
@@ -33,7 +34,7 @@ npx skills add benjis/Comprehension-Workflow --skill cw
 
 - **Global install** (all projects): `npx skills add benjis/Comprehension-Workflow --skill cw --global`
 - **Target a specific agent** (`codex`, `claude-code`, `opencode`): `npx skills add benjis/Comprehension-Workflow --skill cw --agent codex`
-- **Pin a release tag**: `npx skills add benjis/Comprehension-Workflow@v0.6.3 --skill cw`
+- **Pin a release tag**: `npx skills add benjis/Comprehension-Workflow@v0.6.5 --skill cw`
 - **Local clone**: `npx skills add /path/to/Comprehension-Workflow --skill cw`
 - **DeepSeek Harness (DSH)**:
   - CLI: `dsh plugin add dsh-comprehension-workflow`
@@ -41,19 +42,20 @@ npx skills add benjis/Comprehension-Workflow --skill cw
 
 </details>
 
-### Zero-Friction First Run
+### First Run
+
 Start a new agent session and try either entry point:
 
 ```text
-# Zero ceremony — works standalone on any existing repo (read-only)
+# Zero setup: understand any existing codebase without changing a file
 $cw walkthrough PaymentProcessor#process
 $cw walkthrough staged diff
 
-# Or deliver a scoped feature end-to-end
+# Or deliver a small feature end-to-end
 $cw design implement idempotent refunds
 ```
 
-*(Use `$cw` in Codex, `/cw` in Claude Code, `@cw` in OpenCode, or natural-language `cw ...` in DSH / any agent. Run `cw version` to confirm your installed version.)*
+*(Use `$cw` in Codex, `/cw` in Claude Code, `@cw` in OpenCode, or plain `cw ...` in DSH / any agent. Run `cw version` to check your installed version.)*
 
 ---
 
@@ -61,19 +63,19 @@ $cw design implement idempotent refunds
 
 ```mermaid
 flowchart TD
-    design["Design"] --> design_review{"1. Human Design Review"}
+    design["Design"] --> design_review{"1. Approve Design"}
     design_review -->|Feedback| design
     design_review -->|Approve| requirement_extraction
 
-    subgraph autonomous["Autonomous After Approval"]
-        requirement_extraction["Extract Requirements"] --> test_preparation["Prepare Acceptance Tests"]
+    subgraph autonomous["Runs Automatically After Approval"]
+        requirement_extraction["Break Down Requirements"] --> test_preparation["Write Acceptance Tests"]
         test_preparation --> implementation["TDD Implementation"]
         implementation --> verification["Independent Verification"]
     end
 
     verification -->|Fix| implementation
     verification -->|Design Flaw| design
-    verification -->|Conformant| verified_review{"2. Verified Developer Review"}
+    verification -->|Pass| verified_review{"2. Review Result"}
     verified_review -.-> walkthrough["Debugger Walkthrough (Optional)"]
     walkthrough -.->|Return| verified_review
     verified_review -->|Refine| implementation
@@ -84,66 +86,66 @@ flowchart TD
     walkthrough -.-> learning
 ```
 
-1. **Align on a scannable design.** The agent drafts a crisp Markdown design (`v1.md`)—you can edit it directly on disk, send **Feedback** (with exact diffs across revisions), or **Approve** to lock the contract.
-2. **Hands-off implementation & verification.** Once approved, the agent extracts behavioral requirements, prepares Acceptance Tests, implements via TDD on a dedicated branch (adding public-interface Unit Tests for new behavioral classes), and hands the exact commit to an independent verifier.
-3. **Review with full visibility.** After verification passes, CW unconditionally generates a standalone `build-design.md` (with `Source Commit`, any structural delta, and the 1:1 test coverage matrix) and pauses at **Verified Developer Review**.
-4. **Walkthrough, refine, learn, or finish.** Run a quick `cw walkthrough`, request a behavior-preserving refinement via `cw implement` (automatically re-verified), save reusable preferences via `cw learn`, or reply `Finish` (with an option to export `build-design.md` to `docs/designs/<slice-id>.md` for committing with your PR).
+1. **Agree on the design.** The agent writes a short Markdown draft (`v1.md`). Edit it directly, send feedback (revisions include an exact `diff`), or reply `Approve` to lock it in.
+2. **Hands-off coding and verification.** After approval, the agent breaks down requirements, writes tests first, implements via TDD on its own branch, and hands the exact commit to an independent verifier.
+3. **Review with evidence.** Once verification passes, CW generates a final `build-design.md` showing the exact commit, what changed from the original design, and which tests cover each requirement.
+4. **Walkthrough, refine, learn, or finish.** Run `cw walkthrough` to inspect the code, `cw implement` to make refinements (re-verified automatically), `cw learn` to save preferences, or reply `Finish` (with an option to export `build-design.md` to `docs/designs/<slice-id>.md` for your PR).
 
 ---
 
 ## Why Engineers Use CW
 
-### 1. Design Drafts Built for Human Sign-Off (+ Living `build-design.md`)
-- **No walls of text**: Every draft keeps the human sign-off surface scannable (~1.5 screens)—Goals & Usage, a Skeleton with explicit `Input:` / `Output:` concrete examples (before any conditional Mermaid diagram), `Core Invariants (Max 3–5)`, only genuinely debatable `Product-Decision Edge Cases`, and `Assumptions & Trade-offs` (assumptions first, One-Way Door trade-offs second).
-- **Collapsed `Agent Guardrails`**: Out-of-scope fences, technical-defensive test checklists, reversible local choices, and verbose payload schemas live in inline `<details>` blocks—binding for the agent, out of your way during review.
-- **No rotting design docs**: After every `conformant` verification, CW re-reads the verified commit and generates a mandatory standalone `build-design.md` with `Source Commit`, a status-badged `Structural Delta` (`🟢 As Designed`, `🔵 Added`, `🟡 Modified`, `🔴 Removed`, or an explicit no-delta statement), skeleton `diff`, `<details>`-folded unchanged sections, and a 1:1 **`Verification & Coverage` matrix (`✅ Tested` / `⚠️ Not Tested`)**. On `Finish`, you can export it cleanly to `docs/designs/<slice-id>.md` for permanent Git history while keeping `.comprehension-workflow/` process logs gitignored.
+### 1. Review a one-page design, not a wall of code
+- **Short by default.** Drafts stay around 1.5 screens and keep only the 4 things you need to decide up front: what it does, how it is used, hard rules, and key assumptions or trade-offs.
+- **Skip the noise; the AI still obeys it.** Everything you don't need to babysit (out-of-scope boundaries, defensive test checklists, reversible local choices) is folded inside `<details>` blocks. You can ignore them while reviewing, and the agent still has to follow them.
+- **Always ends with a final design doc.** After every passing verification, CW reads the real commit and writes `build-design.md`—recording the commit SHA, any structural changes from the draft (or confirming there were none), and test coverage for every requirement. At `Finish`, you can export it to `docs/designs/<slice-id>.md` to commit with your PR, while `.comprehension-workflow/` stays gitignored.
 
-### 2. Layered TDD & Independent Verification
-- **Acceptance + public-only Unit Tests**: End-to-end Acceptance Tests verify the approved contract; isolated Unit Tests cover every newly introduced behavioral class through its **public interface only** (no coupling to `private` methods).
-- **Break the echo chamber**: An independent verifier checks the actual source code, test layering, and real execution logs directly against the locked `Approved Design` and Git commit. Only a `conformant` result reaches your review.
+### 2. A second AI checks the first AI's work
+- **End-to-end + public-interface unit tests.** Acceptance tests lock down behavior; every new class with logic gets unit tests covering its public methods only, making future refactors safe.
+- **No more "I wrote it, tested it, and declared victory."** An independent verifier inspects the actual commit, source code, and test logs against the approved design. Only a passing result reaches you.
 
-### 3. Debugger-Style Code Walkthroughs (`cw walkthrough`)
-- **Chat-first, ~1–1.5 screens**: Instead of paraphrasing every line or dumping stale docs into your repo, `cw walkthrough <target>` acts like a senior engineer stepping through a live debugger—3–5 high-value breakpoints, a **State-Delta table**, 15–30 line excerpts with inline comments directly above key lines, a collapsible `<details>` edge path, and 2–3 interactive **Step Into** follow-ups.
-- **Standalone & read-only**: Works on any class, method, commit, or staged diff outside a workflow slice, and only exports to Markdown if you explicitly ask. See the [Walkthrough Guide](skills/cw/references/walkthrough/walkthrough.md).
+### 3. Understand changes by stepping through them (`cw walkthrough`)
+- **Chat-first, ~1 screen.** Instead of summarizing every line or dumping docs into your repo, `cw walkthrough <target>` picks 3–5 key points, shows how data changes step by step in a table, includes 15–30 lines of inline-annotated code, and ends with 2–3 follow-up targets to drill into.
+- **Grounded in real runs when possible.** If the repo has runnable tests, CW quietly borrows one representative test to capture real runtime data, then resets the working tree back to clean. When no test can run, it tells you clearly up front that the explanation is static. See the [Walkthrough Guide](skills/cw/references/walkthrough/walkthrough.md).
 
-### 4. Self-Improving Personal Policies (`cw learn`)
-- **Adapts to how you read and write code**: Store Markdown preferences in `~/.config/comprehension-workflow/` (or `CW_PERSONAL_POLICY_DIR`). CW auto-discovers flat and layered files across `policies/design*.md`, `policies/implementation*.md`, language policies (`policies/ruby.md`, `policies/ruby_*.md`, `policies/implementation/ruby/*.md`), and `policies/walkthrough*.md`, reporting `loaded_policies` at phase entry.
-- **One-step `cw learn`**: Turn any review or walkthrough feedback into a rule-append or edit proposal with an exact `diff -u` preview. Policies only change after you explicitly accept the digest—and apply automatically from the next slice onward. See the [Policy Guide](skills/cw/references/personal-comprehension-policy.md).
+### 4. It learns how you like to read code (`cw learn`)
+- **Plain Markdown you own.** Preferences live in `~/.config/comprehension-workflow/` (or `CW_PERSONAL_POLICY_DIR`). Read and edit them anytime.
+- **One line to save a habit.** Turn review or walkthrough feedback into an exact `diff -u` proposal with `cw learn`. Nothing is saved until you explicitly approve it, and it applies automatically from the next slice onward. See the [Policy Guide](skills/cw/references/personal-comprehension-policy.md).
 
 ---
 
 ## See It in Action
 
-Here is a real feature slice (**Ticket 06: Bilingual Onboarding**) built in [Comprehension-Code](https://github.com/benjis/Comprehension-Code) using CW:
+Here is a real feature slice (**Ticket 06: Bilingual Onboarding**) built in [Comprehension-Code](https://github.com/benjis/Comprehension-Code) with CW:
 
-1. **Design Alignment *(Human-in-the-Loop)*:**
+1. **Design Alignment *(you decide)*:**
    > **You:** `$cw design Add bilingual (en/zh) onboarding support and fix multi-line code indentation`  
-   > **CW:** Drafts `versions/v1/v1.md` and pauses for **Human Design Review**.  
+   > **CW:** Writes `versions/v1/v1.md` and pauses for your review.  
    > **You:** `Feedback: add a concrete terminal layout example in Usage, and keep OnboardCommand#initialize under 5 parameters.`  
    > **CW:** Revises into `v2.md` with an exact diff.  
    > **You *(optional)*:** `$cw learn Always include a concrete terminal layout example for CLI slices.`  
    > **You:** `Approve`
 
-2. **Implementation & Verification *(Auto-Piloted)*:**
-   CW extracts requirements (`BR-001`–`BR-010`), writes failing Acceptance + Unit tests, implements via TDD on a dedicated branch, commits, and hands off to the independent verifier. Once `conformant`, CW syncs `build-design.md` (when there is a structural delta) and pauses at **Verified Developer Review**.
+2. **Implementation & Verification *(automatic)*:**
+   CW extracts requirements (`BR-001`–`BR-010`), writes failing tests, implements via TDD on a dedicated branch, commits, and hands off to the independent verifier. Once verification passes, CW generates `build-design.md` and pauses for your final review.
 
-3. **Review, Refine, Learn, or Finish *(Human-in-the-Loop)*:**
-   - **Walkthrough:** `$cw walkthrough OnboardCommand#call` for a quick debugger trace instead of reading raw diffs.
-   - **Refine:** `$cw implement rename locale file to ruby_v1_zh.yml` — updates code and automatically re-runs independent verification.
-   - **Learn:** Save any recurring preference permanently to your personal policy (for example, how `cw learn` customized walkthrough formatting in an early `v0.6.1` session—a style later promoted to the `v0.6.3` default):
+3. **Walkthrough, Refine, Learn, or Finish *(you decide)*:**
+   - **Walkthrough:** `$cw walkthrough OnboardCommand#call` to step through the core logic instead of reading raw diffs.
+   - **Refine:** `$cw implement rename locale file to ruby_v1_zh.yml` — updates the code and automatically re-runs independent verification.
+   - **Learn:** Save recurring preferences with `$cw learn` (below is an early `v0.6.1` example customizing inline comments, later promoted to the built-in default):
 
    ![Before and after cw learn on a code walkthrough](images/walkthrough-before-after.png)
 
-   - **Finish:** Reply `Finish` to seal and archive the slice.
+   - **Finish:** Reply `Finish` to archive the slice (and optionally export `build-design.md` to `docs/designs/`).
 
 ---
 
-## When to Use CW (Slice Sizing)
+## When to Use CW
 
-CW focuses strictly on turning a **well-scoped slice** into **verified, comprehensible code**—it does not replace upstream brainstorming, spec writing, or ticket breakdown.
+CW turns a **well-scoped feature** into **verified, easy-to-understand code**. It doesn't replace brainstorming, spec writing, or ticket breakdown.
 
-- **Best fit**: A coherent feature unit you can review in one sitting without cognitive overload.
-- **Skip the full loop for**: Trivial 1–2 line edits (just edit directly), or massive multi-epic tasks (break them into smaller slices first).
+- **Best fit**: A clear, review-sized feature you can sign off on in one sitting.
+- **Skip the full loop**: 1–2 line edits (just make the edit), or huge multi-part tasks (split them into smaller slices first).
 
 ---
 
@@ -151,12 +153,13 @@ CW focuses strictly on turning a **well-scoped slice** into **verified, comprehe
 
 | Command | Purpose |
 | --- | --- |
-| `cw` / `cw status` | Show workflow progress, current stage, actions, evidence, and `build_design` status. |
-| `cw design [goal]` | Start a new slice or draft, revise, and resume a pending design review. |
-| `cw implement [changes]` | Resume autonomous implementation/verification or refine a verified slice. |
-| `cw walkthrough [target]` | Runtime-grounded debugger walkthrough of the active slice or a file, method, commit, or diff (with explicit Static Fallback). |
-| `cw learn <feedback>` | Turn reusable feedback into a diff-backed personal policy proposal. |
-| `cw policy [phase\|init]` | Inspect active policy files, rules, and `ignored_files`, or initialize starter files (`cw policy init`). |
+| `cw` / `cw status` | Show progress, next actions, test evidence, and `build_design` status. |
+| `cw design [goal]` | Start a new slice, or draft, revise, and resume a design review. |
+| `cw implement [changes]` | Resume implementation/verification, or refine a verified slice and re-verify it. |
+| `cw walkthrough [target]` | Debugger-style walkthrough of the active slice, file, method, commit, or diff. |
+| `cw learn <feedback>` | Turn reusable feedback into a diff-backed policy update proposal. |
+| `cw policy [phase]` | Inspect active policy files and rules. |
+| `cw policy init` | Create default starter files in your policy directory. |
 | `cw version` | Show installed CW version. |
 
 For details on the underlying Ruby CLI, see the [Interaction Guide](skills/cw/references/interaction.md).
@@ -165,13 +168,13 @@ For details on the underlying Ruby CLI, see the [Interaction Guide](skills/cw/re
 
 ## Companion Project: Comprehension-Code
 
-Want AI-generated Ruby code to match your personal reading style from line one? Pair CW with **[Comprehension-Code](https://github.com/benjis/Comprehension-Code)**—a quick set of binary style choices that exports your readability policy and linter config straight into CW's policy directory.
+Want AI-generated Ruby code to match your reading style from line one? Pair CW with **[Comprehension-Code](https://github.com/benjis/Comprehension-Code)**—answer a few quick binary style questions to export a readability policy and linter config straight into CW's policy directory.
 
 ---
 
 ## Development & Packaging
 
-Test your local checkout (including uncommitted changes) in a separate project:
+Try your local checkout (including uncommitted changes) in another project:
 
 ```bash
 bin/dev-install ~/Sources/example-project
@@ -179,25 +182,27 @@ cat ~/Sources/example-project/.agents/skills/cw-dev/DEV-BUILD
 bin/dev-uninstall ~/Sources/example-project
 ```
 
-Sync `VERSION`/`CHANGELOG.md` metadata, refresh `SHA256SUMS`, and verify the single-source `skills/cw/` package:
+Sync `VERSION`, `CHANGELOG.md`, and `SHA256SUMS`, and verify the single-source `skills/cw/` package:
 
 ```bash
 ruby bin/release --build
 ruby bin/release --check
 ```
 
-Workflow artifacts are stored under `.comprehension-workflow/` in the target project (kept Git-ignored by default).
+Workflow files are stored under `.comprehension-workflow/` in the target project (Git-ignored by default).
 
-## Related Research & Engineering Context
+---
 
-Comprehension Workflow grew out of hands-on engineering practice rather than an academic study, yet several of its core mechanisms converge with—or deliberately diverge from—recent 2026 research in agentic software engineering and human–AI collaboration:
+## Related Research & Background
 
-| CW Mechanism | Related Research (2026) | Alignment & Engineering Choice |
+CW grew out of day-to-day engineering practice rather than an academic study. Along the way, several of its ideas lined up with—or deliberately diverged from—2026 research in AI-assisted software engineering:
+
+| CW Practice | Related Research (2026) | How It Connects |
 | --- | --- | --- |
-| **Scannable ~1.5-screen Design Drafts, Collapsed `Agent Guardrails`, & Mandatory `build-design.md`** | • Tavantzis et al., [*Cognitive Debt in the GenAI Era - Listening to Practitioners' Voices on the Loss of Understanding*](https://arxiv.org/abs/2610.37888) (`arXiv:2610.37888`)<br>• Mitchell, Ghosh, & Passi, [*AI Agents Push Humans Out of the Loop*](https://arxiv.org/abs/2608.23642) (`arXiv:2608.23642`) | Directly counters cognitive debt and rubber-stamp oversight fatigue using review-sized slices, comprehension gates, and progressive disclosure of human-facing vs. agent-only guardrails. |
-| **SHA-256 Design Locking, Atomic `commit-source`, & Independent Verifier** | • Cannavale et al., [*Specification-Driven Governance for Fairness-by-Design in Agentic Software Engineering: How Far Can We Go?*](https://arxiv.org/abs/2611.03231) (`arXiv:2611.03231`) | Operationalizes the finding that specifications make intent traceable but not automatically enforceable: CW enforces the contract by gating `completion.json` behind an independent `conformant` verdict and a current `build-design.md`. |
-| **Runtime-Grounded Walkthrough (Two-Phase Capture + Deterministic Rollback)** | • Vineis et al., [*Explaining AI Agents Through Execution Traces*](https://arxiv.org/abs/2609.06063) (`arXiv:2609.06063`) | Grounds explanations in real execution traces to eliminate hallucinations; CW extends trace grounding to the *target program* via language-agnostic JSONL instrumentation and `ensure`-guarded `git reset --hard`. |
-| **Explicit Human-Approved `cw learn` Personal Policies** | • Yan et al., [*From Watching to Steering: Enabling Human-Coding Agent Collaboration through Execution Traces* (VibeTrace)](https://arxiv.org/abs/2611.04466) (`arXiv:2611.04466`) | Shares the observe → steer → evolve loop, but deliberately diverges from automatic trace-to-skill mutation by requiring explicit developer approval of exact `diff -u` Markdown policy edits. |
+| **1.5-screen drafts, folded guardrails, & mandatory `build-design.md`** | • Tavantzis et al., [*Cognitive Debt in the GenAI Era*](https://arxiv.org/abs/2610.37888) (`arXiv:2610.37888`)<br>• Mitchell et al., [*AI Agents Push Humans Out of the Loop*](https://arxiv.org/abs/2608.23642) (`arXiv:2608.23642`) | Counters cognitive debt and rubber-stamp reviews with review-sized slices, clear approval gates, and progressive disclosure. |
+| **SHA-256 design locking & independent verifier gate** | • Cannavale et al., [*Specification-Driven Governance for Fairness-by-Design in Agentic Software Engineering*](https://arxiv.org/abs/2611.03231) (`arXiv:2611.03231`) | Acts on the finding that specs make intent traceable, not automatically enforced: CW blocks completion until an independent verifier passes and `build-design.md` is current. |
+| **Runtime-grounded walkthroughs via real test runs** | • Vineis et al., [*Explaining AI Agents Through Execution Traces*](https://arxiv.org/abs/2609.06063) (`arXiv:2609.06063`) | Grounds explanations in real traces to avoid guesswork; CW applies this to the *target program itself* and resets the repo afterward. |
+| **Human-approved `cw learn` policy updates** | • Yan et al., [*From Watching to Steering (VibeTrace)*](https://arxiv.org/abs/2611.04466) (`arXiv:2611.04466`) | Shares the observe → steer → improve loop, but avoids silent auto-edits—every policy change requires approving an exact `diff -u`. |
 
 ## Feedback & License
 
