@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.5-dev1
+
+### Single-Source `skills/cw/` & Simplified Command Surface
+- **Single source of truth (`skills/cw/`)**: Removed duplicate `skill/`, `templates/`, and `lib/comprehension_workflow/` trees (preserving `lib/index.js` for the DSH plugin). `skills/cw/` now holds the canonical Markdown guides, templates, and Ruby runtime (`skills/cw/runtime/`). Replaced `bin/comprehension-artifacts` with a thin 3-line forwarder, simplified `GuidePaths` and `SkillPackage` (now syncing only `VERSION`, `CHANGELOG.md`, and `SHA256SUMS`, ignoring `.DS_Store`), and enabled RuboCop across `skills/cw/runtime/**/*.rb`.
+- **Streamlined `cw` command surface (breaking change)**: Hard-removed legacy commands (`start`, `resume`, `refine`, `init`, `help`) in favor of 7 focused commands: `status`, `design`, `implement`, `walkthrough`, `learn`, `policy` (including `policy init`), and `version`. `design` now starts new slices or continues design work, and `implement` resumes open slices or enters refinement on conformant verification.
+
 ## 0.6.4-dev3
 
 - **Design Standard triage & responsibility matrix**: Updated `skill/references/design/standard.md` with the **Human–AI Routing Rule** (three-question top-level triage where context overrides topic), the **Design Responsibility Matrix** (business logic, security & trust, frontend & UX, data lifecycle & contracts, external side-effects & cost, engineering hygiene & reliability), and expanded the defensive edge-case routing category to explicitly include implementation-level security hygiene.
