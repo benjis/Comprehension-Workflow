@@ -41,7 +41,7 @@ $cw walkthrough PaymentProcessor#process
 $cw walkthrough staged diff
 
 # 或完整交付一个小功能切片
-$cw start 实现幂等退款
+$cw design 实现幂等退款
 ```
 
 *（Codex 用 `$cw`，Claude Code 用 `/cw`，OpenCode 用 `@cw`，DSH 或其他 Agent 直接说 `cw ...` 即可。可运行 `cw version` 确认当前版本。）*
@@ -78,7 +78,7 @@ flowchart TD
 1. **对齐设计稿。** Agent 起草一份精简的 Markdown 设计稿（`v1.md`）——你可以直接在磁盘上微调，回复 **Feedback**（多轮修订自动给出精确 `diff`），或回复 **Approve** 锁定行为契约。
 2. **全自动实现与验证。** 批准后无需插手：Agent 自动提取行为需求、先写验收测试、在独立分支上按 TDD 实现（为新拆分的带行为类补齐公开接口单元测试），并把确切的 Git Commit 交给独立验证器核查。
 3. **带完整证据审阅。** 验证通过后，若存在结构增量，CW 会自动同步独立的 `build-design.md`，并带着准确的测试覆盖统计暂停在**已验证审阅**阶段。
-4. **导读、打磨、沉淀或完成。** 随时用 `cw walkthrough` 追踪代码、用 `cw refine` 细节打磨（改完自动重跑独立验证）、用 `cw learn` 沉淀个人偏好，满意后回复 `Finish` 归档。
+4. **导读、打磨、沉淀或完成。** 随时用 `cw walkthrough` 追踪代码、用 `cw implement` 细节打磨（改完自动重跑独立验证）、用 `cw learn` 沉淀个人偏好，满意后回复 `Finish` 归档。
 
 ---
 
@@ -108,7 +108,7 @@ flowchart TD
 以下是使用 CW 在 [Comprehension-Code](https://github.com/benjis/Comprehension-Code) 中完成 **Ticket 06（双语 Onboarding）** 的真实过程：
 
 1. **设计对齐 *（人工介入）*：**
-   > **你：** `$cw start Add bilingual (en/zh) onboarding support and fix multi-line code indentation`  
+   > **你：** `$cw design Add bilingual (en/zh) onboarding support and fix multi-line code indentation`  
    > **CW：** 生成 `versions/v1/v1.md` 并暂停等待**人工设计审核**。  
    > **你：** `Feedback: 在 Usage 里补一个终端实际渲染示例，另外把 OnboardCommand#initialize 的参数控制在 5 个以内。`  
    > **CW：** 修订为 `v2.md` 并展示精确 diff。  
@@ -120,7 +120,7 @@ flowchart TD
 
 3. **审阅、打磨、学习或完成 *（人工介入）*：**
    - **源码导读：** 运行 `$cw walkthrough OnboardCommand#call`，用调试器视角快速看懂核心逻辑。
-   - **细节打磨：** 运行 `$cw refine 将语言文件重命名为 ruby_v1_zh.yml`——修改后自动重跑独立验证。
+   - **细节打磨：** 运行 `$cw implement 将语言文件重命名为 ruby_v1_zh.yml`——修改后自动重跑独立验证。
    - **沉淀偏好：** 用 `$cw learn` 永久记住你的阅读习惯（下图是早期 `v0.6.1` 版本用 `cw learn` 定制行内注释的真实效果，该风格现已直接成为 `v0.6.3` 的内置默认）：
 
    ![cw learn 学习前后的源码导读对比](images/walkthrough-before-after.png)
@@ -143,15 +143,12 @@ CW 专注把**范围清晰的小切片**交付为**可理解、已验证的代�
 | 命令 | 用途 |
 | --- | --- |
 | `cw` / `cw status` | 查看工作流进度、当前阶段、可用操作、证据及 `build_design` 实时状态。 |
-| `cw start <目标>` | 开启一个新的实现切片。 |
-| `cw resume` | 继续当前目录下已保存的切片。 |
-| `cw design` | 起草、修订或继续待处理的设计审核。 |
-| `cw refine <改进内容>` | 打磨已验证的实现，并自动重跑独立验证。 |
-| `cw walkthrough <目标>` | 对话直出的调试器源码导读（支持文件、方法、Commit、Diff 或切片）。 |
+| `cw design [目标]` | 开启新切片，或起草、修订、继续待处理的设计审核。 |
+| `cw implement [改进内容]` | 继续全自动实现/验证，或打磨已验证的实现并自动重跑独立验证。 |
+| `cw walkthrough [目标]` | 基于真实运行态采集的调试器源码导读（支持当前切片、文件、方法、Commit 或 Diff；不可采集时显式静态降级）。 |
 | `cw learn <反馈>` | 将可复用反馈提炼为带精确 diff 的个人策略更新提案。 |
-| `cw policy [阶段]` | 查看生效的策略文件、规则内容及 `ignored_files`。 |
-| `cw init` | 初始化默认个人策略文件。 |
-| `cw version` / `cw help` | 查看已安装的 CW 版本号或命令列表。 |
+| `cw policy [阶段\|init]` | 查看生效的策略文件、规则内容及 `ignored_files`，或运行 `cw policy init` 初始化默认策略文件。 |
+| `cw version` | 查看已安装的 CW 版本号。 |
 
 底层 Ruby CLI 用法参见[交互指南](skills/cw/references/interaction.md)。
 
@@ -173,7 +170,7 @@ cat ~/Sources/example-project/.agents/skills/cw-dev/DEV-BUILD
 bin/dev-uninstall ~/Sources/example-project
 ```
 
-重新构建并校验公开发布包：
+同步 `VERSION`/`CHANGELOG.md` 元数据、刷新 `SHA256SUMS` 并校验单源 `skills/cw/` 发布包：
 
 ```bash
 ruby bin/release --build

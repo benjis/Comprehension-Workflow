@@ -41,7 +41,7 @@ $cw walkthrough PaymentProcessor#process
 $cw walkthrough staged diff
 
 # Or deliver a scoped feature end-to-end
-$cw start implement idempotent refunds
+$cw design implement idempotent refunds
 ```
 
 *(Use `$cw` in Codex, `/cw` in Claude Code, `@cw` in OpenCode, or natural-language `cw ...` in DSH / any agent. Run `cw version` to confirm your installed version.)*
@@ -78,7 +78,7 @@ flowchart TD
 1. **Align on a scannable design.** The agent drafts a crisp Markdown design (`v1.md`)—you can edit it directly on disk, send **Feedback** (with exact diffs across revisions), or **Approve** to lock the contract.
 2. **Hands-off implementation & verification.** Once approved, the agent extracts behavioral requirements, prepares Acceptance Tests, implements via TDD on a dedicated branch (adding public-interface Unit Tests for new behavioral classes), and hands the exact commit to an independent verifier.
 3. **Review with full visibility.** After verification passes, CW syncs a standalone `build-design.md` (when there is a structural delta) and pauses at **Verified Developer Review** with exact test coverage counts.
-4. **Walkthrough, refine, learn, or finish.** Run a quick `cw walkthrough`, request a behavior-preserving `cw refine` (automatically re-verified), save reusable preferences via `cw learn`, or reply `Finish`.
+4. **Walkthrough, refine, learn, or finish.** Run a quick `cw walkthrough`, request a behavior-preserving refinement via `cw implement` (automatically re-verified), save reusable preferences via `cw learn`, or reply `Finish`.
 
 ---
 
@@ -108,7 +108,7 @@ flowchart TD
 Here is a real feature slice (**Ticket 06: Bilingual Onboarding**) built in [Comprehension-Code](https://github.com/benjis/Comprehension-Code) using CW:
 
 1. **Design Alignment *(Human-in-the-Loop)*:**
-   > **You:** `$cw start Add bilingual (en/zh) onboarding support and fix multi-line code indentation`  
+   > **You:** `$cw design Add bilingual (en/zh) onboarding support and fix multi-line code indentation`  
    > **CW:** Drafts `versions/v1/v1.md` and pauses for **Human Design Review**.  
    > **You:** `Feedback: add a concrete terminal layout example in Usage, and keep OnboardCommand#initialize under 5 parameters.`  
    > **CW:** Revises into `v2.md` with an exact diff.  
@@ -120,7 +120,7 @@ Here is a real feature slice (**Ticket 06: Bilingual Onboarding**) built in [Com
 
 3. **Review, Refine, Learn, or Finish *(Human-in-the-Loop)*:**
    - **Walkthrough:** `$cw walkthrough OnboardCommand#call` for a quick debugger trace instead of reading raw diffs.
-   - **Refine:** `$cw refine rename locale file to ruby_v1_zh.yml` — updates code and automatically re-runs independent verification.
+   - **Refine:** `$cw implement rename locale file to ruby_v1_zh.yml` — updates code and automatically re-runs independent verification.
    - **Learn:** Save any recurring preference permanently to your personal policy (for example, how `cw learn` customized walkthrough formatting in an early `v0.6.1` session—a style later promoted to the `v0.6.3` default):
 
    ![Before and after cw learn on a code walkthrough](images/walkthrough-before-after.png)
@@ -143,15 +143,12 @@ CW focuses strictly on turning a **well-scoped slice** into **verified, comprehe
 | Command | Purpose |
 | --- | --- |
 | `cw` / `cw status` | Show workflow progress, current stage, actions, evidence, and `build_design` status. |
-| `cw start <goal>` | Start a new implementation slice. |
-| `cw resume` | Resume a saved slice in its working directory. |
-| `cw design` | Draft, revise, or resume a pending design review. |
-| `cw refine <changes>` | Refine verified code and automatically re-run independent verification. |
-| `cw walkthrough <target>` | Chat-first debugger walkthrough of a file, method, commit, diff, or slice. |
+| `cw design [goal]` | Start a new slice or draft, revise, and resume a pending design review. |
+| `cw implement [changes]` | Resume autonomous implementation/verification or refine a verified slice. |
+| `cw walkthrough [target]` | Runtime-grounded debugger walkthrough of the active slice or a file, method, commit, or diff (with explicit Static Fallback). |
 | `cw learn <feedback>` | Turn reusable feedback into a diff-backed personal policy proposal. |
-| `cw policy [phase]` | Inspect active policy files, rules, and any `ignored_files`. |
-| `cw init` | Initialize default personal policy files in your policy directory. |
-| `cw version` / `cw help` | Show installed CW version or list commands. |
+| `cw policy [phase\|init]` | Inspect active policy files, rules, and `ignored_files`, or initialize starter files (`cw policy init`). |
+| `cw version` | Show installed CW version. |
 
 For details on the underlying Ruby CLI, see the [Interaction Guide](skills/cw/references/interaction.md).
 
@@ -173,7 +170,7 @@ cat ~/Sources/example-project/.agents/skills/cw-dev/DEV-BUILD
 bin/dev-uninstall ~/Sources/example-project
 ```
 
-Rebuild and verify the public Skill package:
+Sync `VERSION`/`CHANGELOG.md` metadata, refresh `SHA256SUMS`, and verify the single-source `skills/cw/` package:
 
 ```bash
 ruby bin/release --build
