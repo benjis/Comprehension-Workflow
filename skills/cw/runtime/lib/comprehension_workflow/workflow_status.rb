@@ -146,9 +146,8 @@ module ComprehensionWorkflow
       unless store.exist?('build-design.md')
         return {
           'status' => 'pending',
-          'hint' => 'Before presenting Verified Review, check references/implementation/build-design.md ' \
-                    'for structural delta and either write build-design.md or note ' \
-                    "'Build Design: No structural delta from Approved Design'."
+          'hint' => 'Before presenting Verified Review, generate build-design.md per ' \
+                    'references/implementation/build-design.md (required before Finish).'
         }
       end
 
@@ -161,7 +160,7 @@ module ComprehensionWorkflow
       {
         'status' => 'stale', 'path' => 'build-design.md',
         'hint' => 'build-design.md Source Commit is stale. Re-read the verified git_commit source and ' \
-                  'update or remove build-design.md per references/implementation/build-design.md.'
+                  'refresh build-design.md per references/implementation/build-design.md.'
       }
     end
 

@@ -1,17 +1,16 @@
 # Build Design (Standalone As-Built Design)
 
-Keep `versions/vN/vN.md` (the **Approved Design**) immutable for Independent Verification. When the verified implementation introduces internal structure beyond the Approved Design, produce a complete, standalone as-built design (`build-design.md`) by merging the full `Approved Design` (`versions/vN/vN.md`) with the verified structural delta, verification coverage matrix, and current source facts. Readers (such as PR or Code Reviewers) must be able to understand the full design from `build-design.md` alone without opening `vN.md`.
+Keep `versions/vN/vN.md` (the **Approved Design**) immutable for Independent Verification. After every `conformant` Independent Verification, unconditionally produce a complete, standalone as-built design (`build-design.md`) by merging the full `Approved Design` (`versions/vN/vN.md`) with the verified `Source Commit`, `Structural Delta` (if any), `Verification & Coverage` matrix, and current source facts. Readers (such as PR or Code Reviewers) must be able to understand the full design and test coverage from `build-design.md` alone without opening `vN.md`.
 
 ## When to generate or update
 
-- **Trigger timing**: Run only **after** Independent Verification returns `conformant` and **before** presenting [Verified Implementation Review](../implementation-workflow.md#verified-implementation-review). Never write `build-design.md` during Implementation or TDD.
-- **Status check**: During Verified Developer Review (`verification / record_completion`), `comprehension-artifacts status` reports `build_design` as `pending`, `stale`, or `current` so you can tell whether `build-design.md` still needs to be generated, refreshed, or removed. (`pending` does not block `finish` when there is no structural delta.)
-- **On-demand (prevent redundancy)**:
-  - Generate `.comprehension-workflow/implementation-slices/<slice-id>/build-design.md` only when the verified implementation has a **structural delta** from the Approved Design (new internal classes or modules, or a changed core collaboration chain or interface).
-  - If the implementation matches the Approved Design with no structural delta, do **not** create `build-design.md`; instead, note `Build Design: No structural delta from Approved Design` in Verified Review.
+- **Trigger timing**: Run **unconditionally** after Independent Verification returns `conformant` and **before** presenting [Verified Implementation Review](../implementation-workflow.md#verified-implementation-review). Never write `build-design.md` during Implementation or TDD.
+- **Status check & completion gate**: During Verified Developer Review (`verification / record_completion`), `comprehension-artifacts status` reports `build_design` as `pending`, `stale`, or `current`. Saving `completion.json` requires `build-design.md` to exist and have a `current` `Source Commit` matching the final verified `git_commit`.
+- **Mandatory final artifact**:
+  - Always generate `.comprehension-workflow/implementation-slices/<slice-id>/build-design.md` once verification is `conformant`, even when there is no structural delta from the Approved Design.
+  - When there is no structural delta, state `None — implementation matches Approved Design (vN) with no structural delta.` under `## Structural Delta`, and still populate the metadata header (`Source Commit`), `## Verification & Coverage` matrix, and folded Approved Design sections.
 - **After `refine`**:
-  - If a refinement re-verification returns `conformant` and still has a structural delta, overwrite the same `build-design.md` and refresh its `Source Commit` SHA.
-  - If the refinement eliminated the structural delta so the code now matches the Approved Design, delete any existing `build-design.md` on disk and note `Build Design: No structural delta from Approved Design` in Verified Review.
+  - Whenever a refinement re-verification returns `conformant`, always overwrite `build-design.md` to refresh its `Source Commit` SHA, `## Structural Delta`, and `## Verification & Coverage` matrix.
 
 ## Factual grounding
 
@@ -25,8 +24,8 @@ Base `build-design.md` on the full text of the active **Approved Design** (`vers
    - `Approved Design`: `<version>` (for example, `v1`)
    - `Source Commit`: `<full git_commit SHA>`
 2. **`## Structural Delta`** *(immediately after the metadata header)*:
-   - Use a status-badged table (`| Component | Status | Responsibility | Delta Rationale |`) with GFM badges: `🟢 As Designed`, `🔵 Added`, `🟡 Modified`, `🔴 Removed`, incorporating `structural_decisions` from `implementation/<n>.json` so reviewers can spot the mental-model delta at a glance.
-   - Immediately below the table, include a compact ```` ```diff ```` block comparing the as-built public/core skeleton against `versions/vN/vN.md`.
+   - If the implementation introduced structural changes, use a status-badged table (`| Component | Status | Responsibility | Delta Rationale |`) with GFM badges: `🟢 As Designed`, `🔵 Added`, `🟡 Modified`, `🔴 Removed`, incorporating `structural_decisions` from `implementation/<n>.json`, followed by a compact ```` ```diff ```` block comparing the as-built public/core skeleton against `versions/vN/vN.md`.
+   - If there is no structural delta, write `None — implementation matches Approved Design (vN) with no structural delta.`
 3. **`## Verification & Coverage`** *(immediately after `## Structural Delta`)*:
    - Present a 1:1 contract matrix (`| Requirement / Rule | Status | Test Evidence / Gap |`) mapping every extracted Behavioral Requirement (`BR-*`) — covering `Core Invariants`, `Product-Decision Edge Cases`, and `Agent Guardrails: Technical-Defensive Edge Cases` — to actual verification evidence:
      - `✅ Tested` — exact spec file + test case name (or line/check reference)
@@ -39,6 +38,10 @@ Base `build-design.md` on the full text of the active **Approved Design** (`vers
      - **Primary file layout**: Update the file layout to include all newly added or split source files as well as `spec/acceptance/` and `spec/unit/` test files.
    - **`## Assumptions & Trade-offs`**: Preserve the original text verbatim (folded inside `<details>` if unchanged), and append rows to the tables for any new assumptions or architectural trade-offs introduced during implementation.
 
+## Persisting to Repository Docs (On Finish)
+
+Process artifacts under `.comprehension-workflow/` stay Git-ignored by default so raw logs, JSON records, and draft iterations do not clutter the repository. When the developer chooses **Finish**, offer an explicit option to export the final `build-design.md` into tracked repository documentation at `docs/designs/<slice-id>.md` so it can be reviewed and committed alongside the PR. Never write to `docs/designs/` without explicit developer confirmation.
+
 ## Chat presentation
 
-In the Verified Implementation Review reply, show only a brief summary of the structural delta, the coverage count (`Tested: X/Y; Gaps/Not Tested: Z`), and a clickable link to `build-design.md` (or `Build Design: No structural delta from Approved Design` when omitted). Do not paste the full `build-design.md` inline in chat.
+In the Verified Implementation Review reply, show only a brief summary of the structural delta (or note `No structural delta from Approved Design`), the coverage count (`Tested: X/Y; Gaps/Not Tested: Z`), and a clickable link to `build-design.md`. Do not paste the full `build-design.md` inline in chat.

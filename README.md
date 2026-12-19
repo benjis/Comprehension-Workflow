@@ -12,7 +12,16 @@ AI coding agents can generate a thousand lines of code in five minutes—and lea
 
 ## Try It in 30 Seconds
 
-**Prerequisites:** Git, Ruby 3.3+, Node.js 22.20+, and a coding agent (Codex, Claude Code, OpenCode, or DeepSeek Harness).
+**Prerequisites:** Git and Ruby 3.3+ (standard library only — **zero external gems**), plus Node.js 22.20+ if installing via `npx skills add`, and a coding agent (Codex, Claude Code, OpenCode, or DeepSeek Harness).
+
+<details>
+<summary>Need Ruby 3.3+? (1-minute setup)</summary>
+
+- **macOS (Homebrew)**: `brew install ruby` (then ensure Homebrew's Ruby bin is first on `PATH`)
+- **macOS / Linux / WSL ([mise](https://mise.jdx.dev/))**: `mise use -g ruby@3.3`
+- **Verify**: `ruby -v` (should report `ruby 3.3.x` or newer)
+
+</details>
 
 ### Install via Skills CLI
 ```bash
@@ -77,8 +86,8 @@ flowchart TD
 
 1. **Align on a scannable design.** The agent drafts a crisp Markdown design (`v1.md`)—you can edit it directly on disk, send **Feedback** (with exact diffs across revisions), or **Approve** to lock the contract.
 2. **Hands-off implementation & verification.** Once approved, the agent extracts behavioral requirements, prepares Acceptance Tests, implements via TDD on a dedicated branch (adding public-interface Unit Tests for new behavioral classes), and hands the exact commit to an independent verifier.
-3. **Review with full visibility.** After verification passes, CW syncs a standalone `build-design.md` (when there is a structural delta) and pauses at **Verified Developer Review** with exact test coverage counts.
-4. **Walkthrough, refine, learn, or finish.** Run a quick `cw walkthrough`, request a behavior-preserving refinement via `cw implement` (automatically re-verified), save reusable preferences via `cw learn`, or reply `Finish`.
+3. **Review with full visibility.** After verification passes, CW unconditionally generates a standalone `build-design.md` (with `Source Commit`, any structural delta, and the 1:1 test coverage matrix) and pauses at **Verified Developer Review**.
+4. **Walkthrough, refine, learn, or finish.** Run a quick `cw walkthrough`, request a behavior-preserving refinement via `cw implement` (automatically re-verified), save reusable preferences via `cw learn`, or reply `Finish` (with an option to export `build-design.md` to `docs/designs/<slice-id>.md` for committing with your PR).
 
 ---
 
@@ -87,7 +96,7 @@ flowchart TD
 ### 1. Design Drafts Built for Human Sign-Off (+ Living `build-design.md`)
 - **No walls of text**: Every draft keeps the human sign-off surface scannable (~1.5 screens)—Goals & Usage, a Skeleton with explicit `Input:` / `Output:` concrete examples (before any conditional Mermaid diagram), `Core Invariants (Max 3–5)`, only genuinely debatable `Product-Decision Edge Cases`, and `Assumptions & Trade-offs` (assumptions first, One-Way Door trade-offs second).
 - **Collapsed `Agent Guardrails`**: Out-of-scope fences, technical-defensive test checklists, reversible local choices, and verbose payload schemas live in inline `<details>` blocks—binding for the agent, out of your way during review.
-- **No rotting design docs**: When implementation introduces new internal classes or structure, CW re-reads the verified commit and generates a standalone `build-design.md` with a status-badged `Structural Delta` (`🟢 As Designed`, `🔵 Added`, `🟡 Modified`, `🔴 Removed`), skeleton `diff`, `<details>`-folded unchanged sections, and a 1:1 **`Verification & Coverage` matrix (`✅ Tested` / `⚠️ Not Tested`)** ready to drop into a PR.
+- **No rotting design docs**: After every `conformant` verification, CW re-reads the verified commit and generates a mandatory standalone `build-design.md` with `Source Commit`, a status-badged `Structural Delta` (`🟢 As Designed`, `🔵 Added`, `🟡 Modified`, `🔴 Removed`, or an explicit no-delta statement), skeleton `diff`, `<details>`-folded unchanged sections, and a 1:1 **`Verification & Coverage` matrix (`✅ Tested` / `⚠️ Not Tested`)**. On `Finish`, you can export it cleanly to `docs/designs/<slice-id>.md` for permanent Git history while keeping `.comprehension-workflow/` process logs gitignored.
 
 ### 2. Layered TDD & Independent Verification
 - **Acceptance + public-only Unit Tests**: End-to-end Acceptance Tests verify the approved contract; isolated Unit Tests cover every newly introduced behavioral class through its **public interface only** (no coupling to `private` methods).
@@ -178,6 +187,17 @@ ruby bin/release --check
 ```
 
 Workflow artifacts are stored under `.comprehension-workflow/` in the target project (kept Git-ignored by default).
+
+## Related Research & Engineering Context
+
+Comprehension Workflow grew out of hands-on engineering practice rather than an academic study, yet several of its core mechanisms converge with—or deliberately diverge from—recent 2026 research in agentic software engineering and human–AI collaboration:
+
+| CW Mechanism | Related Research (2026) | Alignment & Engineering Choice |
+| --- | --- | --- |
+| **Scannable ~1.5-screen Design Drafts, Collapsed `Agent Guardrails`, & Mandatory `build-design.md`** | • Tavantzis et al., [*Cognitive Debt in the GenAI Era - Listening to Practitioners' Voices on the Loss of Understanding*](https://arxiv.org/abs/2610.37888) (`arXiv:2610.37888`)<br>• Mitchell, Ghosh, & Passi, [*AI Agents Push Humans Out of the Loop*](https://arxiv.org/abs/2608.23642) (`arXiv:2608.23642`) | Directly counters cognitive debt and rubber-stamp oversight fatigue using review-sized slices, comprehension gates, and progressive disclosure of human-facing vs. agent-only guardrails. |
+| **SHA-256 Design Locking, Atomic `commit-source`, & Independent Verifier** | • Cannavale et al., [*Specification-Driven Governance for Fairness-by-Design in Agentic Software Engineering: How Far Can We Go?*](https://arxiv.org/abs/2611.03231) (`arXiv:2611.03231`) | Operationalizes the finding that specifications make intent traceable but not automatically enforceable: CW enforces the contract by gating `completion.json` behind an independent `conformant` verdict and a current `build-design.md`. |
+| **Runtime-Grounded Walkthrough (Two-Phase Capture + Deterministic Rollback)** | • Vineis et al., [*Explaining AI Agents Through Execution Traces*](https://arxiv.org/abs/2609.06063) (`arXiv:2609.06063`) | Grounds explanations in real execution traces to eliminate hallucinations; CW extends trace grounding to the *target program* via language-agnostic JSONL instrumentation and `ensure`-guarded `git reset --hard`. |
+| **Explicit Human-Approved `cw learn` Personal Policies** | • Yan et al., [*From Watching to Steering: Enabling Human-Coding Agent Collaboration through Execution Traces* (VibeTrace)](https://arxiv.org/abs/2611.04466) (`arXiv:2611.04466`) | Shares the observe → steer → evolve loop, but deliberately diverges from automatic trace-to-skill mutation by requiring explicit developer approval of exact `diff -u` Markdown policy edits. |
 
 ## Feedback & License
 

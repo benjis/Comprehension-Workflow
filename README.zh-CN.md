@@ -12,7 +12,16 @@ AI Agent 五分钟就能写出上千行代码——但你可能要花两个小�
 
 ## 30 秒上手
 
-**环境要求：** Git、Ruby 3.3+、Node.js 22.20+，以及任意支持 Skill/插件的 Coding Agent（Codex、Claude Code、OpenCode 或 DeepSeek Harness）。
+**环境要求：** Git 与 Ruby 3.3+（仅使用标准库，**零外部 Gem 依赖**）；如通过 `npx skills add` 安装则需 Node.js 22.20+，搭配任意支持 Skill/插件的 Coding Agent（Codex、Claude Code、OpenCode 或 DeepSeek Harness）。
+
+<details>
+<summary>缺少 Ruby 3.3+？（1 分钟快速配置）</summary>
+
+- **macOS（Homebrew）**：`brew install ruby`（安装后确保 Homebrew 的 Ruby 在 `PATH` 前列）
+- **macOS / Linux / WSL（[mise](https://mise.jdx.dev/)）**：`mise use -g ruby@3.3`
+- **验证**：运行 `ruby -v`，确认输出 `ruby 3.3.x` 或更高版本
+
+</details>
 
 ### 安装
 ```bash
@@ -77,8 +86,8 @@ flowchart TD
 
 1. **对齐设计稿。** Agent 起草一份精简的 Markdown 设计稿（`v1.md`）——你可以直接在磁盘上微调，回复 **Feedback**（多轮修订自动给出精确 `diff`），或回复 **Approve** 锁定行为契约。
 2. **全自动实现与验证。** 批准后无需插手：Agent 自动提取行为需求、先写验收测试、在独立分支上按 TDD 实现（为新拆分的带行为类补齐公开接口单元测试），并把确切的 Git Commit 交给独立验证器核查。
-3. **带完整证据审阅。** 验证通过后，若存在结构增量，CW 会自动同步独立的 `build-design.md`，并带着准确的测试覆盖统计暂停在**已验证审阅**阶段。
-4. **导读、打磨、沉淀或完成。** 随时用 `cw walkthrough` 追踪代码、用 `cw implement` 细节打磨（改完自动重跑独立验证）、用 `cw learn` 沉淀个人偏好，满意后回复 `Finish` 归档。
+3. **带完整证据审阅。** 验证通过后，CW 会自动生成独立的 `build-design.md`（包含 `Source Commit`、结构增量及 1:1 测试覆盖矩阵），并暂停在**已验证审阅**阶段。
+4. **导读、打磨、沉淀或完成。** 随时用 `cw walkthrough` 追踪代码、用 `cw implement` 细节打磨（改完自动重跑独立验证）、用 `cw learn` 沉淀个人偏好，满意后回复 `Finish` 归档（可选择将最终 `build-design.md` 导出至 `docs/designs/<slice-id>.md` 随 PR 提交）。
 
 ---
 
@@ -87,7 +96,7 @@ flowchart TD
 ### 1. 为人扫读而写的设计稿 + 永不过期的 `build-design.md`
 - **拒绝大段废话**：设计稿正面只保留人类拍板所需的高信噪比内容（约 1.5 屏）——目标与用法、带具体示例值的分行 `Input:` / `Output:` 接口骨架（优先于按需生成的 Mermaid 图）、3–5 条核心不变量（`Core Invariants`）、真正存在决策分歧的边界条件，以及**假设在前、单向门权衡在后**的 `Assumptions & Trade-offs`。
 - **就地折叠 `Agent Guardrails`**：非目标边界（Out of Scope）、防御性测试清单、可逆局部实现选择和冗长 Schema 全部折叠在各章节内的 `<details>` 块里——对 Agent 强制生效，但不占用你的审阅精力。
-- **竣工设计稿自动同步**：实现中若拆分出新的内部类或模块，CW 会在验证通过后重读真实 Commit，生成完整独立的 `build-design.md`，内含带状态徽章的 `Structural Delta`（`🟢 As Designed`、`🔵 Added`、`🟡 Modified`、`🔴 Removed`）、骨架 `diff`、折叠的未变更章节，以及 1:1 的 **`Verification & Coverage` 覆盖矩阵（`✅ Tested` / `⚠️ Not Tested`）**，可直接贴进 PR 当审阅导读。
+- **竣工设计稿强制同步与按需入库**：每次独立验证 `conformant` 后，CW 都会重读真实 Commit 自动生成完整独立的 `build-design.md`，内含 `Source Commit`、带状态徽章的 `Structural Delta`（`🟢 As Designed`、`🔵 Added`、`🟡 Modified`、`🔴 Removed`，或明确声明零结构偏差）、骨架 `diff`、折叠的未变更章节，以及 1:1 的 **`Verification & Coverage` 覆盖矩阵（`✅ Tested` / `⚠️ Not Tested`）**。`Finish` 时可将它导出到 `docs/designs/<slice-id>.md` 作为永久架构文档入库，同时继续保持 `.comprehension-workflow/` 过程产物被 Git 忽略。
 
 ### 2. 分层 TDD 与独立验证
 - **验收测试 + 公开接口单元测试**：端到端验收测试守住已批准契约；隔离的单元测试覆盖每个新拆分的带行为类，且**只测公开接口**（不耦合 `private` 方法），方便你后续安全重构。
@@ -178,6 +187,17 @@ ruby bin/release --check
 ```
 
 工作流产物保存在目标项目的 `.comprehension-workflow/` 下（默认 Git 忽略）。
+
+## 相关研究与工程脉络
+
+Comprehension Workflow 源于一线工程实践而非纯学术复现，但它的核心设计与近年软件工程及人机协同领域的多篇 2026 年前沿研究高度呼应，也在关键落地环节做出了刻意的工程取舍：
+
+| CW 核心机制 | 相关研究（2026） | 共识与工程取舍 |
+| --- | --- | --- |
+| **约 1.5 屏可扫读设计稿、折叠 `Agent Guardrails` 与强制 `build-design.md`** | • Tavantzis 等，[*Cognitive Debt in the GenAI Era - Listening to Practitioners' Voices on the Loss of Understanding*](https://arxiv.org/abs/2610.37888)（`arXiv:2610.37888`）<br>• Mitchell, Ghosh, & Passi，[*AI Agents Push Humans Out of the Loop*](https://arxiv.org/abs/2608.23642)（`arXiv:2608.23642`） | 通过小粒度切片、理解门禁与人机关注点分层披露，正面应对 AI 时代的“认知负债（Cognitive Debt）”与人工审核橡皮图章化。 |
+| **SHA-256 设计锁、原子 `commit-source` 与独立验证器** | • Cannavale 等，[*Specification-Driven Governance for Fairness-by-Design in Agentic Software Engineering: How Far Can We Go?*](https://arxiv.org/abs/2611.03231)（`arXiv:2611.03231`） | 呼应论文的核心发现——“规约让意图可追踪，但不会自动强制执行”；CW 将 `completion.json` 强绑定于独立验证器的 `conformant` 结论与最新的 `build-design.md`。 |
+| **运行态取证导读（Two-Phase Capture + 确定性回滚）** | • Vineis 等，[*Explaining AI Agents Through Execution Traces*](https://arxiv.org/abs/2609.06063)（`arXiv:2609.06063`） | 基于真实执行轨迹消除解释幻觉；CW 进一步将轨迹取证延伸到*目标业务程序本身*，以语言无关的 JSONL 插桩与 `ensure` 块 `git reset --hard` 保证零污染。 |
+| **人工显式审批的 `cw learn` 个人策略闭环** | • Yan 等，[*From Watching to Steering: Enabling Human-Coding Agent Collaboration through Execution Traces* (VibeTrace)](https://arxiv.org/abs/2611.04466)（`arXiv:2611.04466`） | 共享“观察 → 干预 → 演化”的闭环理念，但刻意放弃黑盒自动改写技能，要求所有偏好沉淀都经过精确 `diff -u` 审阅与显式批准。 |
 
 ## 反馈与开源协议
 

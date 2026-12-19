@@ -5,7 +5,7 @@ These files record the work on one Implementation Slice. Each section specifies 
 ```text
 .comprehension-workflow/implementation-slices/<slice-id>/
   slice.json
-  build-design.md                  # Optional as-built snapshot after conformant verification
+  build-design.md                  # Mandatory standalone as-built design after conformant verification
   versions/<version>/
     <version>.md                   # e.g. versions/v1/v1.md
     decision.json                  # approve or feedback decision locking <version>.md
@@ -142,6 +142,6 @@ Use this format for commands actually run. Implementation records can use the sa
 
 Save `status` (`complete`), `completed_at`, `design`, `approval`, `requirements`, `test_plan`, `implementation`, and the final `verification` path in `completion.json`.
 
-Save Completion when the developer chooses Finish. Check that the references are readable, refer to the same Approved Design, and match the hash in the approval record. The test plan must reference the current requirements and trace each requirement to a recorded test intent. Use the current candidate's latest report, which must be `conformant`. Its implementation, requirements, and test plan references must match the completion record. Its source identity must match the Implementation Record, and all required evidence must be locatable. Read back and check the completion record before declaring Complete.
+Save Completion when the developer chooses Finish. Check that the references are readable, refer to the same Approved Design, and match the hash in the approval record. The test plan must reference the current requirements and trace each requirement to a recorded test intent. Use the current candidate's latest report, which must be `conformant`. Its implementation, requirements, and test plan references must match the completion record. Its source identity must match the Implementation Record, `build-design.md` must exist with a matching `Source Commit`, and all required evidence must be locatable. Read back and check the completion record before declaring Complete.
 
 Complete seals the slice for phase, capture, and evidence writes. Use `resume`, `status`, or `check` to read and validate it.

@@ -148,6 +148,8 @@ RSpec.describe ComprehensionWorkflow::Artifacts do
     expect(status).to be_success
     expect(JSON.parse(stdout)).to include('verification' => "#{base}/verification/1.json")
     expect(interaction.fetch('actions')).to include('Finish', 'Walkthrough / Explain')
+    File.write(File.join(store.root, 'build-design.md'),
+               "# Build Design\n\n- Source Commit: `#{candidate.dig('source', 'commit')}`\n")
     artifacts.write('completion.json', completion(verification))
     reader = described_class.new(@project, 'example')
     records = ["#{base}/v1.md", "#{base}/decision.json", 'completion.json']
@@ -258,6 +260,8 @@ RSpec.describe ComprehensionWorkflow::Artifacts do
                             'status' => 'resolved' }]
     artifacts.write("#{base}/verification/3.json", fixed)
     expect(artifacts.resume).to include('action' => 'record_completion')
+    File.write(File.join(store.root, 'build-design.md'),
+               "# Build Design\n\n- Source Commit: `#{fixed.dig('source', 'commit')}`\n")
     artifacts.write('completion.json', completion(fixed, 3))
     expect(artifacts.resume).to include('phase' => 'complete', 'action' => 'done')
     display = interaction
@@ -522,6 +526,8 @@ RSpec.describe ComprehensionWorkflow::Artifacts do
     candidate = ready_candidate
     verification = report(candidate, capture)
     artifacts.write("#{base}/verification/1.json", verification)
+    File.write(File.join(store.root, 'build-design.md'),
+               "# Build Design\n\n- Source Commit: `#{candidate.dig('source', 'commit')}`\n")
     receipt = completion(verification)
     artifacts.write('completion.json', receipt)
 
@@ -563,7 +569,7 @@ RSpec.describe ComprehensionWorkflow::Artifacts do
     expect(fresh).to include('source' => candidate['source'], 'failed' => 1)
   end
 
-  it 'reports build_design status during Verified Developer Review without blocking finish' do
+  it 'requires a current build-design.md before completion and reports pending, stale, and current states' do
     prepare_plan
     candidate = ready_candidate
     expect(artifacts.status).not_to have_key('build_design')
@@ -574,17 +580,19 @@ RSpec.describe ComprehensionWorkflow::Artifacts do
     pending = artifacts.status.fetch('build_design')
     expect(pending).to include('status' => 'pending', 'hint' => /build-design\.md/)
     expect(interaction.fetch('build_design')).to eq(pending)
+    expect { artifacts.write('completion.json', completion(verified)) }
+      .to raise_error(error, /build-design\.md is required before completion/)
 
     build_design_path = File.join(store.root, 'build-design.md')
     File.write(build_design_path, "# Build Design\n\n- Source Commit SHA: #{'0' * 40}\n")
     expect(artifacts.status.fetch('build_design')).to include('status' => 'stale', 'path' => 'build-design.md')
+    expect { artifacts.write('completion.json', completion(verified)) }
+      .to raise_error(error, /Source Commit must match/)
 
     commit = candidate.dig('source', 'commit')
     File.write(build_design_path, "# Build Design\n\n- Source Commit SHA: `#{commit}`\n")
     expect(artifacts.status.fetch('build_design')).to eq('status' => 'current', 'path' => 'build-design.md')
 
-    File.delete(build_design_path)
-    expect(artifacts.status.dig('build_design', 'status')).to eq('pending')
     artifacts.write('completion.json', completion(verified))
     expect(artifacts.status).to include('action' => 'done')
     expect(artifacts.status).not_to have_key('build_design')

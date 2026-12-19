@@ -255,6 +255,15 @@ module ComprehensionWorkflow
       assert(verification['result'] == 'conformant', 'the final verification must be conformant')
       assert(record['implementation'] == @store.numbered("#{base}/implementation").last, 'implementation is not latest')
       assert(record['verification'] == @store.numbered("#{base}/verification").last, 'verification is not latest')
+      check_build_design(verification)
+    end
+
+    def check_build_design(verification)
+      assert(@store.exist?('build-design.md'), 'build-design.md is required before completion')
+      expected = verification.dig('source', 'commit')
+      recorded = @store.read('build-design.md')[/Source Commit[^\r\n]*?\b([0-9a-f]{40}|[0-9a-f]{64})\b/i, 1]
+      assert(expected && recorded && expected.casecmp?(recorded),
+             'build-design.md Source Commit must match the final verified git_commit')
     end
 
     def revision(record, directory, number)

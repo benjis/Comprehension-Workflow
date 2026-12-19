@@ -274,7 +274,9 @@ RSpec.describe ComprehensionWorkflow::SkillPackage do
                                 'Tested: X/Y; Gaps/Not Tested: Z', '⚠️ Not Tested')
     expect(refine).to include('Keep the current slice branch and worktree', 'commit-source', 'Independent Verification',
                               'build-design.md')
-    expect(build_design).to include('Build Design: No structural delta from Approved Design',
+    expect(build_design).to include('Mandatory final artifact',
+                                    'No structural delta from Approved Design',
+                                    'docs/designs/<slice-id>.md',
                                     're-read the actual source files',
                                     'versions/vN/vN.md',
                                     'Structural Delta', '🟢 As Designed', '🔵 Added', '🟡 Modified', '🔴 Removed',
@@ -285,8 +287,7 @@ RSpec.describe ComprehensionWorkflow::SkillPackage do
                                     'Never abbreviate, summarize, or omit unchanged sections',
                                     'external input/configuration example schemas',
                                     'one-line responsibility comment',
-                                    'spec/acceptance/', 'spec/unit/', 'snake_case',
-                                    'delete any existing `build-design.md`')
+                                    'spec/acceptance/', 'spec/unit/', 'snake_case')
   end
 
   it 'uses the same explicitly accepted policy edit after Design Approval and verified refinement' do
