@@ -13,6 +13,18 @@
     "workflow"
   ],
   "main": "./lib/index.js",
+  "scripts": {
+    "build:cw-design": "tsc -p tsconfig.cw-design.json",
+    "typecheck": "tsc -p tsconfig.cw-design.json --noEmit",
+    "lint:ts": "biome check src/cw-design test/cw-design",
+    "test:ts": "vitest run"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^1.9.4",
+    "@types/node": "^22.10.0",
+    "typescript": "^5.7.2",
+    "vitest": "^3.0.0"
+  },
   "files": [
     "lib",
     "cordis.patch.yml",

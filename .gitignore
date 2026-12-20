@@ -1,5 +1,7 @@
 /docs/
 /.comprehension-workflow/
+/.cw/
+/node_modules/
 /.bundle/
 /.ruby-lsp/
 .DS_Store
