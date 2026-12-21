@@ -16,8 +16,9 @@
   "scripts": {
     "build:cw-design": "tsc -p tsconfig.cw-design.json",
     "build:cw-build": "tsc -p tsconfig.cw-build.json",
-    "typecheck": "tsc -p tsconfig.cw-design.json --noEmit && tsc -p tsconfig.cw-build.json --noEmit",
-    "lint:ts": "biome check src/cw-design test/cw-design src/cw-build test/cw-build",
+    "build:cw-walkthrough": "tsc -p tsconfig.cw-walkthrough.json",
+    "typecheck": "tsc -p tsconfig.cw-design.json --noEmit && tsc -p tsconfig.cw-build.json --noEmit && tsc -p tsconfig.cw-walkthrough.json --noEmit",
+    "lint:ts": "biome check src/cw-design test/cw-design src/cw-build test/cw-build src/cw-walkthrough test/cw-walkthrough",
     "test:ts": "vitest run"
   },
   "devDependencies": {
