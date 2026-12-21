@@ -1,0 +1,366 @@
+import { execFileSync, spawnSync } from "node:child_process";
+import crypto from "node:crypto";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import { validateBuildDesignMarkdown } from "../../src/cw-build/verify_build_design.mts";
+
+const VERIFY_SCRIPT = path.resolve("skills/cw-build/scripts/verify_build_design.mjs");
+
+const APPROVED_EN_DESIGN = `# Token Bucket Rate Limiter
+
+## Goal & Scope
+
+Enforce per-API-key request quotas at the HTTP gateway.
+
+## Usage
+
+\`\`\`text
+$ rate-limit check --key api_123
+ALLOWED remaining=99
+\`\`\`
+
+## Architecture & Data
+
+\`\`\`ts
+export function checkQuota(apiKey: string, nowMs: number): QuotaResult;
+\`\`\`
+
+### Blast Radius
+
+- \`src/rate_limiter.mts\` — new module.
+
+## Rules & Edge Cases
+
+### Core Rules
+
+- Never allow requests past quota.
+
+### Product Edge Cases
+
+None — all externally observable edge cases are already locked by the spec.
+
+## Assumptions & Trade-offs
+
+### Assumptions
+
+None — all prerequisites are explicitly locked by the spec.
+
+### Irreversible Trade-offs
+
+None — all decisions in this slice are reversible and fully specified.
+`;
+
+function makeBuildDesign(commit: string, revision = 1, useChinese = false): string {
+  const headings = useChinese
+    ? {
+        goal: "## 目标与范围",
+        usage: "## 用法",
+        arch: "## 架构与数据",
+        rules: "## 规则与边界情况",
+        assumptions: "## 假设与权衡",
+      }
+    : {
+        goal: "## Goal & Scope",
+        usage: "## Usage",
+        arch: "## Architecture & Data",
+        rules: "## Rules & Edge Cases",
+        assumptions: "## Assumptions & Trade-offs",
+      };
+
+  return `# Token Bucket Rate Limiter — Build Design
+
+- **Approved Design**: \`revision ${revision}\`
+- **Source Commit**: \`${commit}\`
+
+## Structural Delta
+
+None — implementation matches Approved Design (revision ${revision}) with no structural delta.
+
+## Verification & Coverage
+
+| Requirement / Rule | Status | Notes / Gap |
+| --- | --- | --- |
+| \`BR-001\` Quota enforcement | ✅ Verified | — |
+
+<details>
+<summary>Machine-Verified Evidence (Not Required for Human Review)</summary>
+
+- Command: \`npm run test:ts\` (12 passed, 0 failed)
+- Tests: \`test/rate_limiter.test.mts\`
+
+</details>
+
+${headings.goal}
+
+<details>
+<summary>Unchanged from Approved Design</summary>
+
+Enforce per-API-key request quotas at the HTTP gateway.
+
+</details>
+
+${headings.usage}
+
+<details>
+<summary>Unchanged from Approved Design</summary>
+
+\`\`\`text
+$ rate-limit check --key api_123
+ALLOWED remaining=99
+\`\`\`
+
+</details>
+
+${headings.arch}
+
+\`\`\`ts
+export function checkQuota(apiKey: string, nowMs: number): QuotaResult;
+\`\`\`
+
+${headings.rules}
+
+<details>
+<summary>Unchanged from Approved Design</summary>
+
+- Never allow requests past quota.
+
+</details>
+
+${headings.assumptions}
+
+<details>
+<summary>Unchanged from Approved Design</summary>
+
+None — all decisions in this slice are reversible and fully specified.
+
+</details>
+`;
+}
+
+const tempDirs: string[] = [];
+
+function sha256(content: string | Buffer): string {
+  return crypto.createHash("sha256").update(content).digest("hex");
+}
+
+function setupRepoWithCommit() {
+  const projectRoot = fs.mkdtempSync(path.join(os.tmpdir(), "cw-build-verify-"));
+  tempDirs.push(projectRoot);
+  execFileSync("git", ["init", "-b", "feat/rate-limiter"], { cwd: projectRoot, stdio: "ignore" });
+  execFileSync("git", ["config", "user.email", "test@example.com"], {
+    cwd: projectRoot,
+    stdio: "ignore",
+  });
+  execFileSync("git", ["config", "user.name", "Test User"], { cwd: projectRoot, stdio: "ignore" });
+  fs.writeFileSync(path.join(projectRoot, "README.md"), "# test\n", "utf8");
+  execFileSync("git", ["add", "README.md"], { cwd: projectRoot, stdio: "ignore" });
+  execFileSync("git", ["commit", "-m", "base"], { cwd: projectRoot, stdio: "ignore" });
+  const baseCommit = execFileSync("git", ["rev-parse", "HEAD"], {
+    cwd: projectRoot,
+    encoding: "utf8",
+  }).trim();
+
+  fs.mkdirSync(path.join(projectRoot, "src"), { recursive: true });
+  fs.writeFileSync(path.join(projectRoot, "src", "rate_limiter.mts"), "export const ok = true;\n");
+  execFileSync("git", ["add", "src/rate_limiter.mts"], { cwd: projectRoot, stdio: "ignore" });
+  execFileSync("git", ["commit", "-m", "implement rate limiter"], {
+    cwd: projectRoot,
+    stdio: "ignore",
+  });
+  const headCommit = execFileSync("git", ["rev-parse", "HEAD"], {
+    cwd: projectRoot,
+    encoding: "utf8",
+  }).trim();
+
+  const sliceDir = path.join(projectRoot, ".cw", "slices", "rate-limiter");
+  fs.mkdirSync(sliceDir, { recursive: true });
+  const designPath = path.join(sliceDir, "design.md");
+  fs.writeFileSync(designPath, APPROVED_EN_DESIGN, "utf8");
+  const buildDesignPath = path.join(sliceDir, "build-design.md");
+  fs.writeFileSync(buildDesignPath, makeBuildDesign(headCommit, 1), "utf8");
+
+  const statePath = path.join(projectRoot, ".cw", "state.json");
+  fs.writeFileSync(
+    statePath,
+    `${JSON.stringify(
+      {
+        schema_version: 1,
+        active_slice: "rate-limiter",
+        slices: {
+          "rate-limiter": {
+            slice_id: "rate-limiter",
+            title: "Token Bucket Rate Limiter",
+            status: "implementing",
+            design: {
+              path: ".cw/slices/rate-limiter/design.md",
+              sha256: sha256(APPROVED_EN_DESIGN),
+              revision: 1,
+              approved_at: "2026-12-21T08:25:00.000Z",
+              human_response: "Approved",
+            },
+            build: {
+              base_commit: baseCommit,
+            },
+          },
+        },
+      },
+      null,
+      2,
+    )}\n`,
+    "utf8",
+  );
+
+  return { projectRoot, designPath, buildDesignPath, statePath, baseCommit, headCommit };
+}
+
+afterEach(() => {
+  for (const dir of tempDirs.splice(0)) {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+describe("validateBuildDesignMarkdown (unit)", () => {
+  const sampleSha = "c4f912a3e8b7451290ab34cd56ef789012345678";
+
+  it("accepts a valid English build-design.md with full preserved design and folded machine evidence", () => {
+    const result = validateBuildDesignMarkdown(makeBuildDesign(sampleSha, 1), {
+      expectedRevision: 1,
+      expectedCommit: sampleSha,
+    });
+    expect(result.ok).toBe(true);
+    expect(result.issues).toEqual([]);
+  });
+
+  it("accepts Chinese preserved 5 sections while keeping ## Structural Delta and ## Verification & Coverage fixed in English", () => {
+    const result = validateBuildDesignMarkdown(makeBuildDesign(sampleSha, 1, true), {
+      expectedRevision: 1,
+      expectedCommit: sampleSha,
+    });
+    expect(result.ok).toBe(true);
+  });
+
+  it("rejects mismatched Source Commit, missing Machine-Verified Evidence block, and missing preserved section", () => {
+    const broken = makeBuildDesign("deadbeefdeadbeefdeadbeefdeadbeefdeadbeef", 1)
+      .replace(/<details>\s*<summary>Machine-Verified Evidence[\s\S]*?<\/details>/, "")
+      .replace("## Rules & Edge Cases", "## Dropped");
+
+    const result = validateBuildDesignMarkdown(broken, {
+      expectedRevision: 1,
+      expectedCommit: sampleSha,
+    });
+    expect(result.ok).toBe(false);
+    expect(result.issues.some((i) => /Source Commit/i.test(i.message))).toBe(true);
+    expect(result.issues.some((i) => /Machine-Verified Evidence/i.test(i.message))).toBe(true);
+    expect(result.issues.some((i) => /Rules & Edge Cases/i.test(i.message))).toBe(true);
+  });
+
+  it("rejects leftover {{...}} placeholders, unbalanced <details>, and human table missing ✅/⚠️ markers", () => {
+    const bad = makeBuildDesign(sampleSha, 1)
+      .replace("✅ Verified", "OK")
+      .replace("None — implementation", "{{todo}} None — implementation")
+      .replace("</details>", "");
+
+    const result = validateBuildDesignMarkdown(bad, {
+      expectedRevision: 1,
+      expectedCommit: sampleSha,
+    });
+    expect(result.ok).toBe(false);
+    expect(result.issues.some((i) => /✅|⚠️/.test(i.message))).toBe(true);
+    expect(result.issues.some((i) => i.message.includes("{{"))).toBe(true);
+    expect(result.issues.some((i) => /<details>/i.test(i.message))).toBe(true);
+  });
+
+  it("ignores ## headings, {{...}}, and <details> tags inside fenced code blocks and inline code", () => {
+    const withCode = makeBuildDesign(sampleSha, 1).replace(
+      "ALLOWED remaining=99",
+      "ALLOWED remaining=99\n## Not Real\n{{example}}\n<details>",
+    );
+    const result = validateBuildDesignMarkdown(withCode, {
+      expectedRevision: 1,
+      expectedCommit: sampleSha,
+    });
+    expect(result.ok).toBe(true);
+  });
+});
+
+describe("verify_build_design.mjs (CLI acceptance)", () => {
+  it("ignores untracked .cw/ files, derives changed_files from base_commit..HEAD, and writes verified state", () => {
+    const { buildDesignPath, statePath, baseCommit, headCommit } = setupRepoWithCommit();
+
+    const proc = spawnSync(
+      process.execPath,
+      [
+        VERIFY_SCRIPT,
+        buildDesignPath,
+        "--test",
+        "npm run test:ts",
+        "--tested",
+        "12",
+        "--gaps",
+        "0",
+      ],
+      { encoding: "utf8" },
+    );
+    expect(proc.status).toBe(0);
+
+    const output = JSON.parse(proc.stdout);
+    expect(output.status).toBe("verified");
+    expect(output.build.base_commit).toBe(baseCommit);
+    expect(output.build.source_commit).toBe(headCommit);
+    expect(output.build.branch).toBe("feat/rate-limiter");
+    expect(output.build.changed_files).toEqual(["src/rate_limiter.mts"]);
+    expect(output.build.build_design_path).toBe(".cw/slices/rate-limiter/build-design.md");
+    expect(output.build.test_commands).toEqual(["npm run test:ts"]);
+    expect(output.build.coverage).toEqual({ tested: 12, gaps: 0 });
+    expect(typeof output.build.verified_at).toBe("string");
+
+    const state = JSON.parse(fs.readFileSync(statePath, "utf8"));
+    expect(state.slices["rate-limiter"].status).toBe("verified");
+  });
+
+  it("fails when tracked business files are dirty outside .cw/ or when design.md is tampered", () => {
+    const { projectRoot, designPath, buildDesignPath } = setupRepoWithCommit();
+    fs.writeFileSync(path.join(projectRoot, "README.md"), "# dirty\n", "utf8");
+
+    const dirty = spawnSync(
+      process.execPath,
+      [VERIFY_SCRIPT, buildDesignPath, "--test", "npm run test:ts", "--tested", "1", "--gaps", "0"],
+      { encoding: "utf8" },
+    );
+    expect(dirty.status).toBe(1);
+    expect(dirty.stderr).toMatch(/uncommitted|dirty/i);
+
+    // Clean tracked file, then tamper design.md
+    execFileSync("git", ["checkout", "--", "README.md"], { cwd: projectRoot, stdio: "ignore" });
+    fs.writeFileSync(designPath, `${APPROVED_EN_DESIGN}\n<!-- drift -->\n`, "utf8");
+    const tampered = spawnSync(
+      process.execPath,
+      [VERIFY_SCRIPT, buildDesignPath, "--test", "npm run test:ts", "--tested", "1", "--gaps", "0"],
+      { encoding: "utf8" },
+    );
+    expect(tampered.status).toBe(1);
+    expect(tampered.stderr).toMatch(/SHA-256|drift/i);
+  });
+
+  it("rejects missing --test or invalid --tested/--gaps values", () => {
+    const { buildDesignPath } = setupRepoWithCommit();
+    expect(
+      spawnSync(process.execPath, [VERIFY_SCRIPT, buildDesignPath, "--tested", "1", "--gaps", "0"])
+        .status,
+    ).toBe(1);
+    expect(
+      spawnSync(process.execPath, [
+        VERIFY_SCRIPT,
+        buildDesignPath,
+        "--test",
+        "npm test",
+        "--tested",
+        "-1",
+        "--gaps",
+        "0",
+      ]).status,
+    ).toBe(1);
+  });
+});

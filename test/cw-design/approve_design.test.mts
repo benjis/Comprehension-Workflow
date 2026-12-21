@@ -270,8 +270,8 @@ describe("cw-design standalone skill assets & package contract", () => {
   it("configures TypeScript, Vitest, and Biome scripts in package.json", () => {
     const pkg = JSON.parse(fs.readFileSync(path.resolve("package.json"), "utf8"));
     expect(pkg.scripts["build:cw-design"]).toBe("tsc -p tsconfig.cw-design.json");
-    expect(pkg.scripts.typecheck).toBe("tsc -p tsconfig.cw-design.json --noEmit");
-    expect(pkg.scripts["lint:ts"]).toBe("biome check src/cw-design test/cw-design");
+    expect(pkg.scripts.typecheck).toContain("tsc -p tsconfig.cw-design.json --noEmit");
+    expect(pkg.scripts["lint:ts"]).toContain("biome check src/cw-design test/cw-design");
     expect(pkg.scripts["test:ts"]).toBe("vitest run");
     expect(pkg.devDependencies["@biomejs/biome"]).toBeTruthy();
     expect(pkg.devDependencies.typescript).toBeTruthy();

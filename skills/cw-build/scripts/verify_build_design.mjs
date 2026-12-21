@@ -1,0 +1,312 @@
+#!/usr/bin/env node
+import path from "node:path";
+import { pathToFileURL } from "node:url";
+import { parseArgs } from "node:util";
+import { assertCleanWorkspaceOutsideCw, assertNoGitOperationInProgress, deriveChangedFiles, loadStateForSlice, readGitInfo, readUtf8Strict, resolveSliceFile, verifyDesignIntegrity, writeStateAtomically, } from "./state.mjs";
+const PRESERVED_SECTIONS = [
+    { id: "goal", en: "Goal & Scope", zh: "目标与范围" },
+    { id: "usage", en: "Usage", zh: "用法" },
+    { id: "architecture", en: "Architecture & Data", zh: "架构与数据" },
+    { id: "rules", en: "Rules & Edge Cases", zh: "规则与边界情况" },
+    { id: "assumptions", en: "Assumptions & Trade-offs", zh: "假设与权衡" },
+];
+const TEMPLATE_PLACEHOLDER_RE = /\{\{[^{}\n]+\}\}/;
+const APPROVED_DESIGN_RE = /Approved Design[^\r\n]*?(?:revision\s+|v)(\d+)/i;
+const SOURCE_COMMIT_RE = /Source Commit[^\r\n]*?\b([0-9a-f]{40})\b/i;
+const MACHINE_EVIDENCE_SUMMARY = "Machine-Verified Evidence (Not Required for Human Review)";
+export function validateBuildDesignMarkdown(content, options) {
+    const issues = [];
+    if (content.trim().length === 0) {
+        return { ok: false, issues: [{ line: 1, message: "build-design.md is empty." }] };
+    }
+    const lines = content.split(/\r?\n/);
+    const codeBlockLines = findCodeBlockLines(lines);
+    validateMetadataHeader(content, lines, options, issues);
+    const h2Headings = collectH2Headings(lines, codeBlockLines);
+    validateRequiredEnglishSections(h2Headings, issues);
+    validateVerificationSection(lines, h2Headings, codeBlockLines, issues);
+    validatePreservedDesignSections(h2Headings, issues);
+    validatePlaceholders(lines, codeBlockLines, issues);
+    validateHtmlTags(lines, codeBlockLines, issues);
+    issues.sort((a, b) => a.line - b.line);
+    return { ok: issues.length === 0, issues };
+}
+export function verifyBuildDesign(options) {
+    // Defensive validation separated from core state transition
+    validateVerifyOptions(options);
+    const resolved = resolveSliceFile(options.buildDesignPath, "build-design.md");
+    const { state, slice } = loadStateForSlice(resolved.statePath, resolved.sliceId);
+    verifyDesignIntegrity(resolved, slice);
+    assertNoGitOperationInProgress(resolved.projectRoot);
+    const git = readGitInfo(resolved.projectRoot);
+    assertCleanWorkspaceOutsideCw(resolved.projectRoot);
+    const { text } = readUtf8Strict(resolved.realPath, resolved.relativePath);
+    const validation = validateBuildDesignMarkdown(text, {
+        expectedRevision: slice.design.revision,
+        expectedCommit: git.head,
+    });
+    if (!validation.ok) {
+        const formatted = validation.issues
+            .map((issue, idx) => `  ${idx + 1}. Line ${issue.line}: ${issue.message}`)
+            .join("\n");
+        throw new Error(`(${validation.issues.length} issue${validation.issues.length === 1 ? "" : "s"}) in ${resolved.relativePath}:\n${formatted}\nFix the issues above and re-run verify_build_design.mjs.`);
+    }
+    // Core business logic: record verified build metadata atomically
+    const existingBuild = slice.build ?? {};
+    const baseCommit = typeof existingBuild.base_commit === "string" ? existingBuild.base_commit : undefined;
+    const changedFiles = options.changedFiles && options.changedFiles.length > 0
+        ? options.changedFiles
+        : deriveChangedFiles(resolved.projectRoot, baseCommit, git.head);
+    slice.status = "verified";
+    slice.build = {
+        ...existingBuild,
+        base_commit: baseCommit ?? git.head,
+        branch: git.branch ?? "",
+        source_commit: git.head,
+        changed_files: changedFiles,
+        build_design_path: resolved.relativePath,
+        test_commands: options.testCommands,
+        coverage: { tested: options.tested, gaps: options.gaps },
+        verified_at: new Date().toISOString(),
+    };
+    state.active_slice = resolved.sliceId;
+    state.slices[resolved.sliceId] = slice;
+    writeStateAtomically(resolved.statePath, state);
+    return slice;
+}
+function validateVerifyOptions(options) {
+    if (!options.testCommands || options.testCommands.length === 0) {
+        throw new Error("Supply at least one --test <command> argument.");
+    }
+    if (!Number.isInteger(options.tested) || options.tested < 0) {
+        throw new Error("--tested must be a non-negative integer.");
+    }
+    if (!Number.isInteger(options.gaps) || options.gaps < 0) {
+        throw new Error("--gaps must be a non-negative integer.");
+    }
+}
+function findCodeBlockLines(lines) {
+    const result = new Set();
+    let fenceMarker = null;
+    for (let i = 0; i < lines.length; i += 1) {
+        const lineNo = i + 1;
+        const line = lines[i];
+        if (fenceMarker) {
+            result.add(lineNo);
+            const closeRe = new RegExp(`^\\s*${fenceMarker}{3,}\\s*$`);
+            if (closeRe.test(line))
+                fenceMarker = null;
+            continue;
+        }
+        const openMatch = /^\s*(`{3,}|~{3,})/.exec(line);
+        if (openMatch) {
+            result.add(lineNo);
+            fenceMarker = openMatch[1][0];
+        }
+    }
+    return result;
+}
+function stripInlineCode(line) {
+    return line.replace(/`[^`]*`/g, "");
+}
+function collectH2Headings(lines, codeBlockLines) {
+    const headings = [];
+    for (let i = 0; i < lines.length; i += 1) {
+        const lineNo = i + 1;
+        if (codeBlockLines.has(lineNo))
+            continue;
+        const match = /^##\s+(.+?)\s*$/.exec(lines[i]);
+        if (match)
+            headings.push({ line: lineNo, text: match[1].trim() });
+    }
+    return headings;
+}
+function validateMetadataHeader(content, lines, options, issues) {
+    const revMatch = APPROVED_DESIGN_RE.exec(content);
+    if (!revMatch || Number(revMatch[1]) !== options.expectedRevision) {
+        const line = findLine(lines, /Approved Design/i) || 1;
+        issues.push({
+            line,
+            message: `Approved Design metadata must match revision ${options.expectedRevision}.`,
+        });
+    }
+    const commitMatch = SOURCE_COMMIT_RE.exec(content);
+    const line = findLine(lines, /Source Commit/i) || 1;
+    if (!commitMatch) {
+        issues.push({
+            line,
+            message: `Missing full 40-character Source Commit SHA (expected "${options.expectedCommit}").`,
+        });
+    }
+    else if (commitMatch[1].toLowerCase() !== options.expectedCommit.toLowerCase()) {
+        issues.push({
+            line,
+            message: `Source Commit "${commitMatch[1]}" does not match current git HEAD "${options.expectedCommit}". Commit changes or refresh Source Commit.`,
+        });
+    }
+}
+function validateRequiredEnglishSections(h2Headings, issues) {
+    for (const title of ["Structural Delta", "Verification & Coverage"]) {
+        if (!h2Headings.some((h) => h.text === title)) {
+            issues.push({
+                line: 1,
+                message: `Missing required English section "## ${title}".`,
+            });
+        }
+    }
+}
+function validateVerificationSection(lines, h2Headings, codeBlockLines, issues) {
+    const section = h2Headings.find((h) => h.text === "Verification & Coverage");
+    if (!section)
+        return;
+    const nextSection = h2Headings.find((h) => h.line > section.line);
+    const endLine = nextSection ? nextSection.line : lines.length + 1;
+    const sliceLines = lines.slice(section.line, endLine - 1);
+    const body = sliceLines.join("\n");
+    const summaryIdx = sliceLines.findIndex((line, offset) => {
+        const lineNo = section.line + offset + 1;
+        return !codeBlockLines.has(lineNo) && line.includes(MACHINE_EVIDENCE_SUMMARY);
+    });
+    if (summaryIdx < 0) {
+        issues.push({
+            line: section.line,
+            message: `Missing <details><summary>${MACHINE_EVIDENCE_SUMMARY}</summary> block under "## Verification & Coverage".`,
+        });
+    }
+    else {
+        const closeIdx = sliceLines.findIndex((line, idx) => idx > summaryIdx && line.includes("</details>"));
+        const inner = sliceLines
+            .slice(summaryIdx + 1, closeIdx >= 0 ? closeIdx : sliceLines.length)
+            .join("\n")
+            .trim();
+        if (inner.length === 0) {
+            issues.push({
+                line: section.line + summaryIdx + 1,
+                message: `The <details><summary>${MACHINE_EVIDENCE_SUMMARY}</summary> block must not be empty.`,
+            });
+        }
+    }
+    // Check human-visible table rows outside the machine evidence block contain ✅ or ⚠️
+    const humanPortion = summaryIdx >= 0 ? sliceLines.slice(0, summaryIdx).join("\n") : body;
+    const tableRows = humanPortion
+        .split(/\r?\n/)
+        .map((l) => l.trim())
+        .filter((l) => l.startsWith("|") && l.endsWith("|") && !/^\|[\s:|-]+\|$/.test(l));
+    const dataRows = tableRows.slice(1);
+    if (dataRows.length === 0 || dataRows.some((row) => !row.includes("✅") && !row.includes("⚠️"))) {
+        issues.push({
+            line: section.line,
+            message: 'Human-facing table under "## Verification & Coverage" must contain data rows marked with ✅ or ⚠️.',
+        });
+    }
+}
+function validatePreservedDesignSections(h2Headings, issues) {
+    for (const spec of PRESERVED_SECTIONS) {
+        const found = h2Headings.some((h) => {
+            const normalized = h.text.replace(/\s*[（(].*[)）]\s*$/, "").trim();
+            return normalized === spec.en || normalized === spec.zh;
+        });
+        if (!found) {
+            issues.push({
+                line: 1,
+                message: `Missing preserved section "## ${spec.en}" (or "## ${spec.zh}") from approved design.md — build-design.md must preserve the complete design.`,
+            });
+        }
+    }
+}
+function validatePlaceholders(lines, codeBlockLines, issues) {
+    for (let i = 0; i < lines.length; i += 1) {
+        const lineNo = i + 1;
+        if (codeBlockLines.has(lineNo))
+            continue;
+        const match = TEMPLATE_PLACEHOLDER_RE.exec(stripInlineCode(lines[i]));
+        if (match) {
+            issues.push({
+                line: lineNo,
+                message: `Unfilled template placeholder "${match[0]}". Replace with concrete content.`,
+            });
+        }
+    }
+}
+function validateHtmlTags(lines, codeBlockLines, issues) {
+    let detailsOpen = 0;
+    let detailsClose = 0;
+    let summaryOpen = 0;
+    let summaryClose = 0;
+    let lastDetailsLine = 1;
+    let lastSummaryLine = 1;
+    for (let i = 0; i < lines.length; i += 1) {
+        const lineNo = i + 1;
+        if (codeBlockLines.has(lineNo))
+            continue;
+        const line = stripInlineCode(lines[i]);
+        const dOpen = (line.match(/<details\b[^>]*>/gi) ?? []).length;
+        const dClose = (line.match(/<\/details>/gi) ?? []).length;
+        if (dOpen > 0 || dClose > 0)
+            lastDetailsLine = lineNo;
+        detailsOpen += dOpen;
+        detailsClose += dClose;
+        const sOpen = (line.match(/<summary\b[^>]*>/gi) ?? []).length;
+        const sClose = (line.match(/<\/summary>/gi) ?? []).length;
+        if (sOpen > 0 || sClose > 0)
+            lastSummaryLine = lineNo;
+        summaryOpen += sOpen;
+        summaryClose += sClose;
+    }
+    if (detailsOpen !== detailsClose) {
+        issues.push({
+            line: lastDetailsLine,
+            message: `Unbalanced <details> tags (${detailsOpen} opened, ${detailsClose} closed).`,
+        });
+    }
+    if (summaryOpen !== summaryClose) {
+        issues.push({
+            line: lastSummaryLine,
+            message: `Unbalanced <summary> tags (${summaryOpen} opened, ${summaryClose} closed).`,
+        });
+    }
+}
+function findLine(lines, pattern) {
+    const idx = lines.findIndex((line) => pattern.test(line));
+    return idx >= 0 ? idx + 1 : null;
+}
+function parseNonNegativeInt(raw, flag) {
+    if (raw === undefined || !/^\d+$/.test(raw)) {
+        throw new Error(`Missing or invalid ${flag} value (expected non-negative integer).`);
+    }
+    return Number.parseInt(raw, 10);
+}
+function main(argv) {
+    try {
+        const parsed = parseArgs({
+            args: argv,
+            allowPositionals: true,
+            options: {
+                test: { type: "string", multiple: true },
+                tested: { type: "string" },
+                gaps: { type: "string" },
+                changed: { type: "string", multiple: true },
+            },
+        });
+        if (parsed.positionals.length !== 1) {
+            throw new Error("Usage: node verify_build_design.mjs <build_design_path> --test <cmd> --tested <N> --gaps <M> [--changed <path>]");
+        }
+        const result = verifyBuildDesign({
+            buildDesignPath: parsed.positionals[0],
+            testCommands: parsed.values.test ?? [],
+            tested: parseNonNegativeInt(parsed.values.tested, "--tested"),
+            gaps: parseNonNegativeInt(parsed.values.gaps, "--gaps"),
+            changedFiles: parsed.values.changed,
+        });
+        process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
+        return 0;
+    }
+    catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        process.stderr.write(`[cw-build:verify] FAILED ${message}\n`);
+        return 1;
+    }
+}
+if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
+    process.exitCode = main(process.argv.slice(2));
+}

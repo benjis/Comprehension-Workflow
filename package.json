@@ -15,8 +15,9 @@
   "main": "./lib/index.js",
   "scripts": {
     "build:cw-design": "tsc -p tsconfig.cw-design.json",
-    "typecheck": "tsc -p tsconfig.cw-design.json --noEmit",
-    "lint:ts": "biome check src/cw-design test/cw-design",
+    "build:cw-build": "tsc -p tsconfig.cw-build.json",
+    "typecheck": "tsc -p tsconfig.cw-design.json --noEmit && tsc -p tsconfig.cw-build.json --noEmit",
+    "lint:ts": "biome check src/cw-design test/cw-design src/cw-build test/cw-build",
     "test:ts": "vitest run"
   },
   "devDependencies": {

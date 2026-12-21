@@ -1,0 +1,204 @@
+import { execFileSync } from "node:child_process";
+import crypto from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
+const SLICE_ID_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const GIT_OPERATION_PATHS = [
+    "MERGE_HEAD",
+    "CHERRY_PICK_HEAD",
+    "REVERT_HEAD",
+    "rebase-merge",
+    "rebase-apply",
+    "sequencer",
+    "BISECT_START",
+];
+export function resolveSliceFile(inputPath, expectedFilename) {
+    if (!inputPath || inputPath.trim().length === 0) {
+        throw new Error(`Missing <${expectedFilename}_path>. Expected <project>/.cw/slices/<slice-id>/${expectedFilename}.`);
+    }
+    let realPath;
+    try {
+        realPath = fs.realpathSync(path.resolve(inputPath));
+    }
+    catch {
+        throw new Error(`File not found: ${inputPath}`);
+    }
+    const normalized = realPath.split(path.sep).join("/");
+    const escaped = expectedFilename.replace(".", "\\.");
+    const pattern = new RegExp(`^(.*)/\\.cw/slices/([^/]+)/${escaped}$`);
+    const match = pattern.exec(normalized);
+    if (!match || !match[1]) {
+        throw new Error(`Path must resolve to <project>/.cw/slices/<slice-id>/${expectedFilename} (got "${realPath}").`);
+    }
+    const sliceId = match[2];
+    if (!SLICE_ID_RE.test(sliceId)) {
+        throw new Error(`Invalid slice_id "${sliceId}". Use lowercase kebab-case matching /^[a-z0-9]+(?:-[a-z0-9]+)*$/.`);
+    }
+    const projectRoot = match[1].split("/").join(path.sep);
+    return {
+        projectRoot,
+        sliceId,
+        relativePath: `.cw/slices/${sliceId}/${expectedFilename}`,
+        realPath,
+        statePath: path.join(projectRoot, ".cw", "state.json"),
+        designPath: path.join(projectRoot, ".cw", "slices", sliceId, "design.md"),
+    };
+}
+export function readUtf8Strict(filePath, label) {
+    let rawBytes;
+    try {
+        rawBytes = fs.readFileSync(filePath);
+    }
+    catch {
+        throw new Error(`Cannot read ${label}: ${filePath}`);
+    }
+    try {
+        const text = new TextDecoder("utf-8", { fatal: true }).decode(rawBytes);
+        return { rawBytes, text };
+    }
+    catch {
+        throw new Error(`${label} is not valid UTF-8: ${filePath}`);
+    }
+}
+export function sha256Hex(bytes) {
+    return crypto.createHash("sha256").update(bytes).digest("hex");
+}
+export function loadStateForSlice(statePath, sliceId) {
+    if (!fs.existsSync(statePath)) {
+        throw new Error(`Missing .cw/state.json at ${statePath}. Run cw-design approve_design.mjs first.`);
+    }
+    let parsed;
+    try {
+        parsed = JSON.parse(fs.readFileSync(statePath, "utf8"));
+    }
+    catch (error) {
+        const detail = error instanceof Error ? error.message : String(error);
+        throw new Error(`Existing .cw/state.json is malformed JSON (${detail}). Refusing to overwrite.`);
+    }
+    if (typeof parsed !== "object" ||
+        parsed === null ||
+        parsed.schema_version !== 1 ||
+        typeof parsed.slices !== "object" ||
+        parsed.slices === null) {
+        throw new Error("Existing .cw/state.json has an unsupported schema_version or invalid structure. Refusing to overwrite.");
+    }
+    const state = parsed;
+    const slice = state.slices[sliceId];
+    if (!slice || !slice.design?.sha256) {
+        throw new Error(`Slice "${sliceId}" is not approved in .cw/state.json. Run cw-design approve_design.mjs first.`);
+    }
+    return { state, slice };
+}
+export function verifyDesignIntegrity(resolved, slice) {
+    let realDesignPath;
+    try {
+        realDesignPath = fs.realpathSync(resolved.designPath);
+    }
+    catch {
+        throw new Error(`Approved design file is missing: ${slice.design.path}`);
+    }
+    const normalized = realDesignPath.split(path.sep).join("/");
+    const expectedSuffix = `/.cw/slices/${resolved.sliceId}/design.md`;
+    if (!normalized.endsWith(expectedSuffix)) {
+        throw new Error(`Design path escapes slice directory via symlink: ${resolved.designPath} -> ${realDesignPath}`);
+    }
+    const { rawBytes } = readUtf8Strict(realDesignPath, slice.design.path);
+    const actualHash = sha256Hex(rawBytes);
+    if (actualHash !== slice.design.sha256) {
+        throw new Error(`Design drift detected for slice "${resolved.sliceId}": ${slice.design.path} SHA-256 (${actualHash.slice(0, 12)}...) does not match locked approval (${slice.design.sha256.slice(0, 12)}...).\n  - Re-approve the edited design via cw-design (approve_design.mjs --supersede) before building.`);
+    }
+}
+export function writeFileAtomically(targetPath, content) {
+    const dir = path.dirname(targetPath);
+    fs.mkdirSync(dir, { recursive: true });
+    const tmpPath = path.join(dir, `.cw-${path.basename(targetPath)}-${process.pid}-${Date.now()}.tmp`);
+    try {
+        fs.writeFileSync(tmpPath, content, "utf8");
+        fs.renameSync(tmpPath, targetPath);
+    }
+    catch (error) {
+        if (fs.existsSync(tmpPath))
+            fs.rmSync(tmpPath, { force: true });
+        throw error;
+    }
+}
+export function writeStateAtomically(statePath, state) {
+    writeFileAtomically(statePath, `${JSON.stringify(state, null, 2)}\n`);
+}
+function runGit(projectRoot, args) {
+    return execFileSync("git", ["-C", projectRoot, ...args], {
+        encoding: "utf8",
+        stdio: ["ignore", "pipe", "pipe"],
+    }).trim();
+}
+export function readGitInfo(projectRoot) {
+    let head;
+    try {
+        head = runGit(projectRoot, ["rev-parse", "HEAD"]);
+    }
+    catch {
+        throw new Error(`Not a valid Git repository with a commit: ${projectRoot}`);
+    }
+    let branch = null;
+    try {
+        branch = runGit(projectRoot, ["symbolic-ref", "--short", "-q", "HEAD"]) || null;
+    }
+    catch {
+        branch = null;
+    }
+    return { head, branch };
+}
+export function assertNoGitOperationInProgress(projectRoot) {
+    for (const name of GIT_OPERATION_PATHS) {
+        let gitPath;
+        try {
+            gitPath = runGit(projectRoot, ["rev-parse", "--git-path", name]);
+        }
+        catch {
+            continue;
+        }
+        const absolute = path.isAbsolute(gitPath) ? gitPath : path.resolve(projectRoot, gitPath);
+        if (fs.existsSync(absolute)) {
+            throw new Error(`A Git operation (${name}) is in progress. Resolve it before verifying or finishing.`);
+        }
+    }
+}
+export function assertCleanWorkspaceOutsideCw(projectRoot) {
+    let statusOutput;
+    try {
+        statusOutput = runGit(projectRoot, ["status", "--porcelain", "--untracked-files=all"]);
+    }
+    catch {
+        throw new Error(`Failed to inspect Git status for ${projectRoot}`);
+    }
+    const dirty = statusOutput
+        .split(/\r?\n/)
+        .map((line) => line.trimEnd())
+        .filter((line) => line.length >= 4)
+        .map((line) => {
+        const rawPath = line.slice(3).trim();
+        const arrowIdx = rawPath.indexOf(" -> ");
+        return arrowIdx >= 0 ? rawPath.slice(arrowIdx + 4) : rawPath;
+    })
+        .filter((filePath) => {
+        const unquoted = filePath.replace(/^"|"$/g, "");
+        return !unquoted.startsWith(".cw/") && unquoted !== ".cw";
+    });
+    if (dirty.length > 0) {
+        throw new Error(`Workspace has uncommitted changes outside .cw/: ${dirty.slice(0, 5).join(", ")}${dirty.length > 5 ? ` (+${dirty.length - 5} more)` : ""}. Commit or stash changes before verifying or finishing.`);
+    }
+}
+export function deriveChangedFiles(projectRoot, baseCommit, headCommit) {
+    try {
+        const raw = baseCommit && baseCommit !== headCommit
+            ? runGit(projectRoot, ["diff", "--name-only", `${baseCommit}..${headCommit}`])
+            : runGit(projectRoot, ["diff-tree", "--no-commit-id", "--name-only", "-r", headCommit]);
+        return raw
+            .split(/\r?\n/)
+            .map((line) => line.trim())
+            .filter((line) => line.length > 0 && !line.startsWith(".cw/"));
+    }
+    catch {
+        return [];
+    }
+}
