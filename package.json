@@ -17,8 +17,9 @@
     "build:cw-design": "tsc -p tsconfig.cw-design.json",
     "build:cw-build": "tsc -p tsconfig.cw-build.json",
     "build:cw-walkthrough": "tsc -p tsconfig.cw-walkthrough.json",
-    "typecheck": "tsc -p tsconfig.cw-design.json --noEmit && tsc -p tsconfig.cw-build.json --noEmit && tsc -p tsconfig.cw-walkthrough.json --noEmit",
-    "lint:ts": "biome check src/cw-design test/cw-design src/cw-build test/cw-build src/cw-walkthrough test/cw-walkthrough",
+    "build:cw-learn": "tsc -p tsconfig.cw-learn.json",
+    "typecheck": "tsc -p tsconfig.cw-design.json --noEmit && tsc -p tsconfig.cw-build.json --noEmit && tsc -p tsconfig.cw-walkthrough.json --noEmit && tsc -p tsconfig.cw-learn.json --noEmit",
+    "lint:ts": "biome check src/cw-design test/cw-design src/cw-build test/cw-build src/cw-walkthrough test/cw-walkthrough src/cw-learn test/cw-learn",
     "test:ts": "vitest run"
   },
   "devDependencies": {

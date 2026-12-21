@@ -10,10 +10,10 @@ Drive interactive design alignment and drafting in natural language, backed by t
 ## 1. Entry & Context
 
 1. Pick a short kebab-case `<slice-id>` (matching `/^[a-z0-9]+(?:-[a-z0-9]+)*$/`). Drafts live at `.cw/slices/<slice-id>/design.md` and are edited in place across review rounds.
-2. Check for an optional personal design policy file:
-   - If `$CW_PERSONAL_POLICY_DIR` is set, read `$CW_PERSONAL_POLICY_DIR/policies/design.md` if it exists.
-   - Otherwise, read `~/.config/cw/policies/design.md` if it exists.
-   - If no policy file exists, proceed silently with the built-in standard below.
+2. Check for an optional personal design learnings file:
+   - If `$CW_LEARNINGS_DIR` is set, read `$CW_LEARNINGS_DIR/design.md` if it exists.
+   - Otherwise, read `~/.config/cw/learnings/design.md` if it exists.
+   - If no learnings file exists, proceed silently with the built-in standard below.
 3. Read relevant repository context. If material ambiguity or structural forks exist, ask **one short round of clarifying questions** before drafting. If the developer already provided a rough sketch, build directly on it.
 
 ## 2. Design Standard
@@ -75,3 +75,4 @@ node "/path/to/cw-design/scripts/approve_design.mjs" .cw/slices/<slice-id>/desig
 
 - `approve_design.mjs` automatically derives `project` and `slice_id` from the path, re-validates on-disk bytes (capturing any manual edits), computes SHA-256, and atomically writes `.cw/state.json`.
 - If revising an already-approved slice after explicit human approval of the edited draft, pass `--supersede` to bump `design.revision` while preserving downstream `cw-build` fields.
+- *Gentle passive learning hook*: Do not interrupt normal handoffs; only if the developer gave an explicit reusable style/structure correction during this review, add one brief line at the end asking whether to remember it via `cw-learn`.

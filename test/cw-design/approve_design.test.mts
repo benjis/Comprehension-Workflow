@@ -246,10 +246,11 @@ describe("approve_design.mjs (CLI acceptance)", () => {
 });
 
 describe("cw-design standalone skill assets & package contract", () => {
-  it("ships SKILL.md and assets/design-draft.md with required bilingual headings and policy path", () => {
+  it("ships SKILL.md and assets/design-draft.md with required bilingual headings and learnings path", () => {
     const skillMd = fs.readFileSync(path.resolve("skills/cw-design/SKILL.md"), "utf8");
-    expect(skillMd).toContain("~/.config/cw/policies/design.md");
-    expect(skillMd).toContain("CW_PERSONAL_POLICY_DIR");
+    expect(skillMd).toContain("~/.config/cw/learnings/design.md");
+    expect(skillMd).toContain("CW_LEARNINGS_DIR");
+    expect(skillMd).toContain("cw-learn");
     expect(skillMd).toContain("Blast Radius");
     expect(skillMd).toContain("Security & Permissions");
     expect(skillMd).toContain("Migration & Rollback");

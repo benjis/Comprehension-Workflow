@@ -7,11 +7,11 @@ description: Standalone strictly read-only Comprehension Workflow Walkthrough sk
 
 Explain real code like a senior engineer reading a live call stack. **Strictly read-only**: never edit, create, or roll back any source, test, or `.cw/state.json` file in the active workspace. Do **not** run in-place instrumentation, do **not** create `/tmp` worktrees, and do **not** add quizzes.
 
-## 1. Personal Policy (Optional)
+## 1. Personal Learnings (Optional)
 
-Before explaining, check for an optional phase-level policy file:
-- If `$CW_PERSONAL_POLICY_DIR` is set, read `$CW_PERSONAL_POLICY_DIR/policies/walkthrough.md` if it exists.
-- Otherwise, read `~/.config/cw/policies/walkthrough.md` if it exists.
+Before explaining, check for an optional phase-level learnings file:
+- If `$CW_LEARNINGS_DIR` is set, read `$CW_LEARNINGS_DIR/walkthrough.md` if it exists.
+- Otherwise, read `~/.config/cw/learnings/walkthrough.md` if it exists.
 - If missing, proceed silently with the L1 + L2 standard below.
 
 ## 2. Dual-Mode Routing
@@ -53,3 +53,4 @@ When the developer asks to `Step Into` a target (or requests deep detail):
 - Ground every claim in actually read source lines and real test data. Explicitly flag any unread callee or missing context instead of guessing.
 - Distinguish pasted user snippets from repository files read directly.
 - **Chat-first, opt-in export only**: Reply directly in chat. **Never** write `walkthrough.md` (or any Markdown file) to disk unless the developer explicitly asks to export it.
+- *Gentle passive learning hook*: Do not interrupt normal walkthroughs; only if the developer gave an explicit reusable explanation-style preference, add one brief line at the end asking whether to remember it via `cw-learn`.

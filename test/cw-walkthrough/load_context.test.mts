@@ -212,7 +212,7 @@ describe("load_context.mjs (CLI acceptance)", () => {
 });
 
 describe("cw-walkthrough standalone skill contract & read-only guarantee", () => {
-  it("ships SKILL.md covering dual mode, L1 Execution Spine, L2 // ↳, counterfactuals, drift git show, read-only rules, and policy path", () => {
+  it("ships SKILL.md covering dual mode, L1 Execution Spine, L2 // ↳, counterfactuals, drift git show, read-only rules, and learnings path", () => {
     const skillMd = fs.readFileSync(path.resolve("skills/cw-walkthrough/SKILL.md"), "utf8");
     expect(skillMd).toContain("load_context.mjs");
     expect(skillMd).toContain("Execution Spine");
@@ -220,8 +220,9 @@ describe("cw-walkthrough standalone skill contract & read-only guarantee", () =>
     expect(skillMd).toContain("Step Into");
     expect(skillMd).toContain("git show");
     expect(skillMd).toContain("drifted");
-    expect(skillMd).toContain("~/.config/cw/policies/walkthrough.md");
-    expect(skillMd).toContain("CW_PERSONAL_POLICY_DIR");
+    expect(skillMd).toContain("~/.config/cw/learnings/walkthrough.md");
+    expect(skillMd).toContain("CW_LEARNINGS_DIR");
+    expect(skillMd).toContain("cw-learn");
     expect(skillMd).toMatch(/read-only|只读/i);
     expect(skillMd).toMatch(/walkthrough\.md/);
   });

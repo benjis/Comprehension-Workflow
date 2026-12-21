@@ -1,0 +1,13 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "strict": true,
+    "rootDir": "src/cw-learn",
+    "outDir": "skills/cw-learn/scripts",
+    "skipLibCheck": true,
+    "noEmitOnError": true
+  },
+  "include": ["src/cw-learn/**/*.mts"]
+}
