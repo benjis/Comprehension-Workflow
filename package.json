@@ -14,13 +14,15 @@
   ],
   "main": "./lib/index.js",
   "scripts": {
+    "build": "npm run build:cw-design && npm run build:cw-build && npm run build:cw-walkthrough && npm run build:cw-learn",
     "build:cw-design": "tsc -p tsconfig.cw-design.json",
     "build:cw-build": "tsc -p tsconfig.cw-build.json",
     "build:cw-walkthrough": "tsc -p tsconfig.cw-walkthrough.json",
     "build:cw-learn": "tsc -p tsconfig.cw-learn.json",
     "typecheck": "tsc -p tsconfig.cw-design.json --noEmit && tsc -p tsconfig.cw-build.json --noEmit && tsc -p tsconfig.cw-walkthrough.json --noEmit && tsc -p tsconfig.cw-learn.json --noEmit",
-    "lint:ts": "biome check src/cw-design test/cw-design src/cw-build test/cw-build src/cw-walkthrough test/cw-walkthrough src/cw-learn test/cw-learn",
-    "test:ts": "vitest run"
+    "lint:ts": "biome check src/cw-design test/cw-design src/cw-build test/cw-build src/cw-walkthrough test/cw-walkthrough src/cw-learn test/cw-learn test/dsh",
+    "test:ts": "vitest run",
+    "check": "npm run build && npm run typecheck && npm run lint:ts && npm run test:ts"
   },
   "devDependencies": {
     "@biomejs/biome": "^1.9.4",
@@ -34,7 +36,7 @@
     "skills",
     "README.md",
     "README.zh-CN.md",
-    "LICENSE"
+    "LICENSE.md"
   ],
   "dsh": {
     "bundle": {

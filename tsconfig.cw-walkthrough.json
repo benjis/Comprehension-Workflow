@@ -1,13 +1,8 @@
 {
+  "extends": "./tsconfig.base.json",
   "compilerOptions": {
-    "target": "ES2022",
-    "module": "NodeNext",
-    "moduleResolution": "NodeNext",
-    "strict": true,
     "rootDir": "src/cw-walkthrough",
-    "outDir": "skills/cw-walkthrough/scripts",
-    "skipLibCheck": true,
-    "noEmitOnError": true
+    "outDir": "skills/cw-walkthrough/scripts"
   },
   "include": ["src/cw-walkthrough/**/*.mts"]
 }

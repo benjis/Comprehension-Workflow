@@ -1,13 +1,8 @@
 {
+  "extends": "./tsconfig.base.json",
   "compilerOptions": {
-    "target": "ES2022",
-    "module": "NodeNext",
-    "moduleResolution": "NodeNext",
-    "strict": true,
     "rootDir": "src/cw-build",
-    "outDir": "skills/cw-build/scripts",
-    "skipLibCheck": true,
-    "noEmitOnError": true
+    "outDir": "skills/cw-build/scripts"
   },
   "include": ["src/cw-build/**/*.mts"]
 }
