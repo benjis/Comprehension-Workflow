@@ -4,6 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { assertCleanWorkspaceOutsideCw } from "../../src/cw-build/state.mts";
 import { validateBuildDesignMarkdown } from "../../src/cw-build/verify_build_design.mts";
 
 const VERIFY_SCRIPT = path.resolve("skills/cw-build/scripts/verify_build_design.mjs");
@@ -342,6 +343,24 @@ describe("verify_build_design.mjs (CLI acceptance)", () => {
     );
     expect(tampered.status).toBe(1);
     expect(tampered.stderr).toMatch(/SHA-256|drift/i);
+  });
+
+  it("ignores unstaged modifications to tracked .cw/state.json (leading space in porcelain output)", () => {
+    const { projectRoot, statePath } = setupRepoWithCommit();
+
+    // Track .cw/state.json, then modify it without staging so porcelain starts with " M .cw/state.json"
+    execFileSync("git", ["add", ".cw/state.json"], { cwd: projectRoot, stdio: "ignore" });
+    execFileSync("git", ["commit", "-m", "track state"], { cwd: projectRoot, stdio: "ignore" });
+    const state = JSON.parse(fs.readFileSync(statePath, "utf8"));
+    state.slices["rate-limiter"].note = "unstaged edit";
+    fs.writeFileSync(statePath, `${JSON.stringify(state, null, 2)}\n`, "utf8");
+
+    const porcelain = execFileSync("git", ["status", "--porcelain", "--untracked-files=all"], {
+      cwd: projectRoot,
+      encoding: "utf8",
+    });
+    expect(porcelain.startsWith(" M .cw/state.json")).toBe(true);
+    expect(() => assertCleanWorkspaceOutsideCw(projectRoot)).not.toThrow();
   });
 
   it("rejects missing --test or invalid --tested/--gaps values", () => {

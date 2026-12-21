@@ -216,11 +216,15 @@ export function writeStateAtomically(statePath: string, state: StateFile): void 
   writeFileAtomically(statePath, `${JSON.stringify(state, null, 2)}\n`);
 }
 
-function runGit(projectRoot: string, args: string[]): string {
+function runGitRaw(projectRoot: string, args: string[]): string {
   return execFileSync("git", ["-C", projectRoot, ...args], {
     encoding: "utf8",
     stdio: ["ignore", "pipe", "pipe"],
-  }).trim();
+  });
+}
+
+function runGit(projectRoot: string, args: string[]): string {
+  return runGitRaw(projectRoot, args).trim();
 }
 
 export function readGitInfo(projectRoot: string): { head: string; branch: string | null } {
@@ -261,7 +265,8 @@ export function assertNoGitOperationInProgress(projectRoot: string): void {
 export function assertCleanWorkspaceOutsideCw(projectRoot: string): void {
   let statusOutput: string;
   try {
-    statusOutput = runGit(projectRoot, ["status", "--porcelain", "--untracked-files=all"]);
+    // Preserve leading status column space (e.g. " M .cw/state.json") so slice(3) stays aligned.
+    statusOutput = runGitRaw(projectRoot, ["status", "--porcelain", "--untracked-files=all"]);
   } catch {
     throw new Error(`Failed to inspect Git status for ${projectRoot}`);
   }

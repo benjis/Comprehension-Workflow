@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.7.0-dev1]
+
+### Clean-Slate TypeScript / Node.js Architecture (4 Standalone Zero-Dependency Skills)
+- **Four standalone skills (`skills/cw-{design,build,walkthrough,learn}/`)**: Replaced the monolithic Ruby-orchestrated `cw` command with four natural-language-driven skills backed by thin, zero-runtime-dependency Node.js (`.mjs`) gate scripts compiled from TypeScript (`src/cw-*/*.mts`, Node.js 18+ only):
+  - **`cw-design`**: Bilingual, de-jargonized 5-section design drafts (with mandatory `Blast Radius` and collapsed `<details>Agent Guardrails</details>`), single mutable draft (`.cw/slices/<id>/design.md`), and deterministic `validate_draft.mjs` + `approve_design.mjs` (SHA-256 locking & `--supersede`).
+  - **`cw-build`**: Natural-language autopilot covering Behavioral Contract extraction, dual-layer TDD (Acceptance + public-interface Unit Tests), autonomous micro-decisions, 2-round diagnostic repair, diff-first independent verification (with optional `CW_VERIFIER_CMD` cross-model hook), upgraded `build-design.md` (human status table + folded `Machine-Verified Evidence`), and 3 thin gates (`start_build.mjs`, `verify_build_design.mjs`, `finish_build.mjs`) with strict `HEAD` binding and `.cw/` dirty-tree exemption.
+  - **`cw-walkthrough`**: 100% strictly read-only walkthroughs (zero workspace edits, zero instrumentation/rollbacks, zero quiz) featuring dual-mode routing (CW Slice via `load_context.mjs` + any file/method/commit/diff), L1 cross-file Execution Spine, and L2 real source with `// ↳` inline data-shape annotations and counterfactual notes.
+  - **`cw-learn`**: Personal preference evolution with 5-level conflict priority, immutable skeleton guardrails, 5 anti-bloat operations (`add`, `clarify`, `replace`, `consolidate`, `retire`), explicit human Diff approval, and `learning_store.mjs` (`read` + optimistic-concurrency `apply --before-sha256`).
+- **Removed legacy Ruby runtime & scripts**: Deleted `skills/cw/`, `spec/`, `bin/`, `scripts/`, `Gemfile`, `Gemfile.lock`, `.rubocop.yml`, and `VERSION`. Updated `lib/index.js` (DSH plugin) to mount all 4 skills with zero Ruby checks, consolidated `tsconfig.base.json`, and migrated GitHub Actions CI to pure Node.js (`20` / `22`) running `build`, `git diff --exit-code skills/`, `typecheck`, Biome `lint:ts`, and Vitest (`test:ts`).
+
+### Breaking Changes
+- **State & artifact directory**: Replaced `.comprehension-workflow/implementation-slices/` with `.cw/state.json` + `.cw/slices/<slice-id>/{design,build-design}.md`. Legacy v0.6.x slices are not migrated.
+- **Personal learnings path**: Replaced `~/.config/comprehension-workflow/policies/` and `CW_PERSONAL_POLICY_DIR` (including language-specific subdirs) with 3 flat phase files at `~/.config/cw/learnings/{design,build,walkthrough}.md` (overridable via `CW_LEARNINGS_DIR`).
+- **Command surface**: Removed the monolithic `/cw` router in favor of invoking the 4 standalone skills (`cw-design`, `cw-build`, `cw-walkthrough`, `cw-learn`) directly.
+
 ## 0.6.5-dev1
 
 ### Single-Source `skills/cw/` & Simplified Command Surface

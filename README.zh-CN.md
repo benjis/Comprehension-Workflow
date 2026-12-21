@@ -2,209 +2,120 @@
 
 [English](README.md) · **简体中文**
 
-**跟上 AI 的开发速度，同时牢牢掌控你的代码库。**
+**一套为工程师打造的、以“人类可理解性（Comprehension）”为第一原则的 AI 编码工作流。**
 
-AI Agent 五分钟就能写出上千行代码——但你可能要花两个小时去弄清楚：它到底改了什么、偷偷做了哪些假设、这些测试到底有没有测到核心逻辑。
+AI 编码代理可以在几分钟内生成上千行代码，却可能让你花几小时去弄清它到底改了什么、为什么这么改、它偷偷做了哪些假设、以及生成的测试到底有没有测到点子上，生成的代码是如何工作的。
 
-**Comprehension Workflow（CW）** 用一套轻量的工程流程解决这个问题：动手写代码前，先让 AI 给你一页短而清楚的设计稿；你点头后，它再去独立分支上实现、写测试，并由另一个独立的 AI 验证；最后你可以像打断点调试一样，一步步看懂它到底改了什么。**整个过程你只需要点两次头：开工前批设计，验收后看结果。**
+**Comprehension Workflow (CW)** 用 **4 个独立、零运行时依赖的技能 Skill**（`cw-design`、`cw-build`、`cw-walkthrough`、`cw-learn`）解决这个痛点。它始终把可理解性放在第一位，只专注打通**设计（Design） → 实现（Build） → 导读（Walkthrough） + 学习（Learn）** 的小闭环，不强行打包需求发现或项目管理等相关技能和工作流，让现有工作流越用越贴合你的工程和设计习惯。
 
----
-
-## 30 秒上手
-
-**环境要求：** Git 与 Ruby 3.3+（只用标准库，**零外部 Gem 依赖**）。如果通过 `npx skills add` 安装，还需要 Node.js 22.20+，搭配任意支持 Skill/插件的 Coding Agent（Codex、Claude Code、OpenCode 或 DeepSeek Harness）。
-
-<details>
-<summary>缺少 Ruby 3.3+？（1 分钟配置）</summary>
-
-- **macOS（Homebrew）**：`brew install ruby`（安装后确保 Homebrew 的 Ruby 在 `PATH` 前列）
-- **macOS / Linux / WSL（[mise](https://mise.jdx.dev/)）**：`mise use -g ruby@3.3`
-- **验证**：运行 `ruby -v`，确认输出 `ruby 3.3.x` 或更高版本
-
-</details>
-
-### 安装
-
-```bash
-npx skills add benjis/Comprehension-Workflow --skill cw
-```
-
-<details>
-<summary>更多安装方式（全局安装、指定 Agent、锁定版本、DeepSeek Harness）</summary>
-
-- **全局安装**（所有项目通用）：`npx skills add benjis/Comprehension-Workflow --skill cw --global`
-- **指定 Agent**（如 `codex`、`claude-code`、`opencode`）：`npx skills add benjis/Comprehension-Workflow --skill cw --agent codex`
-- **锁定发布版本**：`npx skills add benjis/Comprehension-Workflow@v0.6.5 --skill cw`
-- **本地仓库安装**：`npx skills add /path/to/Comprehension-Workflow --skill cw`
-- **DeepSeek Harness（DSH）**：
-  - CLI：`dsh plugin add dsh-comprehension-workflow`
-  - 桌面端：**Settings → Plugins → Add plugin** → 输入 `dsh-comprehension-workflow`
-
-</details>
-
-### 马上试试
-
-开启新的 Agent 会话，选一个入口直接运行：
-
-```text
-# 零准备成本：在任意仓库里直接看懂一段代码
-$cw walkthrough PaymentProcessor#process
-$cw walkthrough staged diff
-
-# 或者完整交付一个小功能
-$cw design 实现幂等退款
-```
-
-*（Codex 用 `$cw`，Claude Code 用 `/cw`，OpenCode 用 `@cw`，DSH 或其他 Agent 直接输入 `cw ...` 即可。运行 `cw version` 可查看当前版本。）*
+**前置条件：** Git 与 **Node.js 18+**（零运行时第三方依赖）。
 
 ---
 
-## 工作流程
+## 工作流闭环
 
 ```mermaid
-flowchart TD
-    design["设计"] --> design_review{"1. 人工批设计"}
-    design_review -->|提意见| design
-    design_review -->|批准| requirement_extraction
-
-    subgraph autonomous["批准后自动执行"]
-        requirement_extraction["拆解需求"] --> test_preparation["准备验收测试"]
-        test_preparation --> implementation["TDD 实现"]
-        implementation --> verification["独立验证"]
-    end
-
-    verification -->|修复| implementation
-    verification -->|设计有问题| design
-    verification -->|通过| verified_review{"2. 人工看结果"}
-    verified_review -.-> walkthrough["断点式导读（可选）"]
-    walkthrough -.->|返回| verified_review
-    verified_review -->|继续打磨| implementation
-    verified_review -->|完成| complete(["已完成"])
-
-    design_review -.-> learning["cw learn（可选）"]
-    verified_review -.-> learning
-    walkthrough -.-> learning
+flowchart LR
+    design["cw-design<br/>对齐 1.5 屏清晰设计"] --> build["cw-build<br/>自治 TDD 与<br/>独立对抗验证"]
+    build --> walkthrough["cw-walkthrough<br/>纯只读分层<br/>代码导读"]
+    design -.-> learn["cw-learn<br/>沉淀你的个人<br/>工程审美与偏好"]
+    build -.-> learn
+    walkthrough -.-> learn
 ```
 
-1. **先对齐设计。** Agent 写一份简短的 Markdown 设计稿（`v1.md`）。你可以直接改文件、提意见（多轮修改自动附精确 `diff`），或者回复 `Approve` 锁定需求。
-2. **自动实现与验证。** 批准后你不用插手：Agent 自动拆需求、先写测试、在独立分支上按 TDD 写代码，再交给另一个独立的验证器对照设计稿和真实测试日志逐项核查。
-3. **带完整证据审阅。** 验证通过后，CW 会自动生成一份最终设计文档（`build-design.md`），写明对应哪个 Commit、和原设计相比改了什么、每条需求有没有测试覆盖。
-4. **看懂、打磨、记偏好或归档。** 你可以用 `cw walkthrough` 看懂核心改动，用 `cw implement` 继续打磨（改完会自动重验），用 `cw learn` 记住你的偏好，或者回复 `Finish` 完成（可选择把 `build-design.md` 导出到 `docs/designs/<slice-id>.md` 随 PR 提交）。
+### 1. `cw-design` — 评审一页清晰设计，权衡真正对人类有意义的设计取舍
+告别走过场式的冗长的设计审查流程。生成一份给人和AI都可用的设计稿。
+- **默认 1.5 屏可读**：聚焦在真正对人类有意义的必读的核心决策（`目标与范围`、`用法`、`架构与数据` 含明确 `影响范围`、`规则与边界情况`、`假设与权衡`）。
+- **交给AI的信息自动折叠**：并非一切设计细节都需要给人类来审核，例如：非目标、防御性测试清单、可逆局部实现等，AI做的更好的细节可折叠进 `<details>Agent Guardrails</details>`。 这样评审时不占用人类阅读空间，实现时AI依然严格执行约束。
+- **随时修改设计稿或提供设计反馈**：批准前你可以随时在编辑器里直接修改AI生成的设计稿，也可给出修改建议（Feedback），让它自行修改。
+
+<!-- TODO: 在此处补充 design.md 真实渲染截图 -->
+
+### 2. `cw-build` — 放手跑 TDD + 可选跨模型对抗式审查
+设计一旦对齐，剩下的脏活累活交给AI代理自动推进完成。
+- **契约驱动的双层 TDD**：自动编写端到端 Acceptance Tests 与公共接口 Unit Tests，遇到微小实现细节自主合理拍板并留痕，不频繁打断你。
+- **独立 Diff-First 验证（支持跨模型对抗审查）**：测试全绿后，由一个全新的只读验证器逐行审查 `git diff`，专抓**测试作弊**、**范围蔓延**和**静默退化**。默认调用宿主全新只读 sub-agent，你也可以通过环境变量 `CW_VERIFIER_CMD` 接入**外部无头 CLI（如另一个不同的模型）**，实现真正的跨模型交叉审查。
+- **清晰的 `build-design.md`**：实现阶段最终交付一份如实反映最终编码实现的设计文档。一眼看清与原批准设计稿的偏差和需求覆盖表，以及审查细节。
+
+<!-- TODO: 在此处补充 build-design.md 真实渲染截图 -->
+
+### 3. `cw-walkthrough` — 补齐缺失的实现阶段细节
+既然实现阶段是黑盒，我们需要在它结束后快速补齐缺失的心智模型，让你有底气开 PR，而不是盲目盖章。
+- **先看全局脉络**：默认用 1–1.5 屏的调用关系图，把业务需求、跨文件/跨类的协作流程，以及构建过程中的意外改动穿成一条线。
+- **再按需看核心代码**：对拿不准的函数随时展开，直接看真实源码——行内会用 `// ↳` 注释代入真实测试数据，一步步标出数据怎么变化，并顺手点出关键防御代码“删掉会出什么问题”。
+- **不改你一行代码，随处可用**：全程绝对只读。既能在 CW 流程末尾使用，也能在任何仓库里零配置直接导读**陌生文件、历史 Commit 或 PR Diff**。
+
+<!-- TODO: 在此处补充全局脉络 + 行内 // ↳ 代码导读真实截图 -->
+
+### 4. `cw-learn` — 让工作流越用越懂你
+把你的个人工程审美和审查标准沉淀下来，跨项目复用。
+- **纯 Markdown，完全归你所有**：按阶段保存在 `~/.config/cw/learnings/{design,build,walkthrough}.md`（例如“写代码时可读性高于社区惯用简写”、“设计阶段把安全相关约束放到可见正文”）。
+- **越用越精简，绝不偷偷修改**：不会把某个项目的临时需求混进你的个人习惯里，并会自动合并重复条目、清理过时规则；每次更新前都会先给你看改动对比，你明确同意后才保存。
 
 ---
 
-## 为什么好用
+## 安装方式
 
-### 1. 设计稿一页半看完，验收后自动出最终版文档
-- **不写长篇大论。** 每份设计稿都控制在大约一页半，只把最需要你拍板的 4 件事放在明面上：要做什么、怎么用、有哪些硬规则、做了哪些假设和取舍。
-- **你可以不看，AI 不能不守。** 不需要你操心的细节（比如“不做什么”、防御性测试清单、可逆的小实现选择）全部折叠在 `<details>` 里。审阅时可以跳过，但 AI 实现时必须遵守。
-- **自动产出最终设计文档。** 每次验证通过后，CW 都会重读真实代码生成 `build-design.md`——标出最终 Commit、与原设计的差异（即使没偏差也会明确写明），以及每条需求对应的测试覆盖情况。`Finish` 时可以把这份文档导出到 `docs/designs/<slice-id>.md` 入库，而 `.comprehension-workflow/` 里的过程日志依然留在本地不进 Git。
+### 方式一：DeepSeek Harness (DSH) 插件
+自动安装并挂载全部 4 个独立 Skill：
+- **CLI：** `dsh plugin add dsh-comprehension-workflow`
+- **桌面端：** **Settings → Plugins → Add plugin** → `dsh-comprehension-workflow`
 
-### 2. 让第二个 AI 检查第一个 AI 的活
-- **验收测试 + 公开接口单元测试。** 端到端测试守住功能契约；每个新增的业务逻辑类都要配独立的单元测试，而且只测公开方法，方便以后重构。
-- **打破“自己写、自己测、自己宣布通过”。** 独立验证器直接对照锁定的设计稿、真实 Commit 和测试日志核查。只有验证通过的结果，才会交到你手上。
+### 方式二：Skills CLI (`npx skills add`)
+适用于 Claude Code、Antigravity、Codex、OpenCode 等支持 Agent Skills 的宿主：
 
-### 3. 像打断点一样看懂代码（`cw walkthrough`）
-- **对话里直接讲，一屏左右看完。** 不会逐行翻译代码，也不会往仓库里乱写文档。`cw walkthrough <目标>` 会挑出 3–5 个关键位置，用一张表展示数据怎么一步步变化，给出 15–30 行带行内注释的核心代码片段，最后附 2–3 个可以继续追问的点。
-- **尽量用真实运行数据说话。** 只要仓库里有可跑的测试，CW 会静默借壳跑一条代表性测试采集真实数据，结束后自动把工作区完全回滚。实在跑不了测试时，会在开头明明白白告诉你“这是纯静态分析”，不会拿猜测冒充实测。详见[源码导读指南](skills/cw/references/walkthrough/walkthrough.md)。
+```bash
+npx skills add benjis/Comprehension-Workflow --skill cw-design cw-build cw-walkthrough cw-learn
+```
 
-### 4. 越用越懂你的偏好（`cw learn`）
-- **纯 Markdown，看得懂也改得了。** 你的偏好保存在 `~/.config/comprehension-workflow/`（也可用 `CW_PERSONAL_POLICY_DIR` 自定义），随时可以自己打开编辑。
-- **说一句就能沉淀。** 审阅或看代码时，发现值得下次继续遵守的习惯，一句 `cw learn` 就能生成带精确 `diff -u` 的修改提案。只有你明确确认后才会写入，下一个功能自动生效。详见[策略指南](skills/cw/references/personal-comprehension-policy.md)。
+### 方式三：直接复制（任意 Agent Harness）
+克隆本仓库后，将 `skills/cw-{design,build,walkthrough,learn}` 复制到对应宿主的 Skills 目录（如 `.agents/skills/`、`.claude/skills/` 或 `~/.agents/skills/`）。每个 Skill 均为自包含目录，目标项目无需执行 `npm install`。
 
 ---
 
-## 实战案例
+## 适用场景
 
-以下是用 CW 在 [Comprehension-Code](https://github.com/benjis/Comprehension-Code) 中完成 **Ticket 06（双语 Onboarding）** 的真实过程：
+CW 专注把**范围清晰的功能切片**转化为**经过独立验证、易于人类理解的工程实现**。
 
-1. **设计对齐（你来把关）：**
-   > **你：** `$cw design Add bilingual (en/zh) onboarding support and fix multi-line code indentation`  
-   > **CW：** 写出 `versions/v1/v1.md`，停下来等你审核。  
-   > **你：** `Feedback: 在 Usage 里补一个终端实际渲染示例，另外把 OnboardCommand#initialize 的参数控制在 5 个以内。`  
-   > **CW：** 修订成 `v2.md`，并列出精确 diff。  
-   > **你（可选）：** `$cw learn CLI 切片的设计稿必须在 Usage 中给出具体的终端渲染示例。`  
-   > **你：** `Approve`
-
-2. **实现与验证（自动完成）：**
-   CW 拆解需求（`BR-001`–`BR-010`）、先写验收测试和单元测试、在独立分支按 TDD 实现并提交，再交给独立验证器核查。验证通过后，自动生成最终设计文档 `build-design.md`，停下来等你验收。
-
-3. **看懂、打磨、沉淀或完成（你来拍板）：**
-   - **看代码：** 运行 `$cw walkthrough OnboardCommand#call`，直接顺着关键断点看懂逻辑。
-   - **打磨细节：** 运行 `$cw implement 将语言文件重命名为 ruby_v1_zh.yml`，改完自动重跑独立验证。
-   - **沉淀偏好：** 用 `$cw learn` 记住你的阅读习惯（下图是早期 `v0.6.1` 用 `cw learn` 定制行内注释的效果，该风格后来已成为内置默认）：
-
-   ![cw learn 学习前后的源码导读对比](images/walkthrough-before-after.png)
-
-   - **归档完成：** 满意后回复 `Finish`（可同时把 `build-design.md` 导出到 `docs/designs/`）。
+- **最适合**：可以在一次评审内对齐、交付并完全理解的独立功能切片。
+- **不必走全流程**：1–2 行小改动直接改即可；超大跨模块需求建议先拆成独立切片。
+- **随时独立使用 `cw-walkthrough`**：零配置快速读懂陌生模块、PR Diff 或历史 Commit。
 
 ---
 
-## 什么时候适合用 CW
+## 配置与本地目录
 
-CW 专注把**范围清楚的小功能**做成**好理解、有验证的代码**，不替代你平时的需求讨论或拆任务。
-
-- **最适合**：边界清楚、一次能完整看完并拍板的小功能。
-- **没必要走全流程**：改一两行的小修小补直接改；特别大的需求先拆成几个小切片。
-
----
-
-## 命令速查
-
-| 命令 | 用途 |
+| 路径 / 环境变量 | 用途 |
 | --- | --- |
-| `cw` / `cw status` | 查看当前进度、可用操作、测试证据与 `build_design` 状态。 |
-| `cw design [目标]` | 开启新功能，或继续起草、修改、审核当前设计稿。 |
-| `cw implement [改进内容]` | 继续自动实现/验证，或对已验证代码做打磨并重跑验证。 |
-| `cw walkthrough [目标]` | 断点式代码导读（支持当前功能、文件、方法、Commit 或 Diff）。 |
-| `cw learn <反馈>` | 把你的偏好变成带精确 diff 的策略更新提案。 |
-| `cw policy [阶段]` | 查看当前生效的偏好文件与规则。 |
-| `cw policy init` | 初始化默认个人偏好目录和示例文件。 |
-| `cw version` | 查看当前安装的 CW 版本号。 |
-
-底层 Ruby CLI 用法见[交互指南](skills/cw/references/interaction.md)。
+| `.cw/` | 当前仓库的工作区状态目录，存放 `design.md` 与 `build-design.md`（建议将 `/.cw/` 加入 `.gitignore`）。 |
+| `~/.config/cw/learnings/` | 个人偏好目录，存放 `design.md`、`build.md`、`walkthrough.md`（可通过 `CW_LEARNINGS_DIR` 覆盖）。 |
+| `CW_VERIFIER_CMD` | 可选外部无头 CLI 命令，用于在 `cw-build` 中启用跨模型只读对抗审查。 |
 
 ---
 
-## 配套项目：Comprehension-Code
+## 开发与验证
 
-希望 AI 从第一行代码就按你喜欢的 Ruby 风格写？可以配合 **[Comprehension-Code](https://github.com/benjis/Comprehension-Code)**——做几道简短的风格二选题，就能生成可读性策略和 Linter 配置，直接放进 CW 的策略目录。
-
----
-
-## 开发与打包
-
-在独立测试项目里试用你的本地改动（含未提交变更）：
+4 个 Skill 全部使用 TypeScript（`src/cw-*/*.mts`）编写，编译为零运行时依赖的 ESM（`skills/cw-*/scripts/*.mjs`），配合 Biome 与 Vitest 保障质量：
 
 ```bash
-bin/dev-install ~/Sources/example-project
-cat ~/Sources/example-project/.agents/skills/cw-dev/DEV-BUILD
-bin/dev-uninstall ~/Sources/example-project
+npm ci
+npm run check   # build -> typecheck -> biome lint -> vitest
 ```
-
-同步 `VERSION`、`CHANGELOG.md` 与 `SHA256SUMS`，并校验单源 `skills/cw/` 发布包：
-
-```bash
-ruby bin/release --build
-ruby bin/release --check
-```
-
-工作流过程文件保存在目标项目的 `.comprehension-workflow/` 下（默认 Git 忽略）。
 
 ---
 
-## 相关研究与背景
+## 相关研究
 
-CW 来自日常工程实践，不是论文复现项目。但做着做着，发现里面很多思路和 2026 年的几篇 AI 编程研究不谋而合，也有一些地方刻意选了更实用的做法：
+CW 源自日常工程实践，其核心思路与 2026 年多项 AI 辅助软件工程研究不谋而合：
 
-| CW 做法 | 相关研究（2026） | 一句话异同 |
+| CW 实践 | 相关研究（2026） | 关联点 |
 | --- | --- | --- |
-| **一页半设计稿、折叠细节、强制生成 `build-design.md`** | • Tavantzis 等，[*Cognitive Debt in the GenAI Era*](https://arxiv.org/abs/2610.37888)（`arXiv:2610.37888`）<br>• Mitchell 等，[*AI Agents Push Humans Out of the Loop*](https://arxiv.org/abs/2608.23642)（`arXiv:2608.23642`） | 用小切片、理解门禁和分层信息展示，减轻“代码跑通了但人看不懂”的认知负债，避免审核流于形式。 |
-| **SHA-256 锁定设计稿 + 独立验证器硬门禁** | • Cannavale 等，[*Specification-Driven Governance for Fairness-by-Design in Agentic Software Engineering*](https://arxiv.org/abs/2611.03231)（`arXiv:2611.03231`） | 论文指出“写了规约不等于 AI 会自动遵守”；CW 直接在流程上卡死——没有独立验证通过和最新 `build-design.md` 就不能完成归档。 |
-| **借壳真实测试采集运行数据来做导读** | • Vineis 等，[*Explaining AI Agents Through Execution Traces*](https://arxiv.org/abs/2609.06063)（`arXiv:2609.06063`） | 同样靠真实执行记录防止瞎编；CW 把对象从 Agent 日志延伸到了**你的业务代码本身**，用完自动回滚仓库。 |
-| **须经人工批准的 `cw learn` 策略沉淀** | • Yan 等，[*From Watching to Steering (VibeTrace)*](https://arxiv.org/abs/2611.04466)（`arXiv:2611.04466`） | 都是“观察 → 干预 → 改进”的循环，但 CW 不让 AI 偷偷改规则，必须先把 `diff -u` 给你看、点头后才写入。 |
+| **1.5 屏设计稿与 `build-design.md`** | • Tavantzis 等，[*Cognitive Debt in the GenAI Era*](https://arxiv.org/abs/2610.37888)<br>• Mitchell 等，[*AI Agents Push Humans Out of the Loop*](https://arxiv.org/abs/2608.23642) | 用可控切片与渐进披露对抗“认知债”与走过场式评审。 |
+| **Diff-First 独立验证** | • Cannavale 等，[*Specification-Driven Governance for Fairness-by-Design in Agentic Software Engineering*](https://arxiv.org/abs/2611.03231) | 保障规范可追溯性，在签收前拦截测试作弊与范围蔓延。 |
+| **纯只读分层导读** | • Vineis 等，[*Explaining AI Agents Through Execution Traces*](https://arxiv.org/abs/2609.06063) | 立足真实源码与真实测试数据变形，同时保持工作区零污染。 |
+| **人工授权的 `cw-learn`** | • Yan 等，[*From Watching to Steering (VibeTrace)*](https://arxiv.org/abs/2611.04466) | 形成观察 → 纠偏 → 沉淀闭环，同时保证每次写入均经人类明确确认。 |
 
 ## 反馈与开源协议
 
-欢迎在 [GitHub Issues](https://github.com/benjis/Comprehension-Workflow/issues) 提建议和问题。  
-本项目基于 [MIT License](LICENSE.md) 开源。
+欢迎通过 [GitHub Issues](https://github.com/benjis/Comprehension-Workflow/issues) 提交问题与建议。  
+基于 [MIT License](LICENSE.md) 开源。

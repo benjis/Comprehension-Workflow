@@ -1,6 +1,6 @@
 {
   "name": "dsh-comprehension-workflow",
-  "version": "0.6.5-dev1",
+  "version": "0.7.0-dev1",
   "description": "A structured, self-improving AI coding workflow built for human comprehension: design-first slices, layered TDD, independent verification, and walkthroughs.",
   "license": "MIT",
   "keywords": [
@@ -20,9 +20,11 @@
     "build:cw-walkthrough": "tsc -p tsconfig.cw-walkthrough.json",
     "build:cw-learn": "tsc -p tsconfig.cw-learn.json",
     "typecheck": "tsc -p tsconfig.cw-design.json --noEmit && tsc -p tsconfig.cw-build.json --noEmit && tsc -p tsconfig.cw-walkthrough.json --noEmit && tsc -p tsconfig.cw-learn.json --noEmit",
-    "lint:ts": "biome check src/cw-design test/cw-design src/cw-build test/cw-build src/cw-walkthrough test/cw-walkthrough src/cw-learn test/cw-learn test/dsh",
+    "lint:ts": "biome check src/cw-design test/cw-design src/cw-build test/cw-build src/cw-walkthrough test/cw-walkthrough src/cw-learn test/cw-learn test/dsh test/scripts",
     "test:ts": "vitest run",
-    "check": "npm run build && npm run typecheck && npm run lint:ts && npm run test:ts"
+    "check": "npm run build && npm run typecheck && npm run lint:ts && npm run test:ts",
+    "dev:install": "node scripts/dev-install.mjs",
+    "dev:uninstall": "node scripts/dev-uninstall.mjs"
   },
   "devDependencies": {
     "@biomejs/biome": "^1.9.4",

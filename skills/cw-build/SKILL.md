@@ -27,6 +27,8 @@ Drive implementation and independent verification in natural language, backed by
    - Write executable **Acceptance Tests** covering the behavioral contract from the outer public entry point first, and confirm they fail for the expected reason (RED).
    - For every newly created or split behavioral class/module, write isolated **Unit Tests** exercising its **public** interface (happy paths, boundaries, error branches — never couple to private internals).
    - Implement the smallest clean change to make tests pass (GREEN), then refactor while keeping tests green.
+   - **Code Comprehension Baseline**: Optimize for first-read clarity over cleverness or brevity. Prefer flat, explicit control flow, self-explanatory names, and simple duplication over premature abstraction. Write comments only for external *why* or *gotcha* context—never narrate what the code already says.
+
 3. **Autonomous Micro-Decisions (Rulings, Not Stalls)**: For minor implementation details left open by `design.md` that are **not** design defects, decide sensibly without pausing to ask the human, and record a short note under `## Structural Delta` in `build-design.md`.
 4. **Commit Cleanly**: When tests, type checks, and linters pass, commit the slice's business files on the current branch/worktree (leaving `.cw/` untracked or git-ignored).
 

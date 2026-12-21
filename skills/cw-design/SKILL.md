@@ -20,6 +20,20 @@ Drive interactive design alignment and drafting in natural language, backed by t
 
 Write in plain, natural language matching the developer's working language. Keep the visible human review surface scannable (~1.5 screens) and fold agent-only execution details into inline `<details><summary>Agent Guardrails: ... (Not Required for Human Review)</summary></details>` blocks. Collapsed `Agent Guardrails` remain binding during implementation.
 
+### Plain-Language Standard (Comprehension First)
+
+Write visible sections as if explaining the design to a teammate at a whiteboard. If a paragraph feels denser or harder to read than the code itself, rewrite it simpler before validating.
+
+- **Use Subject → Action → Outcome**: State who does what, and what happens when it fails. Prefer short, active sentences (one idea per sentence) over multi-clause walls of text.
+- **Describe concrete behavior, not abstract nouns**: Avoid jargon soup and noun-stacking in visible prose (e.g., *"orchestrate"*, *"leverage"*, *"invariant enforcement"*, *"decoupled deterministic persistence"*).
+- **Push implementation jargon into `Agent Guardrails`**: In visible sections, explain the *human-visible protection or behavior*; keep low-level mechanism names (e.g., SHA-256, optimistic locking, symlink traversal) inside collapsed `Agent Guardrails` unless the developer must decide on them.
+- **Calibration examples**:
+  - ❌ *"Enforce state integrity via optimistic concurrency control and atomic persistence."*
+  - ✅ *"Before saving, check if the file changed on disk; if it did, stop and ask the user to review again instead of overwriting their edits."*
+  - ❌ *"Decouple cross-slice orchestration through a schema-versioned contract boundary."*
+  - ✅ *"Each skill runs on its own and only shares `.cw/state.json` to pass the active slice and commit ID to the next step."*
+
+
 ### Required Five-Section Structure (Bilingual)
 
 Use the template at [assets/design-draft.md](assets/design-draft.md) and keep all 5 top-level `##` sections in exact order (English or Chinese):
@@ -64,7 +78,7 @@ node "/path/to/cw-design/scripts/validate_draft.mjs" .cw/slices/<slice-id>/desig
 ## 4. Human Review & Approval Lock
 
 1. Share a clickable link to `.cw/slices/<slice-id>/design.md`.
-2. Highlight the **3–5 most important human-review items** from visible sections (Blast Radius, Core Rules, Product Edge Cases, Assumptions, Irreversible Trade-offs, Open Decisions) in 3–5 concise sentences. Do not summarize collapsed `Agent Guardrails`.
+2. Highlight the **3–5 most important human-review items** from visible sections (Blast Radius, Core Rules, Product Edge Cases, Assumptions, Irreversible Trade-offs, Open Decisions) in 3–5 plain whiteboard-style sentences (no jargon). Do not summarize collapsed Agent Guardrails.
 3. Tell the developer they can **edit `design.md` directly on disk**, then reply **Approve** or give **Feedback**.
 4. On **Feedback**: edit `.cw/slices/<slice-id>/design.md` in place, re-run `validate_draft.mjs`, summarize what changed, and ask for review again.
 5. On **explicit human Approve** (never without explicit confirmation in chat): lock the design into `.cw/state.json`:
