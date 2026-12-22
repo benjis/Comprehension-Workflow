@@ -20,20 +20,9 @@ $ rate-limit check --key api_123
 ALLOWED remaining=99
 \`\`\`
 
-## Architecture & Data
+## Business Rules
 
-\`\`\`ts
-// Checks whether a request is permitted under the key's quota.
-//   Input: apiKey = "api_123", nowMs = 1700000000000
-//   Output: { allowed: true, remaining: 99 }
-export function checkQuota(apiKey: string, nowMs: number): QuotaResult;
-\`\`\`
-
-### Blast Radius
-
-- \`src/gateway/middleware.ts\` — invokes \`checkQuota\` before routing.
-
-## Rules & Edge Cases
+> Caution: Core business laws and edge cases below—if anything looks wrong, push back here before continuing.
 
 ### Core Rules
 
@@ -45,6 +34,8 @@ None — all externally observable edge cases are already locked by the spec.
 
 ## Assumptions & Trade-offs
 
+> Caution: Review these defaults and irreversible choices first—if you disagree, stop and push back before reading Architecture.
+
 ### Assumptions
 
 None — all prerequisites are explicitly locked by the spec.
@@ -52,6 +43,20 @@ None — all prerequisites are explicitly locked by the spec.
 ### Irreversible Trade-offs
 
 None — all decisions in this slice are reversible and fully specified.
+
+## Architecture & Data
+
+\`\`\`ts
+// Checks whether a request is permitted under the key's quota.
+//   Input: apiKey = "api_123", nowMs = 1700000000000
+//   Output: { allowed: true, remaining: 99 }
+export function checkQuota(apiKey: string, nowMs: number): QuotaResult;
+\`\`\`
+
+### Blast Radius
+
+- **Touch / Modify**
+  - \`src/gateway/middleware.ts\` — invokes \`checkQuota\` before routing.
 `;
 
 const tempDirs: string[] = [];
@@ -185,14 +190,12 @@ describe("approve_design.mjs (CLI acceptance)", () => {
     const { projectRoot, draftPath } = createProjectWithDraft("rate-limiter");
     spawnSync(process.execPath, [APPROVE_SCRIPT, draftPath], { encoding: "utf8" });
 
-    // --supersede without edits must fail
     const noop = spawnSync(process.execPath, [APPROVE_SCRIPT, draftPath, "--supersede"], {
       encoding: "utf8",
     });
     expect(noop.status).toBe(1);
     expect(noop.stderr).toMatch(/unchanged/i);
 
-    // Simulate cw-build writing sibling keys and advancing status
     const statePath = path.join(projectRoot, ".cw", "state.json");
     const state = JSON.parse(fs.readFileSync(statePath, "utf8"));
     state.slices["rate-limiter"].status = "implementing";
@@ -200,7 +203,6 @@ describe("approve_design.mjs (CLI acceptance)", () => {
     state.slices["rate-limiter"].verification = { result: "design_defect" };
     fs.writeFileSync(statePath, JSON.stringify(state, null, 2), "utf8");
 
-    // Now edit draft and supersede
     fs.writeFileSync(draftPath, VALID_DRAFT.replace("HTTP gateway", "API gateway"), "utf8");
     const superseded = spawnSync(process.execPath, [APPROVE_SCRIPT, draftPath, "--supersede"], {
       encoding: "utf8",
@@ -230,13 +232,11 @@ describe("approve_design.mjs (CLI acceptance)", () => {
     expect(state.active_slice).toBe("slice-two");
     expect(Object.keys(state.slices).sort()).toEqual(["slice-one", "slice-two"]);
 
-    // Malformed JSON
     fs.writeFileSync(statePath, "{ broken json", "utf8");
     const broken = spawnSync(process.execPath, [APPROVE_SCRIPT, secondDraft], { encoding: "utf8" });
     expect(broken.status).toBe(1);
     expect(fs.readFileSync(statePath, "utf8")).toBe("{ broken json");
 
-    // Wrong schema_version
     fs.writeFileSync(statePath, JSON.stringify({ schema_version: 99, slices: {} }), "utf8");
     const wrongVer = spawnSync(process.execPath, [APPROVE_SCRIPT, secondDraft], {
       encoding: "utf8",
@@ -246,26 +246,57 @@ describe("approve_design.mjs (CLI acceptance)", () => {
 });
 
 describe("cw-design standalone skill assets & package contract", () => {
-  it("ships SKILL.md and assets/design-draft.md with required bilingual headings and learnings path", () => {
+  it("ships SKILL.md and assets/design-draft.md with v0.7.1 bilingual headings, standards, and learnings path", () => {
     const skillMd = fs.readFileSync(path.resolve("skills/cw-design/SKILL.md"), "utf8");
     expect(skillMd).toContain("~/.config/cw/learnings/design.md");
     expect(skillMd).toContain("CW_LEARNINGS_DIR");
     expect(skillMd).toContain("cw-learn");
+    expect(skillMd).toContain("Readiness Gate");
+    expect(skillMd).toContain("Match Format to Information Shape");
+    expect(skillMd).toContain("Primary Deliverable Visibility");
+    expect(skillMd).toContain("Adequacy & Active Pruning");
+    expect(skillMd).toContain("Single-Caller Ban");
+    expect(skillMd).toContain("No Speculative Knobs");
+    expect(skillMd).toContain("No Backward Compatibility by Default");
+    expect(skillMd).toContain("Explicit Pruning Budget");
+    expect(skillMd).toContain("## Business Rules");
+    expect(skillMd).toContain("## 核心业务逻辑");
+    expect(skillMd).toContain("## 前提与关键取舍");
+    expect(skillMd).toContain("### 不可逆取舍");
     expect(skillMd).toContain("Blast Radius");
+    expect(skillMd).toContain("Prune / Retire");
     expect(skillMd).toContain("Security & Permissions");
     expect(skillMd).toContain("Migration & Rollback");
     expect(skillMd).toContain("validate_draft.mjs");
     expect(skillMd).toContain("approve_design.mjs");
+    expect(skillMd).not.toContain("Open Decisions");
+    expect(skillMd).not.toContain("Reversible / Local Implementation Choices");
 
     const template = fs.readFileSync(
       path.resolve("skills/cw-design/assets/design-draft.md"),
       "utf8",
     );
-    expect(template).toContain("## Architecture & Data");
-    expect(template).toContain("### Blast Radius");
+    expect(template).toContain("## Business Rules");
     expect(template).toContain("### Core Rules");
     expect(template).toContain("### Product Edge Cases");
+    expect(template).toContain("## Assumptions & Trade-offs");
+    expect(template).toContain("### Assumptions");
     expect(template).toContain("### Irreversible Trade-offs");
+    expect(template).toContain("## Architecture & Data");
+    expect(template).toContain("### Blast Radius");
+    expect(template).toContain("Touch / Modify");
+    expect(template).toContain("Prune / Retire");
+    expect(template).toContain(
+      "Agent Guardrails: Mechanical Details & File Layouts (Not Required for Human Review)",
+    );
+    expect(template).not.toContain("Open Decisions");
+    expect(template).not.toContain("Reversible / Local Implementation Choices");
+    expect(template.indexOf("## Business Rules")).toBeLessThan(
+      template.indexOf("## Assumptions & Trade-offs"),
+    );
+    expect(template.indexOf("## Assumptions & Trade-offs")).toBeLessThan(
+      template.indexOf("## Architecture & Data"),
+    );
   });
 
   it("configures TypeScript, Vitest, and Biome scripts in package.json", () => {

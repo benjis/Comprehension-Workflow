@@ -2,8 +2,6 @@
 
 ## Goal & Scope
 
-> Optional: list **Open Decisions** at the top if anything needs the developer's call before approval.
-
 {{two_or_three_sentences_on_what_this_slice_delivers}}
 
 <details>
@@ -16,35 +14,13 @@
 ## Usage
 
 ```text
-# Annotated happy path + key observable failure path in target language (include rendered CLI output for CLI slices)
+# Code / API / CLI call contracts only (happy path + key failure path; include rendered CLI output for CLI slices)
+# For pure visual/styling slices with no code call interface, replace this block with: N/A — ...
 ```
 
-## Architecture & Data
+## Business Rules
 
-```text
-# Core Domain & Collaboration Skeleton (present BEFORE any diagram; no method bodies or premature private helpers)
-# For each public/core method:
-#   Responsibility: <1-line responsibility>
-#   Input: <semantic meaning> — e.g., <concrete domain-realistic value>
-#   Output: <semantic meaning or raised error> — e.g., <concrete domain-realistic value>
-```
-
-### Blast Radius
-
-- {{existing_repo_file_module_config_or_external_service_touched_or_called}}
-
-> For a completely isolated greenfield module, replace the list with: `None — greenfield module with no edits to existing files.` (or in Chinese: `无 — 全新独立模块，不修改现有仓库文件。`)
-
-<details>
-<summary>Agent Guardrails: Detailed Schemas, Templates & File Layouts (Not Required for Human Review)</summary>
-
-```text
-# Exact payload schemas, templates, and directory layouts needed for deterministic implementation
-```
-
-</details>
-
-## Rules & Edge Cases
+> Caution: Core business laws and edge cases below—if anything looks wrong, push back here before continuing.
 
 ### Core Rules
 
@@ -69,6 +45,8 @@
 
 ## Assumptions & Trade-offs
 
+> Caution: Review these defaults and irreversible choices first—if you disagree, stop and push back before reading Architecture.
+
 ### Assumptions
 
 | Assumption (Defaulted To) | Alternative Considered | Impact if Wrong |
@@ -90,9 +68,30 @@
 
 <!-- Conditional: include `### Migration & Rollback` (or `### 迁移与回滚`) HERE in visible prose ONLY when the slice involves destructive data/schema changes or irreversible state modifications. Omit when not applicable. -->
 
-<details>
-<summary>Agent Guardrails: Reversible / Local Implementation Choices (Not Required for Human Review)</summary>
+## Architecture & Data
 
-- {{tactical_reversible_engineering_choice_outside_the_irreversible_whitelist}}
+```text
+# Core Domain & Collaboration Skeleton (no single-caller abstractions or speculative knobs; declarative slices show only actually modified code signatures)
+# For each public/core method:
+#   Responsibility: <1-line responsibility>
+#   Input: <semantic meaning> — e.g., <concrete domain-realistic value>
+#   Output: <semantic meaning or raised error> — e.g., <concrete domain-realistic value>
+```
+
+### Blast Radius
+
+- **Touch / Modify**
+  - {{existing_repo_file_module_config_or_external_service_touched_or_called}}
+- **Prune / Retire** *(omit if none)*
+  - {{superseded_logic_dead_helper_or_redundant_branch_to_remove}}
+
+> For a completely isolated greenfield module, replace the list with: `None — greenfield module with no edits to existing files.` (or in Chinese: `无 — 全新独立模块，不修改现有仓库文件。`)
+
+<details>
+<summary>Agent Guardrails: Mechanical Details & File Layouts (Not Required for Human Review)</summary>
+
+```text
+# Exact payload schemas, mechanical details, and directory layouts needed for deterministic implementation
+```
 
 </details>

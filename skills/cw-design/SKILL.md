@@ -14,7 +14,10 @@ Drive interactive design alignment and drafting in natural language, backed by t
    - If `$CW_LEARNINGS_DIR` is set, read `$CW_LEARNINGS_DIR/design.md` if it exists.
    - Otherwise, read `~/.config/cw/learnings/design.md` if it exists.
    - If no learnings file exists, proceed silently with the built-in standard below.
-3. Read relevant repository context. If material ambiguity or structural forks exist, ask **one short round of clarifying questions** before drafting. If the developer already provided a rough sketch, build directly on it.
+3. **Readiness Gate (Information Completeness Check)**: Do **not** check ceremonial process (never ask whether the developer ran requirement discovery, spec, or ticket rituals). Check only two objective red lines before drafting:
+   - **Slice too large**: The slice will not fit in ~1.5 screens of visible design (it would spawn a dozen assumptions or 20–30 edge cases, causing review fatigue) → push back and ask the developer to split it into smaller independent slices first.
+   - **Missing core behavior or blocking product fork**: You cannot write `Usage` and `Business Rules` without guessing → list the 2–3 concrete missing questions and push back, explicitly stating that CW does not perform requirement discovery and asking the developer to clarify those points before entering design.
+   - If both red lines pass (even if the developer only sent 3 casual sentences), read relevant repository context and draft directly.
 
 ## 2. Design Standard
 
@@ -26,6 +29,7 @@ Write visible sections as if explaining the design to a teammate at a whiteboard
 
 - **Use Subject → Action → Outcome**: State who does what, and what happens when it fails. Prefer short, active sentences (one idea per sentence) over multi-clause walls of text.
 - **Describe concrete behavior, not abstract nouns**: Avoid jargon soup and noun-stacking in visible prose (e.g., *"orchestrate"*, *"leverage"*, *"invariant enforcement"*, *"decoupled deterministic persistence"*).
+- **Match Format to Information Shape**: Choose the lowest-friction layout for each piece of information — use 1–2 sentence bullets for standalone rules (never stuff multiple sub-rules into walls of prose), numbered lists for 3+ ordered contracts, and compact tables for 3+ mappings, comparisons, or copy changes. Light topical grouping is fine when helpful, but never use grouping to disguise an oversized slice (still bound by the ~1.5-screen and small-slice red line).
 - **Push implementation jargon into `Agent Guardrails`**: In visible sections, explain the *human-visible protection or behavior*; keep low-level mechanism names (e.g., SHA-256, optimistic locking, symlink traversal) inside collapsed `Agent Guardrails` unless the developer must decide on them.
 - **Calibration examples**:
   - ❌ *"Enforce state integrity via optimistic concurrency control and atomic persistence."*
@@ -33,36 +37,51 @@ Write visible sections as if explaining the design to a teammate at a whiteboard
   - ❌ *"Decouple cross-slice orchestration through a schema-versioned contract boundary."*
   - ✅ *"Each skill runs on its own and only shares `.cw/state.json` to pass the active slice and commit ID to the next step."*
 
+### Primary Deliverable Visibility (Never Hide Core Changes)
+
+- `Agent Guardrails` are ONLY for secondary mechanical execution details—never use them to hide the slice's primary deliverable or core behavior changes.
+- When the slice's primary deliverable is a Prompt, Skill, template, config, policy rule, or **user-facing copy / messages**, its behavior and copy changes must appear visibly in `## Business Rules` (and `## Usage` where applicable) for human review.
+
+### Adequacy & Active Pruning Standard (Anti-Bloat)
+
+- **Single-Caller Ban (No Speculative Abstractions)**: Do not introduce an interface, base class, factory, strategy pattern, or generic helper that has only one caller in this slice—unless strictly required to isolate external I/O (network, clock, filesystem) for testing.
+- **No Speculative Knobs**: Do not add config options, environment variables, feature flags, or optional parameters not exercised in `Usage`.
+- **No Backward Compatibility by Default**: When changing internal behavior or signatures, update all callers directly and delete the old path. Never keep legacy shims, `_v2` duplicates, or fallback branches unless an explicit external/persisted contract in `Irreversible Trade-offs` requires it.
+- **Explicit Pruning Budget (Boy Scout Rule)**: When touching existing files, actively identify superseded logic, dead helpers, or redundant branches directly adjacent to this slice and list them under `Blast Radius` (`Prune / Retire`) so `cw-build` removes them as part of the agreed contract.
 
 ### Required Five-Section Structure (Bilingual)
 
-Use the template at [assets/design-draft.md](assets/design-draft.md) and keep all 5 top-level `##` sections in exact order (English or Chinese):
+Use the template at [assets/design-draft.md](assets/design-draft.md) and keep all 5 top-level `##` sections in exact causal order (English or Chinese):
 
-| Top-Level Section (Ordered, Mandatory) | Mandatory Subsections (Gate-Enforced) | Conditional Subsections (Prompt-Guided Only) |
-| --- | --- | --- |
-| `## Goal & Scope` / `## 目标与范围` | — | — |
-| `## Usage` / `## 用法` | — | — |
-| `## Architecture & Data` / `## 架构与数据` | `### Blast Radius` / `### 影响范围` | — |
-| `## Rules & Edge Cases` / `## 规则与边界情况` | `### Core Rules` / `### 核心规则`, `### Product Edge Cases` / `### 业务边界情况` | `### Security & Permissions` / `### 安全与权限` |
-| `## Assumptions & Trade-offs` / `## 假设与权衡` | `### Assumptions` / `### 假设`, `### Irreversible Trade-offs` / `### 不可逆权衡` | `### Migration & Rollback` / `### 迁移与回滚` |
+| Order | Top-Level Section (Mandatory) | Mandatory Subsections (Gate-Enforced) | Conditional Subsections (Prompt-Guided Only) |
+| --- | --- | --- | --- |
+| 1 | `## Goal & Scope` / `## 目标与范围` | — | — |
+| 2 | `## Usage` / `## 用法` | — | — |
+| 3 | `## Business Rules` / `## 核心业务逻辑` | `### Core Rules` / `### 核心规则`, `### Product Edge Cases` / `### 业务边界情况` | `### Security & Permissions` / `### 安全与权限` |
+| 4 | `## Assumptions & Trade-offs` / `## 前提与关键取舍` | `### Assumptions` / `### 假设`, `### Irreversible Trade-offs` / `### 不可逆取舍` | `### Migration & Rollback` / `### 迁移与回滚` |
+| 5 | `## Architecture & Data` / `## 架构与数据` | `### Blast Radius` / `### 影响范围` | — |
 
 ### Section Authoring Rules
 
-- **Goal & Scope**: Put any **Open Decisions** at the top, followed by 2–3 plain sentences. Fold Non-Goals into `Agent Guardrails`.
-- **Usage**: Show annotated happy path and key failure path in the target language (include concrete rendered terminal output for CLI slices).
-- **Architecture & Data**:
-  - Present the **Core Domain & Collaboration Skeleton** first (public/core signatures only — no method bodies or private helpers; each method has a 1-line responsibility plus separate `Input:` and `Output:` lines with concrete domain-realistic values, never `<input>`/`<object>`/`<value>`).
-  - Include **Blast Radius / 影响范围** listing every existing repo file, module, config, or external state/service touched or called (or `None — greenfield ...` / `无 — ...`).
-  - Only add a Mermaid diagram after the skeleton when warranted (3+ collaborating components, non-linear states, or 3+ models); quote labels with `#` or `()` and avoid reserved node IDs (`end`, `class`, `click`, `style`, `subgraph`).
-- **Rules & Edge Cases**:
-  - **Core Rules** (3–5 unconditional laws that must never be violated).
+- **Goal & Scope**: Write 2–3 plain sentences explaining what this slice delivers. Fold Non-Goals into `Agent Guardrails`.
+- **Usage**: Show **code / API / CLI call contracts only** (including React component calls, Three.js code calls, and concrete rendered terminal output for CLI slices) covering happy path and key failure path. Do **not** draw UI interaction diagrams or pure visual/animation showcases; for pure visual/styling slices with no code call interface, write `N/A — ...`.
+- **Business Rules**:
+  - Keep a **1-line Caution Notice** directly under the heading (not a lecture paragraph) reminding the reviewer that dense, non-negotiable business laws and edge cases follow—push back right here if anything looks wrong.
+  - **Core Rules** (3–5 unconditional laws that must never be violated; follow *Match Format to Information Shape*).
   - **Product Edge Cases** (compact table of edge cases where two reasonable engineers/PMs could disagree, not already shown in `Usage`; or `None — ...` / `无 — ...`).
   - **Conditional `Security & Permissions` / `安全与权限`**: Include visibly here ONLY when the slice involves auth, credentials, user privacy, or permission boundaries. **Never** hide security boundaries inside `Agent Guardrails`. Omit when not applicable.
   - Fold defensive input/parsing/crash checks into `Agent Guardrails: Technical-Defensive Edge Cases & Test Checklist`.
 - **Assumptions & Trade-offs**:
+  - Keep a **1-line Caution Notice** directly under the heading reminding the reviewer to check defaults and irreversible choices first—if they disagree, push back before reading Architecture.
   - **Assumptions**: 3-column table (`Assumption | Alternative | Impact if Wrong`) or `None — ...` / `无 — ...`.
   - **Irreversible Trade-offs**: 4-column table restricted to persisted schemas/layouts, external contracts, new runtime dependencies, or cross-module boundaries (or `None — ...` / `无 — ...`).
   - **Conditional `Migration & Rollback` / `迁移与回滚`**: Include visibly here ONLY when the slice involves destructive data/schema changes or irreversible state modifications. Omit when not applicable.
+  - Leave local, reversible implementation choices to `cw-build` instead of documenting them here.
+- **Architecture & Data**:
+  - Present the **Core Domain & Collaboration Skeleton** first (public/core signatures only — no method bodies or private helpers; each method has a 1-line responsibility plus separate `Input:` and `Output:` lines with concrete domain-realistic values, never `<input>`/`<object>`/`<value>`). Strictly obey **Single-Caller Ban** and **No Speculative Knobs**. When a slice primarily updates declarative files (Prompts, templates, configs) with minimal code edits, show only the actually modified code signatures—never invent classes or functions to pad the section.
+  - **Mermaid diagrams**: Forbidden for purely linear call chains (e.g., `A -> B -> C`). Draw a Mermaid diagram after the skeleton only when there are branches, loops, state machines, or complex multi-party interactions; quote labels with `#` or `()` and avoid reserved node IDs (`end`, `class`, `click`, `style`, `subgraph`).
+  - Include **Blast Radius / 影响范围** split into `Touch / Modify` and `Prune / Retire` (omit `Prune / Retire` when there is nothing to retire; for isolated greenfield modules, still use `None — greenfield ...` / `无 — ...`).
+  - Fold mechanical schemas and file layouts into `Agent Guardrails: Mechanical Details & File Layouts (Not Required for Human Review)`.
 
 ## 3. Deterministic Gate Loop
 
@@ -78,7 +97,7 @@ node "/path/to/cw-design/scripts/validate_draft.mjs" .cw/slices/<slice-id>/desig
 ## 4. Human Review & Approval Lock
 
 1. Share a clickable link to `.cw/slices/<slice-id>/design.md`.
-2. Highlight the **3–5 most important human-review items** from visible sections (Blast Radius, Core Rules, Product Edge Cases, Assumptions, Irreversible Trade-offs, Open Decisions) in 3–5 plain whiteboard-style sentences (no jargon). Do not summarize collapsed Agent Guardrails.
+2. Highlight the **3–5 most important human-review items** from visible sections (Core Rules, Product Edge Cases, Assumptions, Irreversible Trade-offs, and Blast Radius including `Prune / Retire` if any) in 3–5 plain whiteboard-style sentences (no jargon). Do not summarize collapsed Agent Guardrails.
 3. Tell the developer they can **edit `design.md` directly on disk**, then reply **Approve** or give **Feedback**.
 4. On **Feedback**: edit `.cw/slices/<slice-id>/design.md` in place, re-run `validate_draft.mjs`, summarize what changed, and ask for review again.
 5. On **explicit human Approve** (never without explicit confirmation in chat): lock the design into `.cw/state.json`:

@@ -2,15 +2,9 @@ const REQUIRED_SECTIONS = [
     { id: "goal", en: "Goal & Scope", zh: "目标与范围", requiredSubsections: [] },
     { id: "usage", en: "Usage", zh: "用法", requiredSubsections: [] },
     {
-        id: "architecture",
-        en: "Architecture & Data",
-        zh: "架构与数据",
-        requiredSubsections: [{ en: "Blast Radius", zh: "影响范围" }],
-    },
-    {
         id: "rules",
-        en: "Rules & Edge Cases",
-        zh: "规则与边界情况",
+        en: "Business Rules",
+        zh: "核心业务逻辑",
         requiredSubsections: [
             { en: "Core Rules", zh: "核心规则" },
             { en: "Product Edge Cases", zh: "业务边界情况" },
@@ -19,11 +13,17 @@ const REQUIRED_SECTIONS = [
     {
         id: "assumptions",
         en: "Assumptions & Trade-offs",
-        zh: "假设与权衡",
+        zh: "前提与关键取舍",
         requiredSubsections: [
             { en: "Assumptions", zh: "假设" },
-            { en: "Irreversible Trade-offs", zh: "不可逆权衡" },
+            { en: "Irreversible Trade-offs", zh: "不可逆取舍" },
         ],
+    },
+    {
+        id: "architecture",
+        en: "Architecture & Data",
+        zh: "架构与数据",
+        requiredSubsections: [{ en: "Blast Radius", zh: "影响范围" }],
     },
 ];
 const RESERVED_MERMAID_IDS = new Set(["end", "class", "click", "style", "subgraph"]);

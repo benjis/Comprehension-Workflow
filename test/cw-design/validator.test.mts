@@ -27,21 +27,9 @@ $ rate-limit check --key api_123
 ALLOWED remaining=99
 \`\`\`
 
-## Architecture & Data
+## Business Rules
 
-\`\`\`ts
-// Checks whether a request is permitted under the key's quota.
-//   Input: apiKey = "api_123", nowMs = 1700000000000
-//   Output: { allowed: true, remaining: 99 }
-export function checkQuota(apiKey: string, nowMs: number): QuotaResult;
-\`\`\`
-
-### Blast Radius
-
-- \`src/gateway/middleware.ts\` — invokes \`checkQuota\` before routing.
-- \`.cw/state.json\` — no external state modified.
-
-## Rules & Edge Cases
+> Caution: Core business laws and edge cases below—if anything looks wrong, push back here before continuing.
 
 ### Core Rules
 
@@ -55,6 +43,8 @@ export function checkQuota(apiKey: string, nowMs: number): QuotaResult;
 
 ## Assumptions & Trade-offs
 
+> Caution: Review these defaults and irreversible choices first—if you disagree, stop and push back before reading Architecture.
+
 ### Assumptions
 
 None — all prerequisites are explicitly locked by the spec.
@@ -62,6 +52,21 @@ None — all prerequisites are explicitly locked by the spec.
 ### Irreversible Trade-offs
 
 None — all decisions in this slice are reversible and fully specified.
+
+## Architecture & Data
+
+\`\`\`ts
+// Checks whether a request is permitted under the key's quota.
+//   Input: apiKey = "api_123", nowMs = 1700000000000
+//   Output: { allowed: true, remaining: 99 }
+export function checkQuota(apiKey: string, nowMs: number): QuotaResult;
+\`\`\`
+
+### Blast Radius
+
+- **Touch / Modify**
+  - \`src/gateway/middleware.ts\` — invokes \`checkQuota\` before routing.
+  - \`.cw/state.json\` — no external state modified.
 `;
 
 const VALID_ZH_DRAFT = `# 令牌桶限流器
@@ -77,6 +82,30 @@ $ rate-limit check --key api_123
 ALLOWED remaining=99
 \`\`\`
 
+## 核心业务逻辑
+
+> Caution: Core business laws and edge cases below—if anything looks wrong, push back here before continuing.
+
+### 核心规则
+
+- 配额耗尽后在补充前绝不放行请求。
+
+### 业务边界情况
+
+无 — 所有对外可观测边界已由需求锁定。
+
+## 前提与关键取舍
+
+> Caution: Review these defaults and irreversible choices first—if you disagree, stop and push back before reading Architecture.
+
+### 假设
+
+无 — 所有前置条件均已明确。
+
+### 不可逆取舍
+
+无 — 本 slice 内所有决策均可逆。
+
 ## 架构与数据
 
 \`\`\`ts
@@ -89,26 +118,46 @@ export function checkQuota(apiKey: string, nowMs: number): QuotaResult;
 ### 影响范围
 
 无 — 全新独立模块，不修改现有仓库文件。
+`;
 
-## 规则与边界情况
+const LEGACY_V070_EN_DRAFT = `# Legacy Draft
 
-### 核心规则
+## Goal & Scope
 
-- 配额耗尽后在补充前绝不放行请求。
+Old order test.
 
-### 业务边界情况
+## Usage
 
-无 — 所有对外可观测边界已由需求锁定。
+\`\`\`text
+$ demo
+OK
+\`\`\`
 
-## 假设与权衡
+## Architecture & Data
 
-### 假设
+### Blast Radius
 
-无 — 所有前置条件均已明确。
+None — greenfield module.
 
-### 不可逆权衡
+## Rules & Edge Cases
 
-无 — 本 slice 内所有决策均可逆。
+### Core Rules
+
+- Must not fail silently.
+
+### Product Edge Cases
+
+None — covered above.
+
+## Assumptions & Trade-offs
+
+### Assumptions
+
+None — locked by spec.
+
+### Irreversible Trade-offs
+
+None — all reversible.
 `;
 
 const tempDirs: string[] = [];
@@ -126,14 +175,14 @@ afterEach(() => {
 });
 
 describe("validateDraft (unit)", () => {
-  it("accepts a valid English draft with all required sections and subsections", () => {
+  it("accepts a valid English draft in the v0.7.1 five-section order", () => {
     const result = validateDraft(VALID_EN_DRAFT, ".cw/slices/rate-limiter/design.md");
     expect(result.ok).toBe(true);
     expect(result.issues).toEqual([]);
     expect(extractTitle(VALID_EN_DRAFT)).toBe("Token Bucket Rate Limiter");
   });
 
-  it("accepts a valid Chinese draft with Chinese headings and escape hatches", () => {
+  it("accepts a valid Chinese draft with v0.7.1 Chinese headings and escape hatches", () => {
     const result = validateDraft(VALID_ZH_DRAFT, ".cw/slices/rate-limiter/design.md");
     expect(result.ok).toBe(true);
     expect(result.issues).toEqual([]);
@@ -144,10 +193,70 @@ describe("validateDraft (unit)", () => {
     const withConditionals = VALID_EN_DRAFT.replace(
       "## Assumptions & Trade-offs",
       "### Security & Permissions\n\n- Only authenticated gateways may reset quotas.\n\n## Assumptions & Trade-offs",
-    ).concat("\n### Migration & Rollback\n\n- Drop quota table to roll back.\n");
+    ).replace(
+      "## Architecture & Data",
+      "### Migration & Rollback\n\n- Drop quota table to roll back.\n\n## Architecture & Data",
+    );
 
     const result = validateDraft(withConditionals, "design.md");
     expect(result.ok).toBe(true);
+  });
+
+  it("accepts a pure visual/styling slice whose Usage section only contains N/A without a code block", () => {
+    const visualOnlyDraft = VALID_EN_DRAFT.replace(
+      /## Usage[\s\S]*?(?=## Business Rules)/,
+      "## Usage\n\nN/A — pure CSS spacing update with no code or CLI interface.\n\n",
+    );
+    const result = validateDraft(visualOnlyDraft, "design.md");
+    expect(result.ok).toBe(true);
+    expect(result.issues).toEqual([]);
+  });
+
+  it("accepts Core Rules formatted as a numbered list or markdown table", () => {
+    const withNumberedRules = VALID_EN_DRAFT.replace(
+      "- A depleted bucket must never allow a request before refill.",
+      "1. Never allow a request when the bucket is depleted.\n2. Refill strictly on monotonic time.",
+    );
+    expect(validateDraft(withNumberedRules, "design.md").ok).toBe(true);
+
+    const withTableRules = VALID_EN_DRAFT.replace(
+      "- A depleted bucket must never allow a request before refill.",
+      "| Rule | Requirement |\n| --- | --- |\n| Depleted bucket | Reject with HTTP 429 |",
+    );
+    expect(validateDraft(withTableRules, "design.md").ok).toBe(true);
+  });
+
+  it("accepts a declarative slice with no code block in Architecture & Data", () => {
+    const declarativeDraft = VALID_EN_DRAFT.replace(
+      /## Architecture & Data[\s\S]*?(?=### Blast Radius)/,
+      "## Architecture & Data\n\nPrompt-only update; no runtime code signatures changed.\n\n",
+    );
+    const result = validateDraft(declarativeDraft, "design.md");
+    expect(result.ok).toBe(true);
+  });
+
+  it("rejects legacy v0.7.0 section order and legacy English heading Rules & Edge Cases", () => {
+    const result = validateDraft(LEGACY_V070_EN_DRAFT, "design.md");
+    expect(result.ok).toBe(false);
+    expect(result.issues.some((i) => /Business Rules|核心业务逻辑/.test(i.message))).toBe(true);
+    expect(result.issues.some((i) => i.line > 0 && /order/i.test(i.message))).toBe(true);
+  });
+
+  it("rejects legacy v0.7.0 Chinese headings (规则与边界情况, 假设与权衡, 不可逆权衡)", () => {
+    const legacyZhDraft = VALID_ZH_DRAFT.replace("## 核心业务逻辑", "## 规则与边界情况")
+      .replace("## 前提与关键取舍", "## 假设与权衡")
+      .replace("### 不可逆取舍", "### 不可逆权衡");
+    const result = validateDraft(legacyZhDraft, "design.md");
+    expect(result.ok).toBe(false);
+    expect(result.issues.some((i) => /核心业务逻辑/.test(i.message))).toBe(true);
+    expect(result.issues.some((i) => /前提与关键取舍/.test(i.message))).toBe(true);
+  });
+
+  it("rejects legacy Chinese subsection 不可逆权衡 even when top-level heading is updated", () => {
+    const legacySubDraft = VALID_ZH_DRAFT.replace("### 不可逆取舍", "### 不可逆权衡");
+    const result = validateDraft(legacySubDraft, "design.md");
+    expect(result.ok).toBe(false);
+    expect(result.issues.some((i) => /不可逆取舍/.test(i.message))).toBe(true);
   });
 
   it("rejects empty content or missing leading H1 title", () => {
@@ -167,18 +276,12 @@ describe("validateDraft (unit)", () => {
   });
 
   it("rejects missing or empty Blast Radius / 影响范围 subsection", () => {
-    const missingBlast = VALID_EN_DRAFT.replace(
-      /### Blast Radius[\s\S]*?(?=## Rules & Edge Cases)/,
-      "",
-    );
+    const missingBlast = VALID_EN_DRAFT.replace(/### Blast Radius[\s\S]*$/, "");
     const resMissing = validateDraft(missingBlast, "design.md");
     expect(resMissing.ok).toBe(false);
     expect(resMissing.issues.some((i) => /Blast Radius|影响范围/.test(i.message))).toBe(true);
 
-    const emptyBlast = VALID_EN_DRAFT.replace(
-      /- `src\/gateway\/middleware\.ts`[\s\S]*?(?=## Rules & Edge Cases)/,
-      "\n",
-    );
+    const emptyBlast = VALID_EN_DRAFT.replace(/- \*\*Touch \/ Modify\*\*[\s\S]*$/, "\n");
     const resEmpty = validateDraft(emptyBlast, "design.md");
     expect(resEmpty.ok).toBe(false);
     expect(resEmpty.issues.some((i) => /Blast Radius|影响范围/.test(i.message))).toBe(true);
@@ -265,6 +368,18 @@ describe("validate_draft.mjs (CLI acceptance)", () => {
     expect(proc.stderr).toContain("Fix the issues above and re-run validate_draft.mjs.");
   });
 
+  it("rejects legacy v0.7.0 draft via CLI and exits 1", () => {
+    const dir = makeTempDir();
+    const draftPath = path.join(dir, "design.md");
+    fs.writeFileSync(draftPath, LEGACY_V070_EN_DRAFT, "utf8");
+
+    const proc = spawnSync(process.execPath, [VALIDATE_SCRIPT, draftPath], {
+      encoding: "utf8",
+    });
+    expect(proc.status).toBe(1);
+    expect(proc.stderr).toContain("Business Rules");
+  });
+
   it("rejects invalid UTF-8 bytes and exits 1", () => {
     const dir = makeTempDir();
     const draftPath = path.join(dir, "design.md");
@@ -287,7 +402,6 @@ describe("validate_draft.mjs (CLI acceptance)", () => {
       }
       expect(source).not.toMatch(/\bgit\b/);
     }
-    // Verify node can syntax-check without node_modules
     expect(() => execFileSync(process.execPath, ["--check", VALIDATE_SCRIPT])).not.toThrow();
   });
 });
