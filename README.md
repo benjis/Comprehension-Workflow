@@ -57,7 +57,7 @@ See a complete, real run of **Design → Build → Walkthrough** on a zero-depen
 | **1. Design** | [`design.md`](https://github.com/benjis/CW-Demos/blob/main/early-cancellation-refund-proration-cli/.cw/slices/refund-proration-cli/design.md) | Whiteboard-style plain language, collaboration skeleton, and collapsed `Agent Guardrails`. |
 | **2. Build** | [`build-design.md`](https://github.com/benjis/CW-Demos/blob/main/early-cancellation-refund-proration-cli/.cw/slices/refund-proration-cli/build-design.md) | `Structural Delta`, 8/8 requirement verification matrix, and collapsed machine evidence. |
 | **3. Walkthrough** | [`walkthrough.md`](https://github.com/benjis/CW-Demos/blob/main/early-cancellation-refund-proration-cli/.cw/slices/refund-proration-cli/walkthrough.md) | L1 cross-file execution spine + L2 inline `# ↳` data transformations and counterfactuals. |
-| **4. Learn (Optional)** | [`learnings/build.md`](https://github.com/benjis/CW-Demos/blob/main/early-cancellation-refund-proration-cli/learnings/build.md) ([Why?](https://github.com/benjis/CW-Demos/blob/main/early-cancellation-refund-proration-cli/learnings/README.md)) | Optional personal readability policy—explains why the generated Ruby code favors explicit `if/else` and `return` over clever idioms. |
+| **4. Learn (Optional)** | [`learnings/build.md`](https://github.com/benjis/CW-Demos/blob/main/learnings/build.md) ([Why?](https://github.com/benjis/CW-Demos/blob/main/learnings/README.md)) | Optional personal readability policy—explains why the generated Ruby code favors explicit `if/else` and `return` over clever idioms. |
 
 ---
 

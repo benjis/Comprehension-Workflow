@@ -57,7 +57,7 @@ flowchart LR
 | **1. 设计（Design）** | [`design.zh-CN.md`](https://github.com/benjis/CW-Demos/blob/main/early-cancellation-refund-proration-cli/.cw/slices/refund-proration-cli/design.zh-CN.md) | 白板口吻大白话、核心协作骨架，以及自动折叠的 `Agent Guardrails`。 |
 | **2. 实现（Build）** | [`build-design.zh-CN.md`](https://github.com/benjis/CW-Demos/blob/main/early-cancellation-refund-proration-cli/.cw/slices/refund-proration-cli/build-design.zh-CN.md) | `Structural Delta` 自主微决策、8/8 需求验证表，以及折叠的机器测试证据。 |
 | **3. 导读（Walkthrough）** | [`walkthrough.zh-CN.md`](https://github.com/benjis/CW-Demos/blob/main/early-cancellation-refund-proration-cli/.cw/slices/refund-proration-cli/walkthrough.zh-CN.md) | L1 跨文件执行主干树 + L2 行内 `# ↳` 真实数据变形与反事实检查。 |
-| **4. 偏好学习（Learn，可选）** | [`learnings/build.md`](https://github.com/benjis/CW-Demos/blob/main/early-cancellation-refund-proration-cli/learnings/build.md)（[理念说明](https://github.com/benjis/CW-Demos/blob/main/early-cancellation-refund-proration-cli/learnings/README.md)） | 可选的个人代码可读性偏好——解释了为什么生成的 Ruby 代码刻意使用显式 `if/else` 和 `return`，而非“聪明”的惯用简写。 |
+| **4. 偏好学习（Learn，可选）** | [`learnings/build.md`](https://github.com/benjis/CW-Demos/blob/main/learnings/build.md)（[理念说明](https://github.com/benjis/CW-Demos/blob/main/learnings/README.md)） | 可选的个人代码可读性偏好——解释了为什么生成的 Ruby 代码刻意使用显式 `if/else` 和 `return`，而非“聪明”的惯用简写。 |
 
 ---
 
