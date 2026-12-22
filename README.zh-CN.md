@@ -29,15 +29,11 @@ flowchart LR
 - **交给AI的信息自动折叠**：并非一切设计细节都需要给人类来审核，例如：非目标、防御性测试清单、可逆局部实现等，AI做的更好的细节可折叠进 `<details>Agent Guardrails</details>`。 这样评审时不占用人类阅读空间，实现时AI依然严格执行约束。
 - **随时修改设计稿或提供设计反馈**：批准前你可以随时在编辑器里直接修改AI生成的设计稿，也可给出修改建议（Feedback），让它自行修改。
 
-<!-- TODO: 在此处补充 design.md 真实渲染截图 -->
-
 ### 2. `cw-build` — 放手跑 TDD + 可选跨模型对抗式审查
 设计一旦对齐，剩下的脏活累活交给AI代理自动推进完成。
 - **契约驱动的双层 TDD**：自动编写端到端 Acceptance Tests 与公共接口 Unit Tests，遇到微小实现细节自主合理拍板并留痕，不频繁打断你。
 - **独立 Diff-First 验证（支持跨模型对抗审查）**：测试全绿后，由一个全新的只读验证器逐行审查 `git diff`，专抓**测试作弊**、**范围蔓延**和**静默退化**。默认调用宿主全新只读 sub-agent，你也可以通过环境变量 `CW_VERIFIER_CMD` 接入**外部无头 CLI（如另一个不同的模型）**，实现真正的跨模型交叉审查。
 - **清晰的 `build-design.md`**：实现阶段最终交付一份如实反映最终编码实现的设计文档。一眼看清与原批准设计稿的偏差和需求覆盖表，以及审查细节。
-
-<!-- TODO: 在此处补充 build-design.md 真实渲染截图 -->
 
 ### 3. `cw-walkthrough` — 补齐缺失的实现阶段细节
 既然实现阶段是黑盒，我们需要在它结束后快速补齐缺失的心智模型，让你有底气开 PR，而不是盲目盖章。
@@ -45,12 +41,23 @@ flowchart LR
 - **再按需看核心代码**：对拿不准的函数随时展开，直接看真实源码——行内会用 `// ↳` 注释代入真实测试数据，一步步标出数据怎么变化，并顺手点出关键防御代码“删掉会出什么问题”。
 - **不改你一行代码，随处可用**：全程绝对只读。既能在 CW 流程末尾使用，也能在任何仓库里零配置直接导读**陌生文件、历史 Commit 或 PR Diff**。
 
-<!-- TODO: 在此处补充全局脉络 + 行内 // ↳ 代码导读真实截图 -->
-
 ### 4. `cw-learn` — 让工作流越用越懂你
 把你的个人工程审美和审查标准沉淀下来，跨项目复用。
 - **纯 Markdown，完全归你所有**：按阶段保存在 `~/.config/cw/learnings/{design,build,walkthrough}.md`（例如“写代码时可读性高于社区惯用简写”、“设计阶段把安全相关约束放到可见正文”）。
 - **越用越精简，绝不偷偷修改**：不会把某个项目的临时需求混进你的个人习惯里，并会自动合并重复条目、清理过时规则；每次更新前都会先给你看改动对比，你明确同意后才保存。
+
+---
+
+## 端到端完整示例
+
+查看一个零依赖 Ruby CLI（[`early-cancellation-refund-proration-cli`](https://github.com/benjis/CW-Demos/tree/main/early-cancellation-refund-proration-cli)）从 **设计 → 实现 → 导读** 的真实全流程产物：
+
+| 阶段 | 产物链接 | 重点看什么 |
+| --- | --- | --- |
+| **1. 设计（Design）** | [`design.zh-CN.md`](https://github.com/benjis/CW-Demos/blob/main/early-cancellation-refund-proration-cli/.cw/slices/refund-proration-cli/design.zh-CN.md) | 白板口吻大白话、核心协作骨架，以及自动折叠的 `Agent Guardrails`。 |
+| **2. 实现（Build）** | [`build-design.zh-CN.md`](https://github.com/benjis/CW-Demos/blob/main/early-cancellation-refund-proration-cli/.cw/slices/refund-proration-cli/build-design.zh-CN.md) | `Structural Delta` 自主微决策、8/8 需求验证表，以及折叠的机器测试证据。 |
+| **3. 导读（Walkthrough）** | [`walkthrough.zh-CN.md`](https://github.com/benjis/CW-Demos/blob/main/early-cancellation-refund-proration-cli/.cw/slices/refund-proration-cli/walkthrough.zh-CN.md) | L1 跨文件执行主干树 + L2 行内 `# ↳` 真实数据变形与反事实检查。 |
+| **4. 偏好学习（Learn，可选）** | [`learnings/build.md`](https://github.com/benjis/CW-Demos/blob/main/early-cancellation-refund-proration-cli/learnings/build.md)（[理念说明](https://github.com/benjis/CW-Demos/blob/main/early-cancellation-refund-proration-cli/learnings/README.md)） | 可选的个人代码可读性偏好——解释了为什么生成的 Ruby 代码刻意使用显式 `if/else` 和 `return`，而非“聪明”的惯用简写。 |
 
 ---
 

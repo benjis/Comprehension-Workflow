@@ -29,15 +29,11 @@ Skip bloated specs and rubber-stamp reviews. Get a single design doc that works 
 - **AI Details Folded Out of Sight:** Not every detail needs human eyeballs. Non-goals, defensive test checklists, and minor implementation details are tucked into collapsible `<details>Agent Guardrails</details>`—keeping your review clean while still holding the agent accountable during the build.
 - **Edit Directly or Give Feedback:** Tweak the draft yourself in your editor anytime before approving, or leave quick feedback and let the agent revise it.
 
-<!-- TODO: Add screenshot of a rendered design.md here -->
-
 ### 2. `cw-build` — Hands-Off TDD + Optional Cross-Model Review
 Once the design looks right, hand the keyboard to the agent and let it do the heavy lifting.
 - **Contract-Driven TDD:** Automatically writes both end-to-end Acceptance Tests and public-interface Unit Tests. When minor implementation details come up, it makes sensible calls and logs them instead of nagging you.
 - **Independent Diff Review (with Cross-Model Option):** After the tests go green, a fresh read-only reviewer checks the actual `git diff` specifically looking for **test cheating**, **scope creep**, and **silent regressions**. It uses a fresh host sub-agent by default, or you can point `CW_VERIFIER_CMD` to an **external headless CLI (like a completely different model)** for real cross-model adversarial review.
 - **Clear `build-design.md`:** Wraps up with an as-built summary of what actually shipped—making any design deviations, requirement coverage, and review findings easy to scan in seconds.
-
-<!-- TODO: Add screenshot of a rendered build-design.md here -->
 
 ### 3. `cw-walkthrough` — Fill In the Missing Mental Model After the Build
 Since the build step runs like a black box, you need a fast way to understand how the code actually works—so you can open a PR with confidence instead of blindly hitting approve.
@@ -45,12 +41,23 @@ Since the build step runs like a black box, you need a fast way to understand ho
 - **Zoom Into the Code on Demand:** Expand any function you're unsure about to read the real source code—annotated inline with `// ↳` comments showing how real test data transforms step-by-step, plus quick notes on what breaks if a key guard line is removed.
 - **Zero Edits, Works Anywhere:** Strictly read-only on your workspace. Use it at the end of a CW slice, or point it at **any unfamiliar file, commit, or PR diff** in any repo with zero setup.
 
-<!-- TODO: Add screenshot of the call tree + inline // ↳ code walkthrough here -->
-
 ### 4. `cw-learn` — Make the Workflow Smarter Every Time You Use It
 Turn your personal coding standards and review habits into reusable guidance across all your projects.
 - **Plain Markdown You Own:** Saved by phase in `~/.config/cw/learnings/{design,build,walkthrough}.md` (for example: *"prioritize readability over clever shorthand during build"*, or *"keep security constraints visible in the design doc"*).
 - **Stays Lean, Never Edits Silently:** Filters out one-off project quirks, merges overlapping rules, and cleans up stale ones so your prompts never bloat. It always shows you the exact diff and waits for your explicit OK before saving.
+
+---
+
+## End-to-End Demo
+
+See a complete, real run of **Design → Build → Walkthrough** on a zero-dependency Ruby CLI ([`early-cancellation-refund-proration-cli`](https://github.com/benjis/CW-Demos/tree/main/early-cancellation-refund-proration-cli)):
+
+| Stage | Artifact | What to Look For |
+| --- | --- | --- |
+| **1. Design** | [`design.md`](https://github.com/benjis/CW-Demos/blob/main/early-cancellation-refund-proration-cli/.cw/slices/refund-proration-cli/design.md) | Whiteboard-style plain language, collaboration skeleton, and collapsed `Agent Guardrails`. |
+| **2. Build** | [`build-design.md`](https://github.com/benjis/CW-Demos/blob/main/early-cancellation-refund-proration-cli/.cw/slices/refund-proration-cli/build-design.md) | `Structural Delta`, 8/8 requirement verification matrix, and collapsed machine evidence. |
+| **3. Walkthrough** | [`walkthrough.md`](https://github.com/benjis/CW-Demos/blob/main/early-cancellation-refund-proration-cli/.cw/slices/refund-proration-cli/walkthrough.md) | L1 cross-file execution spine + L2 inline `# ↳` data transformations and counterfactuals. |
+| **4. Learn (Optional)** | [`learnings/build.md`](https://github.com/benjis/CW-Demos/blob/main/early-cancellation-refund-proration-cli/learnings/build.md) ([Why?](https://github.com/benjis/CW-Demos/blob/main/early-cancellation-refund-proration-cli/learnings/README.md)) | Optional personal readability policy—explains why the generated Ruby code favors explicit `if/else` and `return` over clever idioms. |
 
 ---
 
