@@ -1,6 +1,6 @@
 # Changelog
 
-## [0.7.0-dev1]
+## [0.7.0] - 2026-12-22
 
 ### Clean-Slate TypeScript / Node.js Architecture (4 Standalone Zero-Dependency Skills)
 - **Four standalone skills (`skills/cw-{design,build,walkthrough,learn}/`)**: Replaced the monolithic Ruby-orchestrated `cw` command with four natural-language-driven skills backed by thin, zero-runtime-dependency Node.js (`.mjs`) gate scripts compiled from TypeScript (`src/cw-*/*.mts`, Node.js 18+ only):

@@ -1,6 +1,6 @@
 {
   "name": "dsh-comprehension-workflow",
-  "version": "0.7.0-dev1",
+  "version": "0.7.0",
   "description": "A structured, self-improving AI coding workflow built for human comprehension: design-first slices, layered TDD, independent verification, and walkthroughs.",
   "license": "MIT",
   "keywords": [
