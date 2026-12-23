@@ -77,10 +77,10 @@ Write `.cw/slices/<slice-id>/build-design.md` (produced by the clean-context Ver
 2. **`## Structural Delta` / `## 结构偏差`**:
    - Status-badged table + compact skeleton diff covering structural changes, autonomous micro-decisions, or justified Blast Radius exceptions, or `None — implementation matches Approved Design (revision N) with no structural delta.` / `无 — 实现与已批准设计（revision N）完全一致，无结构偏差。`
 3. **`## Verification & Coverage` / `## 验证与覆盖`**:
-   - **Optional Branch Coverage Summary** (above the table): if the repo already configures a coverage tool, report branch coverage and uncovered branches for the changed files; otherwise write `Coverage: N/A (no coverage tool configured)` without installing new dependencies.
-   - **1-to-1 Rule & Edge-Case Table (Gap-First)**: map 1-to-1 to every `Core Rules` and `Product Edge Cases` item from `design.md` (no vague summaries) using columns `| Design Contract (Rule / Edge Case) | Status | Test Case / Gap Reason |` (or `| 设计契约（Rule / Edge Case） | 状态 | 对应测试用例 / Gap 说明 |`):
-     - Hoist any uncovered item to the top with `⚠️ Gap` and a clear reason.
-     - Mark passing items with `✅` and name the exact test case(s) (e.g., `check_blast_radius.test.mts > skips out-of-bounds for greenfield`).
+   - **Optional Branch Coverage Summary** (at the top of the section): if the repo already configures a coverage tool, report branch coverage and uncovered branches for the changed files; otherwise write `Coverage: N/A (no coverage tool configured)` without installing new dependencies.
+   - **Grouped 1-to-1 Rule & Edge-Case Checklist (Gap-First, No Flat Big Tables)**: mirror the natural grouping of `design.md` (e.g., `### Core Rules` / `### 核心规则`, optional topical sub-groups when helpful, and `### Product Edge Cases` / `### 业务边界情况`):
+     - Format each contract item as `- ✅ **<concise contract summary>**` or `- ⚠️ **<concise contract summary> (Gap)**` (hoist any `⚠️` Gap items to the top with a clear reason).
+     - List corresponding test cases as **indented nested sub-bullets grouped by test file** (one test case per line). **Never** join multiple test names onto one line with semicolons.
    - **Collapsed Machine Evidence Block**:
      ```markdown
      <details>

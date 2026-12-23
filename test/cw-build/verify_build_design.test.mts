@@ -94,9 +94,11 @@ ${headings.verification}
 
 Coverage: N/A (no coverage tool configured)
 
-| Design Contract (Rule / Edge Case) | Status | Test Case / Gap Reason |
-| --- | --- | --- |
-| Never allow requests past quota | ✅ | \`rate_limiter.test.mts > rejects requests past quota\` |
+### ${useChinese ? "核心规则" : "Core Rules"}
+
+- ✅ **Never allow requests past quota**
+  - \`rate_limiter.test.mts\`
+    - \`rejects requests past quota\`
 
 <details>
 <summary>Machine-Verified Evidence (Not Required for Human Review)</summary>
@@ -345,9 +347,12 @@ describe("validateBuildDesignMarkdown (unit)", () => {
     expect(result.issues.some((i) => /Business Rules/i.test(i.message))).toBe(true);
   });
 
-  it("rejects leftover {{...}} placeholders, unbalanced <details>, and human table missing ✅/⚠️ markers", () => {
+  it("rejects leftover {{...}} placeholders, unbalanced <details>, and verification section missing ✅/⚠️ bullet items", () => {
     const bad = makeBuildDesign(sampleSha, 1)
-      .replace("| ✅ |", "| OK |")
+      .replace(
+        "- ✅ **Never allow requests past quota**",
+        "- OK **Never allow requests past quota**",
+      )
       .replace("None — implementation", "{{todo}} None — implementation")
       .replace("</details>", "");
 

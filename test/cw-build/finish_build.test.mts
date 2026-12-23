@@ -63,9 +63,13 @@ None — implementation matches Approved Design (revision 1) with no structural 
 
 ## Verification & Coverage
 
-| Requirement / Rule | Status | Notes / Gap |
-| --- | --- | --- |
-| \`BR-001\` Quota enforcement | ✅ Verified | — |
+Coverage: N/A (no coverage tool configured)
+
+### Core Rules
+
+- ✅ **Quota enforcement**
+  - \`rate_limiter.test.mts\`
+    - \`enforces per-API-key quota\`
 
 <details>
 <summary>Machine-Verified Evidence (Not Required for Human Review)</summary>
@@ -258,6 +262,7 @@ describe("cw-build standalone skill assets & zero-dependency scripts", () => {
     expect(skillMd).toContain("## Verification & Coverage` / `## 验证与覆盖");
     expect(skillMd).toContain("## Delivered Files` / `## 交付文件");
     expect(skillMd).toContain("Branch Coverage");
+    expect(skillMd).toContain("Grouped 1-to-1 Rule & Edge-Case Checklist");
     expect(skillMd).toContain("Machine-Verified Evidence (Not Required for Human Review)");
     expect(skillMd).toContain("start_build.mjs");
     expect(skillMd).toContain("verify_build_design.mjs");

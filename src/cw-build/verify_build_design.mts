@@ -278,17 +278,18 @@ function validateVerificationSection(
     }
   }
 
-  // Check human-visible table rows outside the machine evidence block contain ✅ or ⚠️
+  // Check human-visible verification portion contains at least one ✅ or ⚠️ marked bullet item
   const humanPortion = summaryIdx >= 0 ? sliceLines.slice(0, summaryIdx).join("\n") : body;
-  const tableRows = humanPortion
-    .split(/\r?\n/)
-    .map((l) => l.trim())
-    .filter((l) => l.startsWith("|") && l.endsWith("|") && !/^\|[\s:|-]+\|$/.test(l));
-  const dataRows = tableRows.slice(1);
-  if (dataRows.length === 0 || dataRows.some((row) => !row.includes("✅") && !row.includes("⚠️"))) {
+  const hasMarkedBullet = humanPortion.split(/\r?\n/).some((rawLine) => {
+    const trimmed = rawLine.trim();
+    const isBullet = /^[-*+]\s+/.test(trimmed);
+    const hasMarker = trimmed.includes("✅") || trimmed.includes("⚠️");
+    return isBullet && hasMarker;
+  });
+  if (!hasMarkedBullet) {
     issues.push({
       line: section.line,
-      message: `Human-facing table under "## ${VERIFICATION_HEADING.en}" / "## ${VERIFICATION_HEADING.zh}" must contain data rows marked with ✅ or ⚠️.`,
+      message: `Visible section under "## ${VERIFICATION_HEADING.en}" / "## ${VERIFICATION_HEADING.zh}" must contain at least one list item marked with ✅ or ⚠️.`,
     });
   }
 }
