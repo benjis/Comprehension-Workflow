@@ -74,10 +74,9 @@ None — implementation matches Approved Design (revision 1) with no structural 
 
 </details>
 
-## Delivered Files & Execution Trace
+## Delivered Files
 
-- Added: \`index.ts\`
-- Trace: \`index.ts:1\`
+- 🟢 **Added**: \`index.ts\`
 
 ## Goal & Scope
 
@@ -255,7 +254,10 @@ describe("cw-build standalone skill assets & zero-dependency scripts", () => {
     expect(skillMd).toContain("Retry Circuit Breaker");
     expect(skillMd).toContain("Fresh Verification Discipline");
     expect(skillMd).toContain("Conditional PBT");
-    expect(skillMd).toContain("Delivered Files & Execution Trace");
+    expect(skillMd).toContain("## Structural Delta` / `## 结构偏差");
+    expect(skillMd).toContain("## Verification & Coverage` / `## 验证与覆盖");
+    expect(skillMd).toContain("## Delivered Files` / `## 交付文件");
+    expect(skillMd).toContain("Branch Coverage");
     expect(skillMd).toContain("Machine-Verified Evidence (Not Required for Human Review)");
     expect(skillMd).toContain("start_build.mjs");
     expect(skillMd).toContain("verify_build_design.mjs");
@@ -264,6 +266,7 @@ describe("cw-build standalone skill assets & zero-dependency scripts", () => {
     expect(skillMd).toMatch(/Unit Tests/i);
     expect(skillMd).toMatch(/git diff/i);
     expect(skillMd).not.toContain("Max 2 Rounds");
+    expect(skillMd).not.toContain("Delivered Files & Execution Trace");
   });
 
   it("has zero external runtime imports in compiled .mjs scripts", () => {

@@ -46,9 +46,17 @@ const PRESERVED_SECTIONS = [
   { id: "architecture", en: "Architecture & Data", zh: "架构与数据" },
 ];
 
+const STRUCTURAL_DELTA_HEADING = {
+  en: "Structural Delta",
+  zh: "结构偏差",
+};
+const VERIFICATION_HEADING = {
+  en: "Verification & Coverage",
+  zh: "验证与覆盖",
+};
 const DELIVERED_FILES_HEADING = {
-  en: "Delivered Files & Execution Trace",
-  zh: "交付文件与执行追踪",
+  en: "Delivered Files",
+  zh: "交付文件",
 };
 const TEMPLATE_PLACEHOLDER_RE = /\{\{[^{}\n]+\}\}/;
 const APPROVED_DESIGN_RE = /Approved Design[^\r\n]*?(?:revision\s+|v)(\d+)/i;
@@ -70,7 +78,7 @@ export function validateBuildDesignMarkdown(
 
   validateMetadataHeader(content, lines, options, issues);
   const h2Headings = collectH2Headings(lines, codeBlockLines);
-  validateRequiredEnglishSections(h2Headings, issues);
+  validateRequiredBuildSections(h2Headings, issues);
   validateVerificationSection(lines, h2Headings, codeBlockLines, issues);
   validateDeliveredFilesSection(lines, h2Headings, issues);
   validatePreservedDesignSections(h2Headings, issues);
@@ -214,15 +222,15 @@ function validateMetadataHeader(
   }
 }
 
-function validateRequiredEnglishSections(
+function validateRequiredBuildSections(
   h2Headings: Array<{ line: number; text: string }>,
   issues: ValidationIssue[],
 ): void {
-  for (const title of ["Structural Delta", "Verification & Coverage"]) {
-    if (!h2Headings.some((h) => h.text === title)) {
+  for (const spec of [STRUCTURAL_DELTA_HEADING, VERIFICATION_HEADING]) {
+    if (!h2Headings.some((h) => matchesHeading(h.text, spec.en, spec.zh))) {
       issues.push({
         line: 1,
-        message: `Missing required English section "## ${title}".`,
+        message: `Missing required section "## ${spec.en}" (or "## ${spec.zh}").`,
       });
     }
   }
@@ -234,7 +242,9 @@ function validateVerificationSection(
   codeBlockLines: Set<number>,
   issues: ValidationIssue[],
 ): void {
-  const section = h2Headings.find((h) => h.text === "Verification & Coverage");
+  const section = h2Headings.find((h) =>
+    matchesHeading(h.text, VERIFICATION_HEADING.en, VERIFICATION_HEADING.zh),
+  );
   if (!section) return;
 
   const nextSection = h2Headings.find((h) => h.line > section.line);
@@ -250,7 +260,7 @@ function validateVerificationSection(
   if (summaryIdx < 0) {
     issues.push({
       line: section.line,
-      message: `Missing <details><summary>${MACHINE_EVIDENCE_SUMMARY}</summary> block under "## Verification & Coverage".`,
+      message: `Missing <details><summary>${MACHINE_EVIDENCE_SUMMARY}</summary> block under "## ${VERIFICATION_HEADING.en}" / "## ${VERIFICATION_HEADING.zh}".`,
     });
   } else {
     const closeIdx = sliceLines.findIndex(
@@ -278,8 +288,7 @@ function validateVerificationSection(
   if (dataRows.length === 0 || dataRows.some((row) => !row.includes("✅") && !row.includes("⚠️"))) {
     issues.push({
       line: section.line,
-      message:
-        'Human-facing table under "## Verification & Coverage" must contain data rows marked with ✅ or ⚠️.',
+      message: `Human-facing table under "## ${VERIFICATION_HEADING.en}" / "## ${VERIFICATION_HEADING.zh}" must contain data rows marked with ✅ or ⚠️.`,
     });
   }
 }
@@ -300,16 +309,18 @@ function validateDeliveredFilesSection(
   if (!delivered) {
     issues.push({
       line: 1,
-      message: `Missing required section "## ${DELIVERED_FILES_HEADING.en}" (or "## ${DELIVERED_FILES_HEADING.zh}") right after "## Verification & Coverage".`,
+      message: `Missing required section "## ${DELIVERED_FILES_HEADING.en}" (or "## ${DELIVERED_FILES_HEADING.zh}") right after "## ${VERIFICATION_HEADING.en}" / "## ${VERIFICATION_HEADING.zh}".`,
     });
     return;
   }
 
-  const verification = h2Headings.find((h) => h.text === "Verification & Coverage");
+  const verification = h2Headings.find((h) =>
+    matchesHeading(h.text, VERIFICATION_HEADING.en, VERIFICATION_HEADING.zh),
+  );
   if (verification && delivered.line < verification.line) {
     issues.push({
       line: delivered.line,
-      message: `Section "## ${DELIVERED_FILES_HEADING.en}" must appear after "## Verification & Coverage".`,
+      message: `Section "## ${DELIVERED_FILES_HEADING.en}" (or "## ${DELIVERED_FILES_HEADING.zh}") must appear after "## ${VERIFICATION_HEADING.en}" / "## ${VERIFICATION_HEADING.zh}".`,
     });
   }
 
@@ -319,7 +330,7 @@ function validateDeliveredFilesSection(
   if (firstPreserved && delivered.line > firstPreserved.line) {
     issues.push({
       line: delivered.line,
-      message: `Section "## ${DELIVERED_FILES_HEADING.en}" must appear before the preserved design sections.`,
+      message: `Section "## ${DELIVERED_FILES_HEADING.en}" (or "## ${DELIVERED_FILES_HEADING.zh}") must appear before the preserved design sections.`,
     });
   }
 
@@ -332,7 +343,7 @@ function validateDeliveredFilesSection(
   if (body.length === 0) {
     issues.push({
       line: delivered.line,
-      message: `Section "## ${DELIVERED_FILES_HEADING.en}" must list delivered files and execution trace.`,
+      message: `Section "## ${DELIVERED_FILES_HEADING.en}" (or "## ${DELIVERED_FILES_HEADING.zh}") must list delivered files.`,
     });
   }
 }

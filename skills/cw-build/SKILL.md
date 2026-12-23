@@ -69,15 +69,18 @@ The Verifier MUST verify every contract item from `design.md` and check five har
 
 ## 4. Slimmed `build-design.md` & Verification Gate
 
-Write `.cw/slices/<slice-id>/build-design.md` (produced by the clean-context Verifier on PASS) with this exact structure:
+Write `.cw/slices/<slice-id>/build-design.md` (produced by the clean-context Verifier on PASS) matching the language of `design.md` (English headings throughout for English drafts; Chinese headings throughout for Chinese drafts):
 
 1. **Metadata header**:
    - `- **Approved Design**: \`revision N\`` (matching `slice.design.revision`)
    - `- **Source Commit**: \`<full 40-char git HEAD SHA>\``
-2. **`## Structural Delta`** *(fixed English heading)*:
-   - Status-badged table + compact skeleton diff covering structural changes, autonomous micro-decisions, or justified Blast Radius exceptions, or `None — implementation matches Approved Design (revision N) with no structural delta.`
-3. **`## Verification & Coverage`** *(fixed English heading)*:
-   - **Visible Human Table**: compact `| Requirement / Rule | Status | Notes / Gap |` showing only `✅ Verified` or `⚠️ Gap` (keep passing rows free of noisy test paths and run IDs).
+2. **`## Structural Delta` / `## 结构偏差`**:
+   - Status-badged table + compact skeleton diff covering structural changes, autonomous micro-decisions, or justified Blast Radius exceptions, or `None — implementation matches Approved Design (revision N) with no structural delta.` / `无 — 实现与已批准设计（revision N）完全一致，无结构偏差。`
+3. **`## Verification & Coverage` / `## 验证与覆盖`**:
+   - **Optional Branch Coverage Summary** (above the table): if the repo already configures a coverage tool, report branch coverage and uncovered branches for the changed files; otherwise write `Coverage: N/A (no coverage tool configured)` without installing new dependencies.
+   - **1-to-1 Rule & Edge-Case Table (Gap-First)**: map 1-to-1 to every `Core Rules` and `Product Edge Cases` item from `design.md` (no vague summaries) using columns `| Design Contract (Rule / Edge Case) | Status | Test Case / Gap Reason |` (or `| 设计契约（Rule / Edge Case） | 状态 | 对应测试用例 / Gap 说明 |`):
+     - Hoist any uncovered item to the top with `⚠️ Gap` and a clear reason.
+     - Mark passing items with `✅` and name the exact test case(s) (e.g., `check_blast_radius.test.mts > skips out-of-bounds for greenfield`).
    - **Collapsed Machine Evidence Block**:
      ```markdown
      <details>
@@ -85,8 +88,8 @@ Write `.cw/slices/<slice-id>/build-design.md` (produced by the clean-context Ver
      - Commands executed, pass counts, test files, and case names.
      </details>
      ```
-4. **`## Delivered Files & Execution Trace`** *(or `## 交付文件与执行追踪`, mandatory right after `Verification & Coverage`)*:
-   - 3–5 concise lines listing actual `Modified / Added / Pruned` file paths (taken directly from `check_blast_radius.mjs` output) plus 1 real entry-to-core execution trace (e.g., `cli.ts:12 -> validator.mts:45`).
+4. **`## Delivered Files` / `## 交付文件`** *(mandatory right after `Verification & Coverage` / `验证与覆盖`; do NOT add an execution trace — code walkthrough belongs to `cw-walkthrough`)*:
+   - Compact list grouped by 🟢 **Added** / 🟡 **Modified** / 🔴 **Pruned** taken directly from `check_blast_radius.mjs` output so additions and cleanups stand out at a glance.
 5. **Slimmed Approved Design Body (v0.7.1 Exact Order)**:
    - Preserve all 5 top-level sections in exact v0.7.1 causal order (English or Chinese):
      1. `## Goal & Scope` / `## 目标与范围`
