@@ -20,17 +20,7 @@ $ rate-limit check --key api_123
 ALLOWED remaining=99
 \`\`\`
 
-## Architecture & Data
-
-\`\`\`ts
-export function checkQuota(apiKey: string, nowMs: number): QuotaResult;
-\`\`\`
-
-### Blast Radius
-
-None — greenfield module with no edits to existing files.
-
-## Rules & Edge Cases
+## Business Rules
 
 ### Core Rules
 
@@ -49,6 +39,16 @@ None — all prerequisites are explicitly locked by the spec.
 ### Irreversible Trade-offs
 
 None — all decisions in this slice are reversible and fully specified.
+
+## Architecture & Data
+
+\`\`\`ts
+export function checkQuota(apiKey: string, nowMs: number): QuotaResult;
+\`\`\`
+
+### Blast Radius
+
+None — greenfield module with no edits to existing files.
 `;
 
 const tempDirs: string[] = [];

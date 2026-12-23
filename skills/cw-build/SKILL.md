@@ -1,11 +1,11 @@
 ---
 name: cw-build
-description: Standalone Comprehension Workflow Build skill. Implement an approved .cw/slices/<slice-id>/design.md using Behavioral Contract extraction, dual-layer TDD, diagnostic repair, diff-first independent verification, and an upgraded as-built build-design.md locked into .cw/state.json.
+description: Standalone Comprehension Workflow Build skill. Implement an approved .cw/slices/<slice-id>/design.md using Behavioral Contract extraction, dual-layer TDD, deterministic Blast Radius gate, 1+1 clean-context verification, and a slimmed as-built build-design.md locked into .cw/state.json.
 ---
 
 # `cw-build` — Standalone Build & Verification Skill
 
-Drive implementation and independent verification in natural language, backed by three zero-dependency Node.js gate scripts (`scripts/start_build.mjs`, `scripts/verify_build_design.mjs`, and `scripts/finish_build.mjs`). Respect the developer's current Git branch or worktree — never force branch creation or wrap `git commit`.
+Drive implementation and independent verification in natural language, backed by four zero-dependency Node.js gate scripts (`scripts/start_build.mjs`, `scripts/check_blast_radius.mjs`, `scripts/verify_build_design.mjs`, and `scripts/finish_build.mjs`). Respect the developer's current Git branch or worktree — never force branch creation or wrap `git commit`.
 
 ## 1. Entry Gate & Context
 
@@ -18,50 +18,66 @@ Drive implementation and independent verification in natural language, backed by
    - If `$CW_LEARNINGS_DIR` is set, read `$CW_LEARNINGS_DIR/build.md` if it exists.
    - Otherwise, read `~/.config/cw/learnings/build.md` if it exists.
    - If absent, proceed silently with the built-in discipline below.
-3. Read the **entire** `.cw/slices/<slice-id>/design.md`, including all collapsed `<details>Agent Guardrails: ...</details>` blocks. Collapsed guardrails are binding contract requirements, not optional notes.
+3. Read the **entire** `.cw/slices/<slice-id>/design.md`, including all collapsed `<details>Agent Guardrails: ...</details>` blocks. Collapsed guardrails are binding during implementation (and are stripped later when generating `build-design.md`).
 
-## 2. Implementation Autopilot (TDD & Rulings)
+## 2. Implementation Autopilot (Main Conversation = Builder)
 
-1. **Behavioral Contract Extraction**: Derive a concise in-context checklist of observable requirements, core rules, product edge cases, and defensive guardrails directly from `design.md` (do **not** create ceremonial `requirements/*.json` or `test-plans/*.json` files).
+1. **Behavioral Contract Extraction**: Derive a concise in-context checklist of observable requirements, core rules, product edge cases, `Prune / Retire` targets, and defensive guardrails directly from `design.md` (do **not** create ceremonial `requirements/*.json` or `test-plans/*.json` files).
 2. **Dual-Layer TDD (RED → GREEN → REFACTOR)**:
    - Write executable **Acceptance Tests** covering the behavioral contract from the outer public entry point first, and confirm they fail for the expected reason (RED).
    - For every newly created or split behavioral class/module, write isolated **Unit Tests** exercising its **public** interface (happy paths, boundaries, error branches — never couple to private internals).
+   - **Conditional PBT**: Default to clear example-based TDD. Add Property-Based Testing ONLY when `Core Rules` involve (a) math/billing invariants, (b) parse/serialize round-trips, or (c) state-machine transitions.
    - Implement the smallest clean change to make tests pass (GREEN), then refactor while keeping tests green.
    - **Code Comprehension Baseline**: Optimize for first-read clarity over cleverness or brevity. Prefer flat, explicit control flow, self-explanatory names, and simple duplication over premature abstraction. Write comments only for external *why* or *gotcha* context—never narrate what the code already says.
+3. **Engineering Discipline**:
+   - **Stop-on-Policy-Gap**: If implementation uncovers a missing business decision or policy gap in `design.md`, stop immediately and ask the human to decide. Never guess and hide the decision inside `Structural Delta`.
+   - **Autonomous Micro-Decisions**: Only minor, local, reversible engineering details left open by `design.md` may be decided autonomously and briefly noted under `## Structural Delta`.
+   - **Fresh Verification Discipline**: Before handing off to the Verifier, always run a fresh check after the **last** code edit following `IDENTIFY` (confirm exact commands) → `RUN` (execute full suite) → `READ` (inspect full output and exit code) → `VERIFY` (confirm pass/fail counts). Never cite cached or pre-edit results.
+   - **Retry Circuit Breaker (Max 3 Rounds)**: If tests, gate scripts, or the Verifier reject the slice for **more than 3 consecutive rounds**, stop automatic retries immediately and escalate the current state to the developer—never loop infinitely or weaken tests to force a pass.
+4. **Commit Cleanly, Then Run Blast Radius Gate**:
+   - Commit the slice's business files on the current branch/worktree (leaving `.cw/` untracked or git-ignored).
+   - Immediately after committing, run the deterministic Blast Radius gate against `<base_commit>..HEAD`:
+     ```sh
+     node "/path/to/cw-build/scripts/check_blast_radius.mjs" .cw/slices/<slice-id>/design.md
+     ```
+   - `stdout` always prints pure JSON (`is_greenfield`, `declared`, `modified`, `added`, `deleted`, `out_of_bounds`). If `out_of_bounds` is non-empty (`exit 1`, warning on `stderr`), Builder must either **revert unrelated edits** and re-commit, or **justify each out-of-bounds file explicitly in `Structural Delta`**.
 
-3. **Autonomous Micro-Decisions (Rulings, Not Stalls)**: For minor implementation details left open by `design.md` that are **not** design defects, decide sensibly without pausing to ask the human, and record a short note under `## Structural Delta` in `build-design.md`.
-4. **Commit Cleanly**: When tests, type checks, and linters pass, commit the slice's business files on the current branch/worktree (leaving `.cw/` untracked or git-ignored).
+## 3. 1+1 Clean-Context Verification & As-Built Summarizer
 
-## 3. Diff-First Independent Verification & Diagnostic Repair
+Use a strict **"1 Main (Builder) + 1 Fresh Read-Only Subagent (Independent Verifier & As-Built Summarizer)"** isolation architecture:
+- **Default**: Invoke a single fresh, read-only subagent with blank context.
+- **Cross-Model / External Override**: If `$CW_VERIFIER_CMD` is set, invoke it as an external headless CLI verifier.
+- **Fallback (Harness Without Subagents)**: If the host harness does not support subagents, Main must re-read `approved design.md` and `git diff <base_commit>..HEAD` fresh before writing `build-design.md`.
 
-Launch a **fresh, read-only verification pass** to avoid self-confirmation bias:
-- **Default**: Invoke your host's built-in fresh read-only subagent.
-- **Cross-Model / External Override**: If `$CW_VERIFIER_CMD` is set, invoke it as an external headless CLI verifier for adversarial read-only verification.
+Pass the Verifier ONLY: `approved design.md`, `git diff <base_commit>..HEAD`, the `check_blast_radius.mjs` JSON output, and the fresh test/lint/typecheck results.
 
-The verifier MUST inspect `git diff <base_commit>..HEAD`, run the project's test/lint/typecheck commands, verify every contract item from `design.md`, and explicitly check three failure modes:
-1. **Test Cheating**: weakened assertions, skipped tests, or hardcoded outputs to pass tests.
-2. **Scope Creep**: edits outside `Blast Radius` or unrequested refactors.
-3. **Silent Regression**: removed null/error guards or downgraded error message precision.
+The Verifier MUST verify every contract item from `design.md` and check five hard failure modes:
+1. **Contract Violation**: missing or broken requirement, edge case, or test coverage.
+2. **Test Cheating**: weakened assertions, skipped tests, or hardcoded outputs.
+3. **Scope Creep & Silent Regression**: unjustified out-of-bounds edits, removed null/error guards, or downgraded error precision.
+4. **Single-Caller Ban**: diff introduces an interface, factory, base class, or speculative abstraction with only one caller (except isolating external I/O such as network, clock, or filesystem for testing).
+5. **`Prune / Retire` Verification**: every legacy path, dead helper, or compatibility shim promised in `design.md` under `Prune / Retire` was actually deleted.
 
-**Diagnostic Repair Loop (Max 2 Rounds)**:
-- **Round 1**: Fix verified findings and re-run verification.
-- **Round 2**: If Round 1 fails, **never retry blindly** — output an explicit **Root-Cause Diagnosis** before editing code, then re-verify.
-- If still failing after Round 2, stop and escalate to the developer.
+**Anti-Nitpick Calibration**:
+- Issue **FAIL** ONLY for concrete findings in the hard criteria above (contract violation, Test Cheating, Scope Creep / Silent Regression, Single-Caller Ban violation, or missed `Prune / Retire`).
+- If all hard criteria pass, immediately return **PASS**—never fail for variable naming, formatting preferences, or subjective style nitpicks.
 
-**Design Defect Bounce-Back**:
-- If implementation or verification uncovers a genuine design defect, do **not** write any `design_defect` field to `.cw/state.json`. Stop, explain the defect and impact in chat, and ask the developer to revise via `cw-design` (`approve_design.mjs --supersede`).
+**Verifier Output Protocol**:
+- **On FAIL**: Return only the concrete issue list to Builder for repair (**do NOT generate `build-design.md`**). After Round 1 fails, output an explicit **Root-Cause Diagnosis** before editing; trigger the **Retry Circuit Breaker** after 3 consecutive failed rounds.
+- **On PASS**: In the **same** clean-context reply, generate the complete slimmed `build-design.md` for Main to write to `.cw/slices/<slice-id>/build-design.md` and validate with `verify_build_design.mjs`.
+- **Design Defect Bounce-Back**: If a genuine design defect is discovered, do **not** write any `design_defect` field to `.cw/state.json`. Stop, explain the defect and impact in chat, and ask the developer to revise via `cw-design` (`approve_design.mjs --supersede`).
 
-## 4. Upgraded `build-design.md` & Verification Gate
+## 4. Slimmed `build-design.md` & Verification Gate
 
-After verification passes with no unresolved blocking findings, write `.cw/slices/<slice-id>/build-design.md`:
+Write `.cw/slices/<slice-id>/build-design.md` (produced by the clean-context Verifier on PASS) with this exact structure:
 
 1. **Metadata header**:
    - `- **Approved Design**: \`revision N\`` (matching `slice.design.revision`)
    - `- **Source Commit**: \`<full 40-char git HEAD SHA>\``
 2. **`## Structural Delta`** *(fixed English heading)*:
-   - Status-badged table + compact skeleton diff covering structural changes and autonomous micro-decisions, or `None — implementation matches Approved Design (revision N) with no structural delta.`
+   - Status-badged table + compact skeleton diff covering structural changes, autonomous micro-decisions, or justified Blast Radius exceptions, or `None — implementation matches Approved Design (revision N) with no structural delta.`
 3. **`## Verification & Coverage`** *(fixed English heading)*:
-   - **Visible Human Table**: compact `| Requirement / Rule | Status | Notes / Gap |` showing only `✅ Verified` or `⚠️ Gap` (prominently explain any gaps; keep passing rows free of noisy test paths and run IDs).
+   - **Visible Human Table**: compact `| Requirement / Rule | Status | Notes / Gap |` showing only `✅ Verified` or `⚠️ Gap` (keep passing rows free of noisy test paths and run IDs).
    - **Collapsed Machine Evidence Block**:
      ```markdown
      <details>
@@ -69,8 +85,17 @@ After verification passes with no unresolved blocking findings, write `.cw/slice
      - Commands executed, pass counts, test files, and case names.
      </details>
      ```
-4. **Complete Approved Design Body**:
-   - Preserve all 5 top-level sections (English or Chinese) and `<details>Agent Guardrails</details>` from `design.md` verbatim. Wrap unchanged sections in `<details><summary>Unchanged from Approved Design</summary>...</details>`.
+4. **`## Delivered Files & Execution Trace`** *(or `## 交付文件与执行追踪`, mandatory right after `Verification & Coverage`)*:
+   - 3–5 concise lines listing actual `Modified / Added / Pruned` file paths (taken directly from `check_blast_radius.mjs` output) plus 1 real entry-to-core execution trace (e.g., `cli.ts:12 -> validator.mts:45`).
+5. **Slimmed Approved Design Body (v0.7.1 Exact Order)**:
+   - Preserve all 5 top-level sections in exact v0.7.1 causal order (English or Chinese):
+     1. `## Goal & Scope` / `## 目标与范围`
+     2. `## Usage` / `## 用法`
+     3. `## Business Rules` / `## 核心业务逻辑`
+     4. `## Assumptions & Trade-offs` / `## 前提与关键取舍`
+     5. `## Architecture & Data` / `## 架构与数据`
+   - Wrap unchanged sections in `<details><summary>Unchanged from Approved Design</summary>...</details>`.
+   - **Strip Construction Guardrails**: Completely remove all construction-phase `<details><summary>Agent Guardrails: ...</summary>...</details>` blocks (especially unchecked `- [ ]` test checklists and mechanical notes) from `build-design.md`.
 
 Run the verification gate and fix any reported issues until `exit 0` (the dirty-tree check automatically ignores `.cw/`):
 
@@ -83,7 +108,7 @@ node "/path/to/cw-build/scripts/verify_build_design.mjs" .cw/slices/<slice-id>/b
 
 Present a concise review summary: commit SHA, `Tested: X/Y; Gaps: Z` (listing every `⚠️ Gap` explicitly if `Z > 0`), structural delta summary, and a clickable link to `.cw/slices/<slice-id>/build-design.md`. Offer:
 - **Walkthrough**: inspect the verified commit and `build-design.md` (ready for `cw-walkthrough`).
-- **Refine**: make behavior-preserving improvements, commit them, then re-run Independent Verification and `verify_build_design.mjs` (`finish_build.mjs` automatically blocks completion if `HEAD !== source_commit`).
+- **Refine**: make behavior-preserving improvements, commit them, then re-run `check_blast_radius.mjs`, Independent Verification, and `verify_build_design.mjs` (`finish_build.mjs` automatically blocks completion if `HEAD !== source_commit`).
 - **Finish**: only after explicit human approval, run:
   ```sh
   node "/path/to/cw-build/scripts/finish_build.mjs" .cw/slices/<slice-id>/build-design.md

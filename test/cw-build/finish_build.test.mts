@@ -20,17 +20,7 @@ $ rate-limit check
 ALLOWED
 \`\`\`
 
-## Architecture & Data
-
-\`\`\`ts
-export function checkQuota(apiKey: string): boolean;
-\`\`\`
-
-### Blast Radius
-
-None — greenfield module.
-
-## Rules & Edge Cases
+## Business Rules
 
 ### Core Rules
 
@@ -49,6 +39,16 @@ None — locked.
 ### Irreversible Trade-offs
 
 None — reversible.
+
+## Architecture & Data
+
+\`\`\`ts
+export function checkQuota(apiKey: string): boolean;
+\`\`\`
+
+### Blast Radius
+
+None — greenfield module.
 `;
 
 function buildDesignFor(commit: string): string {
@@ -74,6 +74,11 @@ None — implementation matches Approved Design (revision 1) with no structural 
 
 </details>
 
+## Delivered Files & Execution Trace
+
+- Added: \`index.ts\`
+- Trace: \`index.ts:1\`
+
 ## Goal & Scope
 
 Enforce per-API-key request quotas.
@@ -85,25 +90,25 @@ $ rate-limit check
 ALLOWED
 \`\`\`
 
-## Architecture & Data
-
-\`\`\`ts
-export function checkQuota(apiKey: string): boolean;
-\`\`\`
-
-## Rules & Edge Cases
+## Business Rules
 
 - Never exceed quota.
 
 ## Assumptions & Trade-offs
 
 None — reversible.
+
+## Architecture & Data
+
+\`\`\`ts
+export function checkQuota(apiKey: string): boolean;
+\`\`\`
 `;
 }
 
 const tempDirs: string[] = [];
 
-function sha256(content: string): string {
+function sha256(content: string | Buffer): string {
   return crypto.createHash("sha256").update(content).digest("hex");
 }
 
@@ -192,14 +197,12 @@ describe("finish_build.mjs (CLI acceptance)", () => {
     expect(out1.exported_doc).toBeUndefined();
     expect(fs.existsSync(path.join(projectRoot, "docs", "designs", "rate-limiter.md"))).toBe(false);
 
-    // Idempotent repeat without --export-doc
     const repeat = spawnSync(process.execPath, [FINISH_SCRIPT, buildDesignPath], {
       encoding: "utf8",
     });
     expect(repeat.status).toBe(0);
     expect(JSON.parse(repeat.stdout).completed_at).toBe(out1.completed_at);
 
-    // With --export-doc
     const exported = spawnSync(process.execPath, [FINISH_SCRIPT, buildDesignPath, "--export-doc"], {
       encoding: "utf8",
     });
@@ -238,13 +241,21 @@ describe("finish_build.mjs (CLI acceptance)", () => {
 });
 
 describe("cw-build standalone skill assets & zero-dependency scripts", () => {
-  it("ships SKILL.md covering contract extraction, dual-layer TDD, diagnostic repair, diff-first verifier, CW_VERIFIER_CMD, and build learnings", () => {
+  it("ships SKILL.md covering v0.7.1 1+1 isolation, Blast Radius gate, verifier calibration, engineering discipline, and slimmed build-design", () => {
     const skillMd = fs.readFileSync(path.resolve("skills/cw-build/SKILL.md"), "utf8");
     expect(skillMd).toContain("~/.config/cw/learnings/build.md");
     expect(skillMd).toContain("CW_LEARNINGS_DIR");
     expect(skillMd).toContain("cw-learn");
     expect(skillMd).toContain("CW_VERIFIER_CMD");
-    expect(skillMd).toContain("Agent Guardrails");
+    expect(skillMd).toContain("check_blast_radius.mjs");
+    expect(skillMd).toContain("Single-Caller Ban");
+    expect(skillMd).toContain("Prune / Retire");
+    expect(skillMd).toContain("Anti-Nitpick Calibration");
+    expect(skillMd).toContain("Stop-on-Policy-Gap");
+    expect(skillMd).toContain("Retry Circuit Breaker");
+    expect(skillMd).toContain("Fresh Verification Discipline");
+    expect(skillMd).toContain("Conditional PBT");
+    expect(skillMd).toContain("Delivered Files & Execution Trace");
     expect(skillMd).toContain("Machine-Verified Evidence (Not Required for Human Review)");
     expect(skillMd).toContain("start_build.mjs");
     expect(skillMd).toContain("verify_build_design.mjs");
@@ -252,6 +263,7 @@ describe("cw-build standalone skill assets & zero-dependency scripts", () => {
     expect(skillMd).toMatch(/Acceptance Tests/i);
     expect(skillMd).toMatch(/Unit Tests/i);
     expect(skillMd).toMatch(/git diff/i);
+    expect(skillMd).not.toContain("Max 2 Rounds");
   });
 
   it("has zero external runtime imports in compiled .mjs scripts", () => {
@@ -259,6 +271,7 @@ describe("cw-build standalone skill assets & zero-dependency scripts", () => {
     for (const name of [
       "state.mjs",
       "start_build.mjs",
+      "check_blast_radius.mjs",
       "verify_build_design.mjs",
       "finish_build.mjs",
     ]) {

@@ -22,17 +22,9 @@ $ rate-limit check --key api_123
 ALLOWED remaining=99
 \`\`\`
 
-## Architecture & Data
+## Business Rules
 
-\`\`\`ts
-export function checkQuota(apiKey: string, nowMs: number): QuotaResult;
-\`\`\`
-
-### Blast Radius
-
-- \`src/rate_limiter.mts\` — new module.
-
-## Rules & Edge Cases
+> Caution: Core business laws and edge cases below—if anything looks wrong, push back here before continuing.
 
 ### Core Rules
 
@@ -44,6 +36,8 @@ None — all externally observable edge cases are already locked by the spec.
 
 ## Assumptions & Trade-offs
 
+> Caution: Review these defaults and irreversible choices first—if you disagree, stop and push back before reading Architecture.
+
 ### Assumptions
 
 None — all prerequisites are explicitly locked by the spec.
@@ -51,23 +45,36 @@ None — all prerequisites are explicitly locked by the spec.
 ### Irreversible Trade-offs
 
 None — all decisions in this slice are reversible and fully specified.
+
+## Architecture & Data
+
+\`\`\`ts
+export function checkQuota(apiKey: string, nowMs: number): QuotaResult;
+\`\`\`
+
+### Blast Radius
+
+- **Touch / Modify**
+  - \`src/rate_limiter.mts\` — new module.
 `;
 
 function makeBuildDesign(commit: string, revision = 1, useChinese = false): string {
   const headings = useChinese
     ? {
+        delivered: "## 交付文件与执行追踪",
         goal: "## 目标与范围",
         usage: "## 用法",
+        rules: "## 核心业务逻辑",
+        assumptions: "## 前提与关键取舍",
         arch: "## 架构与数据",
-        rules: "## 规则与边界情况",
-        assumptions: "## 假设与权衡",
       }
     : {
+        delivered: "## Delivered Files & Execution Trace",
         goal: "## Goal & Scope",
         usage: "## Usage",
-        arch: "## Architecture & Data",
-        rules: "## Rules & Edge Cases",
+        rules: "## Business Rules",
         assumptions: "## Assumptions & Trade-offs",
+        arch: "## Architecture & Data",
       };
 
   return `# Token Bucket Rate Limiter — Build Design
@@ -93,6 +100,11 @@ None — implementation matches Approved Design (revision ${revision}) with no s
 
 </details>
 
+${headings.delivered}
+
+- Added: \`src/rate_limiter.mts\`
+- Trace: \`src/gateway.mts:12 -> src/rate_limiter.mts:4\`
+
 ${headings.goal}
 
 <details>
@@ -114,12 +126,6 @@ ALLOWED remaining=99
 
 </details>
 
-${headings.arch}
-
-\`\`\`ts
-export function checkQuota(apiKey: string, nowMs: number): QuotaResult;
-\`\`\`
-
 ${headings.rules}
 
 <details>
@@ -137,6 +143,12 @@ ${headings.assumptions}
 None — all decisions in this slice are reversible and fully specified.
 
 </details>
+
+${headings.arch}
+
+\`\`\`ts
+export function checkQuota(apiKey: string, nowMs: number): QuotaResult;
+\`\`\`
 `;
 }
 
@@ -225,7 +237,7 @@ afterEach(() => {
 describe("validateBuildDesignMarkdown (unit)", () => {
   const sampleSha = "c4f912a3e8b7451290ab34cd56ef789012345678";
 
-  it("accepts a valid English build-design.md with full preserved design and folded machine evidence", () => {
+  it("accepts a valid English build-design.md in v0.7.1 order with Delivered Files & Execution Trace", () => {
     const result = validateBuildDesignMarkdown(makeBuildDesign(sampleSha, 1), {
       expectedRevision: 1,
       expectedCommit: sampleSha,
@@ -234,7 +246,7 @@ describe("validateBuildDesignMarkdown (unit)", () => {
     expect(result.issues).toEqual([]);
   });
 
-  it("accepts Chinese preserved 5 sections while keeping ## Structural Delta and ## Verification & Coverage fixed in English", () => {
+  it("accepts Chinese preserved 5 sections and Chinese Delivered Files heading while keeping Structural Delta and Verification & Coverage in English", () => {
     const result = validateBuildDesignMarkdown(makeBuildDesign(sampleSha, 1, true), {
       expectedRevision: 1,
       expectedCommit: sampleSha,
@@ -242,10 +254,84 @@ describe("validateBuildDesignMarkdown (unit)", () => {
     expect(result.ok).toBe(true);
   });
 
+  it("rejects legacy v0.7.0 section order (Architecture & Data at position 3) and legacy headings", () => {
+    const legacyOrder = makeBuildDesign(sampleSha, 1)
+      .replace("## Business Rules", "## TempRules")
+      .replace("## Architecture & Data", "## Business Rules")
+      .replace("## TempRules", "## Architecture & Data");
+    const orderResult = validateBuildDesignMarkdown(legacyOrder, {
+      expectedRevision: 1,
+      expectedCommit: sampleSha,
+    });
+    expect(orderResult.ok).toBe(false);
+    expect(orderResult.issues.some((i) => /order/i.test(i.message))).toBe(true);
+
+    const legacyEnHeading = makeBuildDesign(sampleSha, 1).replace(
+      "## Business Rules",
+      "## Rules & Edge Cases",
+    );
+    const enResult = validateBuildDesignMarkdown(legacyEnHeading, {
+      expectedRevision: 1,
+      expectedCommit: sampleSha,
+    });
+    expect(enResult.ok).toBe(false);
+    expect(enResult.issues.some((i) => /Business Rules/i.test(i.message))).toBe(true);
+
+    const legacyZhHeading = makeBuildDesign(sampleSha, 1, true)
+      .replace("## 核心业务逻辑", "## 规则与边界情况")
+      .replace("## 前提与关键取舍", "## 假设与权衡");
+    const zhResult = validateBuildDesignMarkdown(legacyZhHeading, {
+      expectedRevision: 1,
+      expectedCommit: sampleSha,
+    });
+    expect(zhResult.ok).toBe(false);
+    expect(zhResult.issues.some((i) => /核心业务逻辑/.test(i.message))).toBe(true);
+    expect(zhResult.issues.some((i) => /前提与关键取舍/.test(i.message))).toBe(true);
+  });
+
+  it("rejects missing, empty, or misplaced Delivered Files & Execution Trace section", () => {
+    const missingDelivered = makeBuildDesign(sampleSha, 1).replace(
+      /## Delivered Files & Execution Trace[\s\S]*?(?=## Goal & Scope)/,
+      "",
+    );
+    const resMissing = validateBuildDesignMarkdown(missingDelivered, {
+      expectedRevision: 1,
+      expectedCommit: sampleSha,
+    });
+    expect(resMissing.ok).toBe(false);
+    expect(resMissing.issues.some((i) => /Delivered Files & Execution Trace/.test(i.message))).toBe(
+      true,
+    );
+
+    const misplacedDelivered = makeBuildDesign(sampleSha, 1)
+      .replace(/## Delivered Files & Execution Trace[\s\S]*?(?=## Goal & Scope)/, "")
+      .concat("\n## Delivered Files & Execution Trace\n\n- Added: `src/rate_limiter.mts`\n");
+    const resMisplaced = validateBuildDesignMarkdown(misplacedDelivered, {
+      expectedRevision: 1,
+      expectedCommit: sampleSha,
+    });
+    expect(resMisplaced.ok).toBe(false);
+    expect(
+      resMisplaced.issues.some((i) => /Delivered Files & Execution Trace/.test(i.message)),
+    ).toBe(true);
+  });
+
+  it("rejects leftover construction-phase Agent Guardrails blocks in build-design.md", () => {
+    const withGuardrails = makeBuildDesign(sampleSha, 1).concat(
+      "\n<details>\n<summary>Agent Guardrails: Technical-Defensive Edge Cases & Test Checklist (Not Required for Human Review)</summary>\n\n- [ ] leftover check\n\n</details>\n",
+    );
+    const result = validateBuildDesignMarkdown(withGuardrails, {
+      expectedRevision: 1,
+      expectedCommit: sampleSha,
+    });
+    expect(result.ok).toBe(false);
+    expect(result.issues.some((i) => /Agent Guardrails/i.test(i.message))).toBe(true);
+  });
+
   it("rejects mismatched Source Commit, missing Machine-Verified Evidence block, and missing preserved section", () => {
     const broken = makeBuildDesign("deadbeefdeadbeefdeadbeefdeadbeefdeadbeef", 1)
       .replace(/<details>\s*<summary>Machine-Verified Evidence[\s\S]*?<\/details>/, "")
-      .replace("## Rules & Edge Cases", "## Dropped");
+      .replace("## Business Rules", "## Dropped");
 
     const result = validateBuildDesignMarkdown(broken, {
       expectedRevision: 1,
@@ -254,7 +340,7 @@ describe("validateBuildDesignMarkdown (unit)", () => {
     expect(result.ok).toBe(false);
     expect(result.issues.some((i) => /Source Commit/i.test(i.message))).toBe(true);
     expect(result.issues.some((i) => /Machine-Verified Evidence/i.test(i.message))).toBe(true);
-    expect(result.issues.some((i) => /Rules & Edge Cases/i.test(i.message))).toBe(true);
+    expect(result.issues.some((i) => /Business Rules/i.test(i.message))).toBe(true);
   });
 
   it("rejects leftover {{...}} placeholders, unbalanced <details>, and human table missing ✅/⚠️ markers", () => {
@@ -276,7 +362,7 @@ describe("validateBuildDesignMarkdown (unit)", () => {
   it("ignores ## headings, {{...}}, and <details> tags inside fenced code blocks and inline code", () => {
     const withCode = makeBuildDesign(sampleSha, 1).replace(
       "ALLOWED remaining=99",
-      "ALLOWED remaining=99\n## Not Real\n{{example}}\n<details>",
+      "ALLOWED remaining=99\n## Not Real\n{{example}}\n<details>\n<summary>Agent Guardrails: fake</summary>",
     );
     const result = validateBuildDesignMarkdown(withCode, {
       expectedRevision: 1,
@@ -333,7 +419,6 @@ describe("verify_build_design.mjs (CLI acceptance)", () => {
     expect(dirty.status).toBe(1);
     expect(dirty.stderr).toMatch(/uncommitted|dirty/i);
 
-    // Clean tracked file, then tamper design.md
     execFileSync("git", ["checkout", "--", "README.md"], { cwd: projectRoot, stdio: "ignore" });
     fs.writeFileSync(designPath, `${APPROVED_EN_DESIGN}\n<!-- drift -->\n`, "utf8");
     const tampered = spawnSync(
@@ -348,7 +433,6 @@ describe("verify_build_design.mjs (CLI acceptance)", () => {
   it("ignores unstaged modifications to tracked .cw/state.json (leading space in porcelain output)", () => {
     const { projectRoot, statePath } = setupRepoWithCommit();
 
-    // Track .cw/state.json, then modify it without staging so porcelain starts with " M .cw/state.json"
     execFileSync("git", ["add", ".cw/state.json"], { cwd: projectRoot, stdio: "ignore" });
     execFileSync("git", ["commit", "-m", "track state"], { cwd: projectRoot, stdio: "ignore" });
     const state = JSON.parse(fs.readFileSync(statePath, "utf8"));

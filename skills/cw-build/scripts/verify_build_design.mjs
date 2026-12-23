@@ -6,14 +6,19 @@ import { assertCleanWorkspaceOutsideCw, assertNoGitOperationInProgress, deriveCh
 const PRESERVED_SECTIONS = [
     { id: "goal", en: "Goal & Scope", zh: "目标与范围" },
     { id: "usage", en: "Usage", zh: "用法" },
+    { id: "rules", en: "Business Rules", zh: "核心业务逻辑" },
+    { id: "assumptions", en: "Assumptions & Trade-offs", zh: "前提与关键取舍" },
     { id: "architecture", en: "Architecture & Data", zh: "架构与数据" },
-    { id: "rules", en: "Rules & Edge Cases", zh: "规则与边界情况" },
-    { id: "assumptions", en: "Assumptions & Trade-offs", zh: "假设与权衡" },
 ];
+const DELIVERED_FILES_HEADING = {
+    en: "Delivered Files & Execution Trace",
+    zh: "交付文件与执行追踪",
+};
 const TEMPLATE_PLACEHOLDER_RE = /\{\{[^{}\n]+\}\}/;
 const APPROVED_DESIGN_RE = /Approved Design[^\r\n]*?(?:revision\s+|v)(\d+)/i;
 const SOURCE_COMMIT_RE = /Source Commit[^\r\n]*?\b([0-9a-f]{40})\b/i;
 const MACHINE_EVIDENCE_SUMMARY = "Machine-Verified Evidence (Not Required for Human Review)";
+const CONSTRUCTION_GUARDRAIL_RE = /<summary>\s*Agent Guardrails\b/i;
 export function validateBuildDesignMarkdown(content, options) {
     const issues = [];
     if (content.trim().length === 0) {
@@ -25,7 +30,9 @@ export function validateBuildDesignMarkdown(content, options) {
     const h2Headings = collectH2Headings(lines, codeBlockLines);
     validateRequiredEnglishSections(h2Headings, issues);
     validateVerificationSection(lines, h2Headings, codeBlockLines, issues);
+    validateDeliveredFilesSection(lines, h2Headings, issues);
     validatePreservedDesignSections(h2Headings, issues);
+    validateNoConstructionGuardrails(lines, codeBlockLines, issues);
     validatePlaceholders(lines, codeBlockLines, issues);
     validateHtmlTags(lines, codeBlockLines, issues);
     issues.sort((a, b) => a.line - b.line);
@@ -200,16 +207,79 @@ function validateVerificationSection(lines, h2Headings, codeBlockLines, issues) 
         });
     }
 }
-function validatePreservedDesignSections(h2Headings, issues) {
-    for (const spec of PRESERVED_SECTIONS) {
-        const found = h2Headings.some((h) => {
-            const normalized = h.text.replace(/\s*[（(].*[)）]\s*$/, "").trim();
-            return normalized === spec.en || normalized === spec.zh;
+function matchesHeading(actual, en, zh) {
+    const normalized = actual.replace(/\s*[（(].*[)）]\s*$/, "").trim();
+    return normalized === en || normalized === zh;
+}
+function validateDeliveredFilesSection(lines, h2Headings, issues) {
+    const delivered = h2Headings.find((h) => matchesHeading(h.text, DELIVERED_FILES_HEADING.en, DELIVERED_FILES_HEADING.zh));
+    if (!delivered) {
+        issues.push({
+            line: 1,
+            message: `Missing required section "## ${DELIVERED_FILES_HEADING.en}" (or "## ${DELIVERED_FILES_HEADING.zh}") right after "## Verification & Coverage".`,
         });
-        if (!found) {
+        return;
+    }
+    const verification = h2Headings.find((h) => h.text === "Verification & Coverage");
+    if (verification && delivered.line < verification.line) {
+        issues.push({
+            line: delivered.line,
+            message: `Section "## ${DELIVERED_FILES_HEADING.en}" must appear after "## Verification & Coverage".`,
+        });
+    }
+    const firstPreserved = h2Headings.find((h) => PRESERVED_SECTIONS.some((spec) => matchesHeading(h.text, spec.en, spec.zh)));
+    if (firstPreserved && delivered.line > firstPreserved.line) {
+        issues.push({
+            line: delivered.line,
+            message: `Section "## ${DELIVERED_FILES_HEADING.en}" must appear before the preserved design sections.`,
+        });
+    }
+    const nextSection = h2Headings.find((h) => h.line > delivered.line);
+    const endLine = nextSection ? nextSection.line : lines.length + 1;
+    const body = lines
+        .slice(delivered.line, endLine - 1)
+        .join("\n")
+        .trim();
+    if (body.length === 0) {
+        issues.push({
+            line: delivered.line,
+            message: `Section "## ${DELIVERED_FILES_HEADING.en}" must list delivered files and execution trace.`,
+        });
+    }
+}
+function validatePreservedDesignSections(h2Headings, issues) {
+    let previousLine = 0;
+    let previousLabel = "";
+    for (const spec of PRESERVED_SECTIONS) {
+        const matched = h2Headings.find((h) => matchesHeading(h.text, spec.en, spec.zh));
+        if (!matched) {
             issues.push({
-                line: 1,
-                message: `Missing preserved section "## ${spec.en}" (or "## ${spec.zh}") from approved design.md — build-design.md must preserve the complete design.`,
+                line: previousLine || 1,
+                message: `Missing preserved section "## ${spec.en}" (or "## ${spec.zh}") from approved design.md — build-design.md must preserve the complete v0.7.1 design.`,
+            });
+            continue;
+        }
+        if (matched.line < previousLine) {
+            issues.push({
+                line: matched.line,
+                message: `Preserved section order invalid — expected "${previousLabel}" before "## ${spec.en}" (or "## ${spec.zh}").`,
+            });
+        }
+        previousLine = matched.line;
+        previousLabel = `## ${spec.en} / ## ${spec.zh}`;
+    }
+}
+function validateNoConstructionGuardrails(lines, codeBlockLines, issues) {
+    for (let i = 0; i < lines.length; i += 1) {
+        const lineNo = i + 1;
+        if (codeBlockLines.has(lineNo)) {
+            continue;
+        }
+        const stripped = stripInlineCode(lines[i]);
+        if (CONSTRUCTION_GUARDRAIL_RE.test(stripped)) {
+            issues.push({
+                line: lineNo,
+                message: "Strip construction-phase <summary>Agent Guardrails: ...</summary> blocks from build-design.md.",
             });
         }
     }
