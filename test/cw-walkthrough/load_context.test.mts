@@ -183,6 +183,23 @@ describe("load_context.mjs (CLI acceptance)", () => {
     expect(output.head_commit).not.toBe(head);
   });
 
+  it("executes normally and outputs JSON when invoked through a symlink path (dev:install scenario)", () => {
+    const { projectRoot, head } = setupVerifiedProject();
+    const symlinkDir = fs.mkdtempSync(path.join(os.tmpdir(), "cw-wt-symlink-"));
+    tempDirs.push(symlinkDir);
+    const symlinkPath = path.join(symlinkDir, "load_context.mjs");
+    fs.symlinkSync(CONTEXT_SCRIPT, symlinkPath);
+
+    const proc = spawnSync(process.execPath, [symlinkPath, projectRoot], {
+      encoding: "utf8",
+    });
+    expect(proc.status).toBe(0);
+    const output = JSON.parse(proc.stdout);
+    expect(output.slice_id).toBe("rate-limiter");
+    expect(output.drifted).toBe(false);
+    expect(output.head_commit).toBe(head);
+  });
+
   it("fails with actionable stderr for unverified slice, missing/corrupt state.json, or non-git directory", () => {
     const unverified = setupVerifiedProject({
       sliceId: "draft-only",
@@ -212,11 +229,15 @@ describe("load_context.mjs (CLI acceptance)", () => {
 });
 
 describe("cw-walkthrough standalone skill contract & read-only guarantee", () => {
-  it("ships SKILL.md covering dual mode, L1 Execution Spine, L2 // ↳, counterfactuals, drift git show, read-only rules, and learnings path", () => {
+  it("ships SKILL.md covering code-first Inline Peek, high-signal annotation whitelist, language calibration, drift git show, read-only rules, and removes duplicate L1 Structural Delta/Rulings", () => {
     const skillMd = fs.readFileSync(path.resolve("skills/cw-walkthrough/SKILL.md"), "utf8");
     expect(skillMd).toContain("load_context.mjs");
-    expect(skillMd).toContain("Execution Spine");
+    expect(skillMd).toContain("Inline Peek");
+    expect(skillMd).toContain("↳ Peek");
+    expect(skillMd).toContain("<details>");
     expect(skillMd).toContain("// ↳");
+    expect(skillMd).toContain("// !");
+    expect(skillMd).toContain("TargetLang→FamiliarLang");
     expect(skillMd).toContain("Step Into");
     expect(skillMd).toContain("git show");
     expect(skillMd).toContain("drifted");
@@ -225,6 +246,8 @@ describe("cw-walkthrough standalone skill contract & read-only guarantee", () =>
     expect(skillMd).toContain("cw-learn");
     expect(skillMd).toMatch(/read-only|只读/i);
     expect(skillMd).toMatch(/walkthrough\.md/);
+    expect(skillMd).not.toContain("Structural Delta");
+    expect(skillMd).not.toContain("Rulings");
   });
 
   it("compiled load_context.mjs has zero external imports and zero file-write APIs", () => {

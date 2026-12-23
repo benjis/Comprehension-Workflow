@@ -268,6 +268,18 @@ function main(argv: string[]): number {
   }
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
+function isDirectCliExecution(): boolean {
+  if (!process.argv[1]) {
+    return false;
+  }
+  try {
+    const realEntryPath = fs.realpathSync(path.resolve(process.argv[1]));
+    return import.meta.url === pathToFileURL(realEntryPath).href;
+  } catch {
+    return import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href;
+  }
+}
+
+if (isDirectCliExecution()) {
   process.exitCode = main(process.argv.slice(2));
 }
