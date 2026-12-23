@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.7.1] - 2026-12-23
+
+### Readiness Gate, Causal 5-Section Reorder, Blast Radius Gate, 1+1 Context Isolation & Code-First Inline Peek
+- **`cw-design`**:
+  - Added an objective **Readiness Gate** (rejecting oversized slices > ~1.5 screens or missing core behavior / blocking product forks without ceremonial process checks), **Match Format to Information Shape** under Plain-Language Standard, **Primary Deliverable Visibility** (including Prompts/Skills/templates/configs/user-facing copy), and **Adequacy & Active Pruning** (Single-Caller Ban, No Speculative Knobs, No Backward Compatibility by Default, Explicit Pruning Budget).
+  - Reordered and simplified the 5 mandatory sections into causal order: `Goal & Scope` (`目标与范围`) → `Usage` (`用法`) → `Business Rules` (`核心业务逻辑`) → `Assumptions & Trade-offs` (`前提与关键取舍`, with `不可逆取舍`) → `Architecture & Data` (`架构与数据`).
+  - Split `Blast Radius` into `Touch / Modify` and `Prune / Retire`, added 1-line Caution notices under `Business Rules` and `Assumptions & Trade-offs`, removed `Open Decisions` and `Reversible / Local Implementation Choices`, restricted `Usage` to code/API/CLI contracts (`N/A — ...` for visual-only slices), and updated `validator.mts` / `validator.mjs` with full Vitest coverage.
+- **`cw-build`**:
+  - Breaking-aligned `verify_build_design.mts` / `verify_build_design.mjs` to enforce the v0.7.1 5-section causal order and bilingual headings.
+  - Added a zero-dependency deterministic Blast Radius gate (`src/cw-build/check_blast_radius.mts` → `skills/cw-build/scripts/check_blast_radius.mjs`) comparing declared `Touch / Modify` + `Prune / Retire` paths (exact, wildcard, directory prefix, greenfield escape hatch) against `git diff --name-status <base_commit>..HEAD`, with pure JSON on `stdout` and out-of-bounds warnings on `stderr` (`exit 1`).
+  - Upgraded `SKILL.md` to **"1 Main (Builder) + 1 Fresh Read-Only Subagent (Independent Verifier & As-Built Summarizer)"** context isolation, added **Single-Caller Ban** and **`Prune / Retire`** checks with **Anti-Nitpick Calibration**, and formalized build engineering discipline (**Stop-on-Policy-Gap**, **3-Round Retry Circuit Breaker**, **Fresh Verification Discipline**, and **Conditional PBT**).
+  - Slimmed `build-design.md`: full bilingual top-level headings (`Structural Delta` / `结构偏差`, `Verification & Coverage` / `验证与覆盖`, `Delivered Files` / `交付文件`), grouped 1-to-1 verification checklist with optional Branch Coverage summary, 🟢 **Added** / 🟡 **Modified** / 🔴 **Pruned** file grouping, and deterministic stripping of construction-phase `Agent Guardrails`.
+- **`cw-walkthrough`**:
+  - Refactored `skills/cw-walkthrough/SKILL.md` into **Code-First Zero-Jump Inline Peek**: removed duplicate L1 `Structural Delta` / `Rulings` summaries, displays real entry source code directly with inline default-collapsed `<details><summary>↳ Peek callee (path:lines)</summary>` blocks (skipping trivial 1-line helpers and single-file call maps), enforces a high-signal inline annotation whitelist (`// ↳` real data transformations, `// !` implicit logic & counterfactuals, optional `// [TargetLang→FamiliarLang]` cross-language syntax bridging), and adds non-intrusive language-preference calibration.
+  - Fixed `src/cw-walkthrough/load_context.mts` (`skills/cw-walkthrough/scripts/load_context.mjs`) CLI direct-execution detection via `fs.realpathSync` so symlinked installations (e.g., `npm run dev:install`) execute reliably.
+
+### Breaking Changes
+- **`design.md` & `build-design.md` section order and headings**: `cw-design` (`validate_draft.mjs`) and `cw-build` (`verify_build_design.mjs`) no longer accept the legacy v0.7.0 section order (`Architecture & Data` at position 3) or legacy headings (`Rules & Edge Cases`, `规则与边界情况`, `假设与权衡`, `不可逆权衡`), and `verify_build_design.mjs` now requires `## Delivered Files` / `## 交付文件` and rejects leftover construction-phase `Agent Guardrails` blocks.
+
 ## [0.7.0] - 2026-12-22
 
 ### Clean-Slate TypeScript / Node.js Architecture (4 Standalone Zero-Dependency Skills)

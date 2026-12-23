@@ -25,20 +25,20 @@ flowchart LR
 
 ### 1. `cw-design` — Review a One-Page Design, Focus on Decisions That Matter
 Skip bloated specs and rubber-stamp reviews. Get a single design doc that works for both you and your AI agent.
-- **Scannable by Default (~1.5 Screens):** Puts the decisions humans actually care about front and center—`Goal & Scope`, `Usage`, `Architecture & Data` (including `Blast Radius`), `Rules & Edge Cases`, and `Assumptions & Trade-offs`.
-- **AI Details Folded Out of Sight:** Not every detail needs human eyeballs. Non-goals, defensive test checklists, and minor implementation details are tucked into collapsible `<details>Agent Guardrails</details>`—keeping your review clean while still holding the agent accountable during the build.
+- **Readiness Gate & Causal 5-Section Flow (~1.5 Screens):** Pushes back early on oversized slices or missing core behavior, then puts the decisions humans actually care about in causal order—`Goal & Scope`, `Usage`, `Business Rules`, `Assumptions & Trade-offs`, and `Architecture & Data` (with `Blast Radius` split into `Touch / Modify` and `Prune / Retire`).
+- **Anti-Bloat & Visible Deliverables:** Enforces Single-Caller Ban, No Speculative Knobs, and active pruning of adjacent dead code. Core behavior, prompts, templates, and user-facing copy stay visible in `Business Rules`, while secondary mechanical details fold into `<details>Agent Guardrails</details>`.
 - **Edit Directly or Give Feedback:** Tweak the draft yourself in your editor anytime before approving, or leave quick feedback and let the agent revise it.
 
-### 2. `cw-build` — Hands-Off TDD + Optional Cross-Model Review
+### 2. `cw-build` — Hands-Off TDD, Blast Radius Gate & 1+1 Clean-Context Review
 Once the design looks right, hand the keyboard to the agent and let it do the heavy lifting.
-- **Contract-Driven TDD:** Automatically writes both end-to-end Acceptance Tests and public-interface Unit Tests. When minor implementation details come up, it makes sensible calls and logs them instead of nagging you.
-- **Independent Diff Review (with Cross-Model Option):** After the tests go green, a fresh read-only reviewer checks the actual `git diff` specifically looking for **test cheating**, **scope creep**, and **silent regressions**. It uses a fresh host sub-agent by default, or you can point `CW_VERIFIER_CMD` to an **external headless CLI (like a completely different model)** for real cross-model adversarial review.
-- **Clear `build-design.md`:** Wraps up with an as-built summary of what actually shipped—making any design deviations, requirement coverage, and review findings easy to scan in seconds.
+- **Contract-Driven TDD & Engineering Discipline:** Runs dual-layer TDD (with conditional Property-Based Testing for math, round-trip, and state-machine invariants), stops on policy gaps instead of guessing, enforces a 3-round retry circuit breaker, and runs a deterministic `check_blast_radius.mjs` gate right after committing.
+- **1+1 Clean-Context Verification (with Cross-Model Option):** A single fresh read-only subagent (or external headless CLI via `CW_VERIFIER_CMD`) verifies `git diff` against the approved design—checking contract violations, **test cheating**, **scope creep / silent regressions**, **Single-Caller Ban**, and **`Prune / Retire` cleanup** with anti-nitpick calibration—and produces the as-built doc on PASS.
+- **Slimmed, Bilingual `build-design.md`:** Strips construction-phase `Agent Guardrails` and delivers a scannable as-built record with `Structural Delta`, a grouped 1-to-1 `Verification & Coverage` checklist, and 🟢 Added / 🟡 Modified / 🔴 Pruned `Delivered Files`.
 
-### 3. `cw-walkthrough` — Fill In the Missing Mental Model After the Build
+### 3. `cw-walkthrough` — Code-First Zero-Jump Inline Peek
 Since the build step runs like a black box, you need a fast way to understand how the code actually works—so you can open a PR with confidence instead of blindly hitting approve.
-- **Start With the Big Picture:** Defaults to a ~1–1.5 screen call tree that connects the business requirement to how files and classes collaborate, while calling out any unexpected changes made during the build.
-- **Zoom Into the Code on Demand:** Expand any function you're unsure about to read the real source code—annotated inline with `// ↳` comments showing how real test data transforms step-by-step, plus quick notes on what breaks if a key guard line is removed.
+- **Real Code First, Zero Jumping:** Jumps straight into the real entry-point source code (with a 3–5 line call map only for multi-file slices) and embeds key callees right below the call line inside default-collapsed `<details>↳ Peek ...</details>` blocks—skipping trivial helpers and never duplicating `build-design.md`.
+- **High-Signal Annotations Only:** Forbids obvious line-by-line narration; annotates only real test data transformations (`// ↳`), implicit logic & counterfactuals (`// !`), and optional cross-language syntax bridging (`// [TargetLang→FamiliarLang]`), ending with targeted `Step Into` entry points.
 - **Zero Edits, Works Anywhere:** Strictly read-only on your workspace. Use it at the end of a CW slice, or point it at **any unfamiliar file, commit, or PR diff** in any repo with zero setup.
 
 ### 4. `cw-learn` — Make the Workflow Smarter Every Time You Use It
