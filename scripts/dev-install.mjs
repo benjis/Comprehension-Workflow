@@ -6,8 +6,14 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
-const PHASES = ["design", "build", "walkthrough", "learn"];
+const PHASES = ["design", "build", "walkthrough", "prefs"];
 const DEFAULT_PREFIX = "cw-dev-";
+const DEFAULT_TARGET = "agents";
+const TARGET_DIRS = {
+  agents: ".agents",
+  opencode: ".opencode",
+  claude: ".claude",
+};
 const PREFIX_RE = /^[a-z][a-z0-9-]*$/;
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -30,10 +36,19 @@ function readGitMetadata(repoRoot) {
   return { commit, dirty };
 }
 
+function validateTarget(target) {
+  if (!(target in TARGET_DIRS)) {
+    throw new Error(
+      `Invalid --target "${target}". Supported targets: ${Object.keys(TARGET_DIRS).join(", ")}.`,
+    );
+  }
+  return target;
+}
+
 function validateTargetProject(rawTarget) {
   if (!rawTarget || rawTarget.trim().length === 0) {
     throw new Error(
-      "Usage: node scripts/dev-install.mjs <target_project_dir> [--prefix <prefix>] [--skip-build]",
+      "Usage: node scripts/dev-install.mjs <target_project_dir> [--prefix <prefix>] [--target agents|opencode|claude] [--skip-build]",
     );
   }
   const resolved = fs.realpathSync(path.resolve(rawTarget));
@@ -110,18 +125,20 @@ function main(argv) {
       allowPositionals: true,
       options: {
         prefix: { type: "string", default: DEFAULT_PREFIX },
+        target: { type: "string", default: DEFAULT_TARGET },
         "skip-build": { type: "boolean", default: false },
       },
     });
 
     if (parsed.positionals.length !== 1) {
       throw new Error(
-        "Usage: node scripts/dev-install.mjs <target_project_dir> [--prefix <prefix>] [--skip-build]",
+        "Usage: node scripts/dev-install.mjs <target_project_dir> [--prefix <prefix>] [--target agents|opencode|claude] [--skip-build]",
       );
     }
 
     const targetProject = validateTargetProject(parsed.positionals[0]);
     const prefix = validatePrefix(parsed.values.prefix);
+    const target = validateTarget(parsed.values.target);
 
     if (!parsed.values["skip-build"]) {
       execFileSync("npm", ["run", "build"], { cwd: REPO_ROOT, stdio: "inherit" });
@@ -136,7 +153,7 @@ function main(argv) {
       installedAt: new Date().toISOString(),
     };
 
-    const skillsDest = path.join(targetProject, ".agents", "skills");
+    const skillsDest = path.join(targetProject, TARGET_DIRS[target], "skills");
     const installed = [];
     for (const phase of PHASES) {
       const targetName = `${prefix}${phase}`;

@@ -1,6 +1,6 @@
 {
   "name": "dsh-comprehension-workflow",
-  "version": "0.7.1",
+  "version": "0.7.2",
   "description": "A structured, self-improving AI coding workflow built for human comprehension: design-first slices, layered TDD, independent verification, and walkthroughs.",
   "license": "MIT",
   "keywords": [
@@ -14,15 +14,17 @@
   ],
   "main": "./lib/index.js",
   "scripts": {
-    "build": "npm run build:cw-design && npm run build:cw-build && npm run build:cw-walkthrough && npm run build:cw-learn",
+    "build": "npm run build:cw-design && npm run build:cw-build && npm run build:cw-walkthrough && npm run build:cw-prefs",
     "build:cw-design": "tsc -p tsconfig.cw-design.json",
     "build:cw-build": "tsc -p tsconfig.cw-build.json",
     "build:cw-walkthrough": "tsc -p tsconfig.cw-walkthrough.json",
-    "build:cw-learn": "tsc -p tsconfig.cw-learn.json",
-    "typecheck": "tsc -p tsconfig.cw-design.json --noEmit && tsc -p tsconfig.cw-build.json --noEmit && tsc -p tsconfig.cw-walkthrough.json --noEmit && tsc -p tsconfig.cw-learn.json --noEmit",
-    "lint:ts": "biome check src/cw-design test/cw-design src/cw-build test/cw-build src/cw-walkthrough test/cw-walkthrough src/cw-learn test/cw-learn test/dsh test/scripts",
+    "build:cw-prefs": "tsc -p tsconfig.cw-prefs.json",
+    "typecheck": "tsc -p tsconfig.cw-design.json --noEmit && tsc -p tsconfig.cw-build.json --noEmit && tsc -p tsconfig.cw-walkthrough.json --noEmit && tsc -p tsconfig.cw-prefs.json --noEmit",
+    "lint:ts": "biome check src/cw-design test/cw-design src/cw-build test/cw-build src/cw-walkthrough test/cw-walkthrough src/cw-prefs test/cw-prefs test/dsh test/scripts test/manifests",
     "test:ts": "vitest run",
-    "check": "npm run build && npm run typecheck && npm run lint:ts && npm run test:ts",
+    "sync:manifests": "node scripts/sync-manifests.mjs",
+    "check:manifests": "node scripts/sync-manifests.mjs --check",
+    "check": "npm run build && npm run typecheck && npm run check:manifests && npm run lint:ts && npm run test:ts",
     "dev:install": "node scripts/dev-install.mjs",
     "dev:uninstall": "node scripts/dev-uninstall.mjs"
   },

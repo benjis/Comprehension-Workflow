@@ -246,9 +246,9 @@ describe("finish_build.mjs (CLI acceptance)", () => {
 describe("cw-build standalone skill assets & zero-dependency scripts", () => {
   it("ships SKILL.md covering v0.7.1 1+1 isolation, Blast Radius gate, verifier calibration, engineering discipline, and slimmed build-design", () => {
     const skillMd = fs.readFileSync(path.resolve("skills/cw-build/SKILL.md"), "utf8");
-    expect(skillMd).toContain("~/.config/cw/learnings/build.md");
-    expect(skillMd).toContain("CW_LEARNINGS_DIR");
-    expect(skillMd).toContain("cw-learn");
+    expect(skillMd).toContain("~/.config/cw/prefs/build.md");
+    expect(skillMd).toContain("CW_PREFS_DIR");
+    expect(skillMd).toContain("cw-prefs");
     expect(skillMd).toContain("CW_VERIFIER_CMD");
     expect(skillMd).toContain("check_blast_radius.mjs");
     expect(skillMd).toContain("Single-Caller Ban");

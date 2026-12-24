@@ -2,4 +2,4 @@
 /.cw/
 /node_modules/
 .DS_Store
-.agents/
+.agents/skills/

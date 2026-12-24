@@ -6,30 +6,30 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 
-export type LearningPhase = "design" | "build" | "walkthrough";
+export type PrefsPhase = "design" | "build" | "walkthrough";
 
-export interface ReadLearningOptions {
-  phase: LearningPhase;
-  learningsDir?: string;
+export interface ReadPrefsOptions {
+  phase: PrefsPhase;
+  prefsDir?: string;
 }
 
-export interface ReadLearningResult {
-  phase: LearningPhase;
+export interface ReadPrefsResult {
+  phase: PrefsPhase;
   path: string;
   exists: boolean;
   sha256: string | null;
   content: string;
 }
 
-export interface ApplyLearningOptions {
-  phase: LearningPhase;
+export interface ApplyPrefsOptions {
+  phase: PrefsPhase;
   beforeSha256: string;
   content: string;
-  learningsDir?: string;
+  prefsDir?: string;
 }
 
-export interface ApplyLearningResult {
-  phase: LearningPhase;
+export interface ApplyPrefsResult {
+  phase: PrefsPhase;
   path: string;
   sha256: string;
 }
@@ -37,10 +37,10 @@ export interface ApplyLearningResult {
 const VALID_PHASES = new Set<string>(["design", "build", "walkthrough"]);
 const SHA256_RE = /^[0-9a-fA-F]{64}$/;
 
-export function readLearning(options: ReadLearningOptions): ReadLearningResult {
+export function readPrefs(options: ReadPrefsOptions): ReadPrefsResult {
   // Defensive validation separated from core read logic
   const phase = validatePhase(options.phase);
-  const { resolvedDir, targetPath } = resolveSafeTarget(phase, options.learningsDir);
+  const { resolvedDir, targetPath } = resolveSafeTarget(phase, options.prefsDir);
 
   if (!fs.existsSync(targetPath)) {
     return { phase, path: targetPath, exists: false, sha256: null, content: "" };
@@ -58,11 +58,11 @@ export function readLearning(options: ReadLearningOptions): ReadLearningResult {
   };
 }
 
-export function applyLearning(options: ApplyLearningOptions): ApplyLearningResult {
+export function applyPrefs(options: ApplyPrefsOptions): ApplyPrefsResult {
   // Defensive validation separated from core atomic write
   const phase = validatePhase(options.phase);
   const expectedBefore = validateBeforeSha256(options.beforeSha256);
-  const { resolvedDir, targetPath } = resolveSafeTarget(phase, options.learningsDir);
+  const { resolvedDir, targetPath } = resolveSafeTarget(phase, options.prefsDir);
   const contentBytes = Buffer.from(options.content, "utf8");
   decodeUtf8Strict(contentBytes, "stdin content");
 
@@ -73,17 +73,17 @@ export function applyLearning(options: ApplyLearningOptions): ApplyLearningResul
     const actualSha = sha256Hex(currentBytes);
     if (expectedBefore === "none") {
       throw new Error(
-        `Learning file "${targetPath}" already exists (sha256: ${actualSha.slice(0, 12)}...). Pass its current --before-sha256 instead of "none".`,
+        `Preferences file "${targetPath}" already exists (sha256: ${actualSha.slice(0, 12)}...). Pass its current --before-sha256 instead of "none".`,
       );
     }
     if (actualSha !== expectedBefore) {
       throw new Error(
-        `Concurrent modification detected for "${targetPath}": disk sha256 (${actualSha.slice(0, 12)}...) does not match --before-sha256 (${expectedBefore.slice(0, 12)}...).\n  - Re-run \`learning_store.mjs read --phase ${phase}\`, reconcile the diff, and get fresh user approval before applying.`,
+        `Concurrent modification detected for "${targetPath}": disk sha256 (${actualSha.slice(0, 12)}...) does not match --before-sha256 (${expectedBefore.slice(0, 12)}...).\n  - Re-run \`prefs_store.mjs read --phase ${phase}\`, reconcile the diff, and get fresh user approval before applying.`,
       );
     }
   } else if (expectedBefore !== "none") {
     throw new Error(
-      `Learning file "${targetPath}" does not exist yet. Pass --before-sha256 none for initial creation.`,
+      `Preferences file "${targetPath}" does not exist yet. Pass --before-sha256 none for initial creation.`,
     );
   }
 
@@ -101,13 +101,13 @@ export function applyLearning(options: ApplyLearningOptions): ApplyLearningResul
   };
 }
 
-function validatePhase(phase: string | undefined): LearningPhase {
+function validatePhase(phase: string | undefined): PrefsPhase {
   if (!phase || !VALID_PHASES.has(phase)) {
     throw new Error(
       `Invalid --phase "${phase ?? ""}". Expected one of: design, build, walkthrough.`,
     );
   }
-  return phase as LearningPhase;
+  return phase as PrefsPhase;
 }
 
 function validateBeforeSha256(value: string | undefined): string {
@@ -122,16 +122,16 @@ function validateBeforeSha256(value: string | undefined): string {
 }
 
 function resolveSafeTarget(
-  phase: LearningPhase,
+  phase: PrefsPhase,
   explicitDir?: string,
 ): { resolvedDir: string; targetPath: string } {
-  const envDir = process.env.CW_LEARNINGS_DIR?.trim();
+  const envDir = process.env.CW_PREFS_DIR?.trim();
   const rawDir =
     explicitDir && explicitDir.trim().length > 0
       ? explicitDir
       : envDir && envDir.length > 0
         ? envDir
-        : path.join(os.homedir(), ".config", "cw", "learnings");
+        : path.join(os.homedir(), ".config", "cw", "prefs");
 
   const resolvedDir = resolveThroughExistingAncestor(path.resolve(rawDir));
   assertOutsideSkillInstallation(resolvedDir);
@@ -160,7 +160,7 @@ function assertOutsideSkillInstallation(resolvedDir: string): void {
   if (path.basename(scriptDir) === "scripts") {
     candidates.push(path.dirname(scriptDir));
   } else {
-    candidates.push(path.resolve(scriptDir, "../../skills/cw-learn"));
+    candidates.push(path.resolve(scriptDir, "../../skills/cw-prefs"));
   }
 
   for (const candidate of candidates) {
@@ -168,7 +168,7 @@ function assertOutsideSkillInstallation(resolvedDir: string): void {
     const skillRoot = fs.realpathSync(candidate);
     if (resolvedDir === skillRoot || resolvedDir.startsWith(`${skillRoot}${path.sep}`)) {
       throw new Error(
-        `Learnings directory "${resolvedDir}" must be outside the cw-learn skill installation directory ("${skillRoot}").`,
+        `Preferences directory "${resolvedDir}" must be outside the cw-prefs skill installation directory ("${skillRoot}").`,
       );
     }
   }
@@ -179,7 +179,7 @@ function assertTargetInsideDir(targetPath: string, resolvedDir: string): void {
   const realTarget = fs.realpathSync(targetPath);
   if (realTarget !== path.join(realDir, path.basename(targetPath))) {
     throw new Error(
-      `Target "${targetPath}" escapes learnings directory via symlink (${realTarget}).`,
+      `Target "${targetPath}" escapes preferences directory via symlink (${realTarget}).`,
     );
   }
 }
@@ -198,7 +198,7 @@ function sha256Hex(bytes: Buffer): string {
 
 function writeAtomically(targetPath: string, bytes: Buffer): void {
   const dir = path.dirname(targetPath);
-  const tmpPath = path.join(dir, `.cw-learn-${process.pid}-${Date.now()}.tmp`);
+  const tmpPath = path.join(dir, `.cw-prefs-${process.pid}-${Date.now()}.tmp`);
   try {
     fs.writeFileSync(tmpPath, bytes, { mode: 0o600 });
     fs.renameSync(tmpPath, targetPath);
@@ -213,7 +213,7 @@ function main(argv: string[]): number {
     const subcommand = argv[0];
     if (subcommand !== "read" && subcommand !== "apply") {
       throw new Error(
-        "Usage: node learning_store.mjs read --phase <design|build|walkthrough> | apply --phase <design|build|walkthrough> --before-sha256 <sha256|none>",
+        "Usage: node prefs_store.mjs read --phase <design|build|walkthrough> | apply --phase <design|build|walkthrough> --before-sha256 <sha256|none>",
       );
     }
 
@@ -227,14 +227,14 @@ function main(argv: string[]): number {
     });
 
     if (subcommand === "read") {
-      const result = readLearning({ phase: parsed.values.phase as LearningPhase });
+      const result = readPrefs({ phase: parsed.values.phase as PrefsPhase });
       process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
       return 0;
     }
 
     const content = fs.readFileSync(0, "utf8");
-    const result = applyLearning({
-      phase: parsed.values.phase as LearningPhase,
+    const result = applyPrefs({
+      phase: parsed.values.phase as PrefsPhase,
       beforeSha256: parsed.values["before-sha256"] ?? "",
       content,
     });
@@ -242,7 +242,7 @@ function main(argv: string[]): number {
     return 0;
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    process.stderr.write(`[cw-learn:store] FAILED:\n  - ${message}\n`);
+    process.stderr.write(`[cw-prefs:store] FAILED:\n  - ${message}\n`);
     return 1;
   }
 }

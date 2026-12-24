@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 const INSTALL_SCRIPT = path.resolve("scripts/dev-install.mjs");
 const UNINSTALL_SCRIPT = path.resolve("scripts/dev-uninstall.mjs");
-const PHASES = ["design", "build", "walkthrough", "learn"];
+const PHASES = ["design", "build", "walkthrough", "prefs"];
 
 const tempDirs: string[] = [];
 
@@ -78,5 +78,41 @@ describe("scripts/dev-install.mjs & scripts/dev-uninstall.mjs", () => {
     expect(safeUninstall.status).toBe(0);
     expect(safeUninstall.stderr).toMatch(/Skipped non-DEV-BUILD/);
     expect(fs.existsSync(customDir)).toBe(true);
+  });
+
+  it("supports --target opencode and rejects unknown --target values", () => {
+    const project = makeTempProject();
+
+    const install = spawnSync(
+      process.execPath,
+      [INSTALL_SCRIPT, project, "--target", "opencode", "--skip-build"],
+      { encoding: "utf8" },
+    );
+    expect(install.status).toBe(0);
+    for (const phase of PHASES) {
+      expect(
+        fs.existsSync(path.join(project, ".opencode", "skills", `cw-dev-${phase}`, "SKILL.md")),
+      ).toBe(true);
+    }
+
+    const uninstall = spawnSync(
+      process.execPath,
+      [UNINSTALL_SCRIPT, project, "--target", "opencode"],
+      { encoding: "utf8" },
+    );
+    expect(uninstall.status).toBe(0);
+    for (const phase of PHASES) {
+      expect(fs.existsSync(path.join(project, ".opencode", "skills", `cw-dev-${phase}`))).toBe(
+        false,
+      );
+    }
+
+    const invalid = spawnSync(
+      process.execPath,
+      [INSTALL_SCRIPT, project, "--target", "unknown", "--skip-build"],
+      { encoding: "utf8" },
+    );
+    expect(invalid.status).toBe(1);
+    expect(invalid.stderr).toMatch(/Invalid --target/);
   });
 });

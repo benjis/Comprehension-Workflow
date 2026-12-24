@@ -1,8 +1,0 @@
-{
-  "extends": "./tsconfig.base.json",
-  "compilerOptions": {
-    "rootDir": "src/cw-learn",
-    "outDir": "skills/cw-learn/scripts"
-  },
-  "include": ["src/cw-learn/**/*.mts"]
-}

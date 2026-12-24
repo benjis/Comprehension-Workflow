@@ -10,6 +10,8 @@ Before cutting a release, install your local checkout into a real test project w
 
 ```bash
 npm run dev:install -- /path/to/test-project
+# Target OpenCode (.opencode/skills) or Claude (.claude/skills) instead of .agents/skills:
+npm run dev:install -- /path/to/test-project --target opencode
 # Or skip rebuilding if dist scripts are already up to date:
 npm run dev:install -- /path/to/test-project --skip-build
 # Remove dev skills when finished:
@@ -35,15 +37,16 @@ Verify that `npm pack --dry-run` contains **no** `src/`, `test/`, `scripts/`, `.
 
 ## 2. Version Bump & Changelog
 
-1. Update `"version"` in `package.json` (e.g., `"0.7.0-dev1"` → `"0.7.0"`).
-2. Sync `package-lock.json` without touching dependencies:
+1. Update `"version"` in `package.json` (e.g., `"0.7.1"` → `"0.7.2"`).
+2. Sync `package-lock.json` and all multi-agent plugin manifests (`.claude-plugin/*`, `.codex-plugin/plugin.json`):
    ```bash
    npm install --package-lock-only
+   npm run sync:manifests
    ```
 3. Finalize the top section of `CHANGELOG.md` (`## [X.Y.Z]`) with release date, highlights, and any breaking changes.
-4. Re-run `npm run check` and commit the release prep:
+4. Re-run `npm run check` (which includes `check:manifests` and Vitest manifest contract tests) and commit the release prep:
    ```bash
-   git add package.json package-lock.json CHANGELOG.md README.md README.zh-CN.md
+   git add package.json package-lock.json .claude-plugin/ .codex-plugin/ .agents/plugins/ CHANGELOG.md README.md README.zh-CN.md
    git commit -m "Release vX.Y.Z"
    ```
 
@@ -75,5 +78,5 @@ git push origin main --follow-tags
    *(For pre-releases like `0.7.0-dev1`, publish with `--tag next`: `npm publish --access public --tag next`.)*
 3. Smoke-test installation from the published tag:
    ```bash
-   npx skills add benjis/Comprehension-Workflow@vX.Y.Z --skill cw-design cw-build cw-walkthrough cw-learn
+   npx skills add benjis/Comprehension-Workflow@vX.Y.Z --skill cw-design cw-build cw-walkthrough cw-prefs
    ```

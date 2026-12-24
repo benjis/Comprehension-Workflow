@@ -246,11 +246,11 @@ describe("approve_design.mjs (CLI acceptance)", () => {
 });
 
 describe("cw-design standalone skill assets & package contract", () => {
-  it("ships SKILL.md and assets/design-draft.md with v0.7.1 bilingual headings, standards, and learnings path", () => {
+  it("ships SKILL.md and assets/design-draft.md with v0.7.1 bilingual headings, standards, and prefs path", () => {
     const skillMd = fs.readFileSync(path.resolve("skills/cw-design/SKILL.md"), "utf8");
-    expect(skillMd).toContain("~/.config/cw/learnings/design.md");
-    expect(skillMd).toContain("CW_LEARNINGS_DIR");
-    expect(skillMd).toContain("cw-learn");
+    expect(skillMd).toContain("~/.config/cw/prefs/design.md");
+    expect(skillMd).toContain("CW_PREFS_DIR");
+    expect(skillMd).toContain("cw-prefs");
     expect(skillMd).toContain("Readiness Gate");
     expect(skillMd).toContain("Match Format to Information Shape");
     expect(skillMd).toContain("Primary Deliverable Visibility");

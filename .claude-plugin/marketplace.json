@@ -1,0 +1,15 @@
+{
+  "name": "comprehension-workflow",
+  "description": "A structured, self-improving AI coding workflow built for human comprehension: design-first slices, layered TDD, independent verification, and walkthroughs.",
+  "owner": {
+    "name": "benjis"
+  },
+  "plugins": [
+    {
+      "name": "cw",
+      "source": "./",
+      "description": "A structured, self-improving AI coding workflow built for human comprehension: design-first slices, layered TDD, independent verification, and walkthroughs.",
+      "version": "0.7.2"
+    }
+  ]
+}

@@ -241,9 +241,9 @@ describe("cw-walkthrough standalone skill contract & read-only guarantee", () =>
     expect(skillMd).toContain("Step Into");
     expect(skillMd).toContain("git show");
     expect(skillMd).toContain("drifted");
-    expect(skillMd).toContain("~/.config/cw/learnings/walkthrough.md");
-    expect(skillMd).toContain("CW_LEARNINGS_DIR");
-    expect(skillMd).toContain("cw-learn");
+    expect(skillMd).toContain("~/.config/cw/prefs/walkthrough.md");
+    expect(skillMd).toContain("CW_PREFS_DIR");
+    expect(skillMd).toContain("cw-prefs");
     expect(skillMd).toMatch(/read-only|只读/i);
     expect(skillMd).toMatch(/walkthrough\.md/);
     expect(skillMd).not.toContain("Structural Delta");

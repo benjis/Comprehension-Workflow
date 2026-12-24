@@ -1,11 +1,11 @@
 ---
-name: cw-learn
-description: Standalone Comprehension Workflow Learn skill. Evolve reusable personal preferences across design, build, and walkthrough in ~/.config/cw/learnings/{design,build,walkthrough}.md (or $CW_LEARNINGS_DIR) with conflict guardrails, anti-bloat evolution, and explicit human Diff approval.
+name: cw-prefs
+description: Standalone Comprehension Workflow Preferences skill. Evolve reusable personal preferences across design, build, and walkthrough in ~/.config/cw/prefs/{design,build,walkthrough}.md (or $CW_PREFS_DIR) with conflict guardrails, anti-bloat evolution, and explicit human Diff approval.
 ---
 
-# `cw-learn` — Standalone Personal Learnings Skill
+# `cw-prefs` — Standalone Personal Preferences Skill
 
-Evolve a developer's reusable personal preferences across the three CW phases (`design`, `build`, `walkthrough`) stored as flat Markdown files under `~/.config/cw/learnings/{design,build,walkthrough}.md` (or `$CW_LEARNINGS_DIR/{design,build,walkthrough}.md` when `CW_LEARNINGS_DIR` is set). Changes take effect immediately on the very next turn after being saved.
+Evolve a developer's reusable personal preferences across the three CW phases (`design`, `build`, `walkthrough`) stored as flat Markdown files under `~/.config/cw/prefs/{design,build,walkthrough}.md` (or `$CW_PREFS_DIR/{design,build,walkthrough}.md` when `CW_PREFS_DIR` is set). Changes take effect immediately on the very next turn after being saved.
 
 ## 1. Personal vs. Project / One-Off Filter
 
@@ -19,19 +19,19 @@ Apply instructions in strict priority order:
 1. **Immutable Workflow Skeleton & Hard Gates** (highest)
 2. **Human-Approved Design Contracts**
 3. **Project Engineering Constraints**
-4. **Personal Learnings** (`~/.config/cw/learnings/*.md`)
+4. **Personal Preferences** (`~/.config/cw/prefs/*.md`)
 5. **Default Stylistic Guidance** (lowest)
 
-Before proposing any learning, self-check against immutable workflow invariants:
+Before proposing any preference, self-check against immutable workflow invariants:
 - **Refuse & Explain** any rule that weakens hard gates (e.g., skipping tests, bypassing `design.md` SHA-256 or `git HEAD` verification, allowing `cw-walkthrough` to edit workspace files, or removing the 5 mandatory top-level design sections).
 - **Allow Safe Micro-Tuning** that stays within the skeleton (e.g., adding optional design subsections such as `## Design Patterns`, elevating security/architecture `Agent Guardrails` into visible human prose, or prioritizing plain readability over terse idiomatic shorthand during `cw-build`).
 
 ## 3. Anti-Bloat Evolution (5 Operations)
 
-Always read the current phase file first via `learning_store.mjs`:
+Always read the current phase file first via `prefs_store.mjs`:
 
 ```sh
-node "/path/to/cw-learn/scripts/learning_store.mjs" read --phase <design|build|walkthrough>
+node "/path/to/cw-prefs/scripts/prefs_store.mjs" read --phase <design|build|walkthrough>
 ```
 
 Check existing entries for overlap or contradiction and make the smallest clean edit using one of the 5 lifecycle operations:
@@ -43,17 +43,17 @@ Check existing entries for overlap or contradiction and make the smallest clean 
 
 ## 4. Explicit Human Authorization Gate (Never Write Silently)
 
-Silence, Design Approval, accepting a Refine, or passing tests supply **zero** authorization to edit learnings.
+Silence, Design Approval, accepting a Refine, or passing tests supply **zero** authorization to edit preferences.
 
 1. Show the developer the target file path, operation, reason, and the exact **Proposed Diff** in chat.
 2. Offer **Accept**, **Edit**, or **Decline**.
 3. **Only after explicit human `Accept`**, apply the exact shown Markdown atomically using the `sha256` from `read` (or `none` if `exists: false`):
 
 ```sh
-node "/path/to/cw-learn/scripts/learning_store.mjs" apply --phase <design|build|walkthrough> --before-sha256 <sha256|none> <<'EOF'
+node "/path/to/cw-prefs/scripts/prefs_store.mjs" apply --phase <design|build|walkthrough> --before-sha256 <sha256|none> <<'EOF'
 <full updated Markdown>
 EOF
 ```
 
 - On concurrent-modification `exit 1`, re-run `read`, reconcile the diff, and obtain fresh approval before retrying.
-- Once applied, immediately honor the updated learning on the next turn (e.g., regenerating a draft or adjusting walkthrough/build style if requested).
+- Once applied, immediately honor the updated preference on the next turn (e.g., regenerating a draft or adjusting walkthrough/build style if requested).

@@ -1,0 +1,28 @@
+{
+  "name": "cw",
+  "version": "0.7.2",
+  "description": "A structured, self-improving AI coding workflow built for human comprehension: design-first slices, layered TDD, independent verification, and walkthroughs.",
+  "author": {
+    "name": "benjis"
+  },
+  "repository": "https://github.com/benjis/Comprehension-Workflow",
+  "license": "MIT",
+  "keywords": [
+    "comprehension-workflow",
+    "tdd",
+    "workflow",
+    "code-review",
+    "walkthrough"
+  ],
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "Comprehension Workflow",
+    "shortDescription": "Design-first slices, layered TDD, independent verification, and read-only walkthroughs.",
+    "developerName": "benjis",
+    "category": "Coding",
+    "capabilities": [
+      "Interactive",
+      "Write"
+    ]
+  }
+}

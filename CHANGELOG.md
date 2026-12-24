@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.7.2] - 2026-12-24
+
+### Multi-Agent Native Thin Wrappers, Zero-Drift Manifest Sync & `cw-prefs` Rename
+- **Multi-Agent Native Thin Wrappers**:
+  - **Claude Code**: Added `.claude-plugin/plugin.json` and `.claude-plugin/marketplace.json` (`plugin.name = "cw"`, `marketplace.name = "comprehension-workflow"`, `source: "./"`), reusing root `skills/` directly (`/cw:cw-design`, `/cw:cw-build`, `/cw:cw-walkthrough`, `/cw:cw-prefs`).
+  - **OpenAI Codex CLI**: Added `.codex-plugin/plugin.json` and `.agents/plugins/marketplace.json` (`source.path = "./"`), verified with `codex-cli 0.144.5`. Narrowed `.gitignore` from `.agents/` to `.agents/skills/` so the marketplace manifest is tracked.
+  - **OpenCode**: Documented native zero-config Skills Directory discovery (`.opencode/skills/`, `~/.config/opencode/skills/`, `.agents/skills/`, `.claude/skills/`) without adding a heavy npm runtime plugin wrapper.
+  - **Dev Installer**: Extended `scripts/dev-install.mjs` and `scripts/dev-uninstall.mjs` with `--target <agents|opencode|claude>` (default `agents`).
+- **Zero-Drift Manifest Sync**:
+  - Added `scripts/sync-manifests.mjs` (`npm run sync:manifests` / `npm run check:manifests`) with `package.json` as the single source of truth for `version`, `description`, and `license`.
+  - Added `test/manifests/manifests.test.mts` to enforce JSON validity, cross-manifest naming/version consistency, `skills/` alignment with `lib/index.js`, and clean DSH npm tarball contents. Integrated `check:manifests` into `npm run check`.
+- **Docs**:
+  - Refactored `README.md` and `README.zh-CN.md` into a progressive disclosure layout with multi-agent native installation instructions.
+
+### Breaking Changes
+- **Renamed `cw-learn` → `cw-prefs`**: Renamed the personal preferences skill across `skills/cw-prefs/`, `src/cw-prefs/prefs_store.mts`, `skills/cw-prefs/scripts/prefs_store.mjs`, `test/cw-prefs/prefs_store.test.mts`, `tsconfig.cw-prefs.json`, `lib/index.js`, `scripts/dev-{install,uninstall}.mjs`, and all `SKILL.md` references.
+- **Preferences path & env var**: Migrated default storage from `~/.config/cw/learnings/` to `~/.config/cw/prefs/` and environment variable from `CW_LEARNINGS_DIR` to `CW_PREFS_DIR`. No backward-compatible shim for legacy `learnings` paths is kept.
+
 ## [0.7.1] - 2026-12-23
 
 ### Readiness Gate, Causal 5-Section Reorder, Blast Radius Gate, 1+1 Context Isolation & Code-First Inline Peek

@@ -14,9 +14,9 @@ Drive implementation and independent verification in natural language, backed by
    node "/path/to/cw-build/scripts/start_build.mjs" .cw/slices/<slice-id>/design.md
    ```
    - On `exit 1` (e.g., design drift or unapproved slice), stop and direct the developer back to `cw-design`.
-2. Check for an optional phase-level personal build learnings file (do **not** load language-specific files):
-   - If `$CW_LEARNINGS_DIR` is set, read `$CW_LEARNINGS_DIR/build.md` if it exists.
-   - Otherwise, read `~/.config/cw/learnings/build.md` if it exists.
+2. Check for an optional phase-level personal build preferences file (do **not** load language-specific files):
+   - If `$CW_PREFS_DIR` is set, read `$CW_PREFS_DIR/build.md` if it exists.
+   - Otherwise, read `~/.config/cw/prefs/build.md` if it exists.
    - If absent, proceed silently with the built-in discipline below.
 3. Read the **entire** `.cw/slices/<slice-id>/design.md`, including all collapsed `<details>Agent Guardrails: ...</details>` blocks. Collapsed guardrails are binding during implementation (and are stripped later when generating `build-design.md`).
 
@@ -117,4 +117,4 @@ Present a concise review summary: commit SHA, `Tested: X/Y; Gaps: Z` (listing ev
   node "/path/to/cw-build/scripts/finish_build.mjs" .cw/slices/<slice-id>/build-design.md
   ```
   Pass `--export-doc` **only** if the developer explicitly asks to export `docs/designs/<slice-id>.md`.
-- *Gentle passive learning hook*: Do not interrupt normal handoffs; only if the developer gave an explicit reusable build/readability correction during this review, add one brief line at the end asking whether to remember it via `cw-learn`.
+- *Gentle passive preference hook*: Do not interrupt normal handoffs; only if the developer gave an explicit reusable build/readability correction during this review, add one brief line at the end asking whether to remember it via `cw-prefs`.

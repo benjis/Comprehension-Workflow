@@ -10,10 +10,10 @@ Drive interactive design alignment and drafting in natural language, backed by t
 ## 1. Entry & Context
 
 1. Pick a short kebab-case `<slice-id>` (matching `/^[a-z0-9]+(?:-[a-z0-9]+)*$/`). Drafts live at `.cw/slices/<slice-id>/design.md` and are edited in place across review rounds.
-2. Check for an optional personal design learnings file:
-   - If `$CW_LEARNINGS_DIR` is set, read `$CW_LEARNINGS_DIR/design.md` if it exists.
-   - Otherwise, read `~/.config/cw/learnings/design.md` if it exists.
-   - If no learnings file exists, proceed silently with the built-in standard below.
+2. Check for an optional personal design preferences file:
+   - If `$CW_PREFS_DIR` is set, read `$CW_PREFS_DIR/design.md` if it exists.
+   - Otherwise, read `~/.config/cw/prefs/design.md` if it exists.
+   - If no preferences file exists, proceed silently with the built-in standard below.
 3. **Readiness Gate (Information Completeness Check)**: Do **not** check ceremonial process (never ask whether the developer ran requirement discovery, spec, or ticket rituals). Check only two objective red lines before drafting:
    - **Slice too large**: The slice will not fit in ~1.5 screens of visible design (it would spawn a dozen assumptions or 20–30 edge cases, causing review fatigue) → push back and ask the developer to split it into smaller independent slices first.
    - **Missing core behavior or blocking product fork**: You cannot write `Usage` and `Business Rules` without guessing → list the 2–3 concrete missing questions and push back, explicitly stating that CW does not perform requirement discovery and asking the developer to clarify those points before entering design.
@@ -108,4 +108,4 @@ node "/path/to/cw-design/scripts/approve_design.mjs" .cw/slices/<slice-id>/desig
 
 - `approve_design.mjs` automatically derives `project` and `slice_id` from the path, re-validates on-disk bytes (capturing any manual edits), computes SHA-256, and atomically writes `.cw/state.json`.
 - If revising an already-approved slice after explicit human approval of the edited draft, pass `--supersede` to bump `design.revision` while preserving downstream `cw-build` fields.
-- *Gentle passive learning hook*: Do not interrupt normal handoffs; only if the developer gave an explicit reusable style/structure correction during this review, add one brief line at the end asking whether to remember it via `cw-learn`.
+- *Gentle passive preference hook*: Do not interrupt normal handoffs; only if the developer gave an explicit reusable style/structure correction during this review, add one brief line at the end asking whether to remember it via `cw-prefs`.

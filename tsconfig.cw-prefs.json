@@ -1,0 +1,8 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": "src/cw-prefs",
+    "outDir": "skills/cw-prefs/scripts"
+  },
+  "include": ["src/cw-prefs/**/*.mts"]
+}

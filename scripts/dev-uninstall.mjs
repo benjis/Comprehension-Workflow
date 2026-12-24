@@ -3,8 +3,14 @@ import fs from "node:fs";
 import path from "node:path";
 import { parseArgs } from "node:util";
 
-const PHASES = ["design", "build", "walkthrough", "learn"];
+const PHASES = ["design", "build", "walkthrough", "prefs"];
 const DEFAULT_PREFIX = "cw-dev-";
+const DEFAULT_TARGET = "agents";
+const TARGET_DIRS = {
+  agents: ".agents",
+  opencode: ".opencode",
+  claude: ".claude",
+};
 const PREFIX_RE = /^[a-z][a-z0-9-]*$/;
 
 function main(argv) {
@@ -14,11 +20,14 @@ function main(argv) {
       allowPositionals: true,
       options: {
         prefix: { type: "string", default: DEFAULT_PREFIX },
+        target: { type: "string", default: DEFAULT_TARGET },
       },
     });
 
     if (parsed.positionals.length !== 1) {
-      throw new Error("Usage: node scripts/dev-uninstall.mjs <target_project_dir> [--prefix <prefix>]");
+      throw new Error(
+        "Usage: node scripts/dev-uninstall.mjs <target_project_dir> [--prefix <prefix>] [--target agents|opencode|claude]",
+      );
     }
 
     const prefix = parsed.values.prefix;
@@ -26,12 +35,19 @@ function main(argv) {
       throw new Error(`Invalid --prefix "${prefix}".`);
     }
 
+    const target = parsed.values.target;
+    if (!(target in TARGET_DIRS)) {
+      throw new Error(
+        `Invalid --target "${target}". Supported targets: ${Object.keys(TARGET_DIRS).join(", ")}.`,
+      );
+    }
+
     const targetProject = fs.realpathSync(path.resolve(parsed.positionals[0]));
     if (!fs.statSync(targetProject).isDirectory()) {
       throw new Error(`Target project is not a directory: ${targetProject}`);
     }
 
-    const skillsDest = path.join(targetProject, ".agents", "skills");
+    const skillsDest = path.join(targetProject, TARGET_DIRS[target], "skills");
     const removed = [];
     const skipped = [];
 
