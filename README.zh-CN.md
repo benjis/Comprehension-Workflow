@@ -58,14 +58,15 @@ CW 的所有产物和配置都透明可控：
 
 ## 端到端实例
 
-查看一个零依赖 Ruby CLI（[`early-cancellation-refund-proration-cli`](https://github.com/benjis/CW-Demos/tree/main/early-cancellation-refund-proration-cli)）从 **设计 → 实现 → 导读** 的真实全流程产物：
+查看一个零依赖 TypeScript 库模块（[`proration-refund`](https://github.com/benjis/CW-Demos/tree/main/proration-refund)）从 **需求 → 设计 → 实现 → 导读** 的真实全流程产物：
 
 | 阶段 | 产物链接 | 重点看什么 |
 | --- | --- | --- |
-| **1. 设计（Design）** | [`design.zh-CN.md`](https://github.com/benjis/CW-Demos/blob/main/early-cancellation-refund-proration-cli/.cw/slices/refund-proration-cli/design.zh-CN.md) | 白板口吻大白话、核心协作骨架，以及自动折叠的 `Agent Guardrails`。 |
-| **2. 实现（Build）** | [`build-design.zh-CN.md`](https://github.com/benjis/CW-Demos/blob/main/early-cancellation-refund-proration-cli/.cw/slices/refund-proration-cli/build-design.zh-CN.md) | `Structural Delta` 自主微决策、8/8 需求验证表，以及折叠的机器测试证据。 |
-| **3. 导读（Walkthrough）** | [`walkthrough.zh-CN.md`](https://github.com/benjis/CW-Demos/blob/main/early-cancellation-refund-proration-cli/.cw/slices/refund-proration-cli/walkthrough.zh-CN.md) | 执行主干 + 行内真实数据变形与反事实检查。 |
-| **4. 个人偏好（Prefs，可选）** | [`learnings/build.md`](https://github.com/benjis/CW-Demos/blob/main/learnings/build.md)（[理念说明](https://github.com/benjis/CW-Demos/blob/main/learnings/README.md)） | 可选的个人代码可读性偏好——解释了为什么生成的代码刻意使用显式控制流，而非“聪明”的惯用简写。 |
+| **0. 原始需求（Task）** | [`task.zh-CN.md`](https://github.com/benjis/CW-Demos/blob/main/proration-refund/task.zh-CN.md)（[English](https://github.com/benjis/CW-Demos/blob/main/proration-refund/task.md)） | 极简纯业务需求——不剧透实现细节，看 `cw-design` 如何自主推演边界与精度策略。 |
+| **1. 设计（Design）** | [`design.zh-CN.md`](https://github.com/benjis/CW-Demos/blob/main/proration-refund/.cw/slices/proration-refund/design.zh-CN.md) | 人类可读的业务取舍、整数分与无时区 API 契约，以及自动折叠的 `Agent Guardrails`。 |
+| **2. 实现（Build）** | [`build-design.zh-CN.md`](https://github.com/benjis/CW-Demos/blob/main/proration-refund/.cw/slices/proration-refund/build-design.zh-CN.md) · [`proration-refund.ts`](https://github.com/benjis/CW-Demos/blob/main/proration-refund/src/proration-refund.ts) | `Structural Delta`、1-to-1 分组验证清单（含全年 PBT 性质测试）、折叠机器证据，以及最终生成的零依赖源码。 |
+| **3. 导读（Walkthrough）** | [`walkthrough.zh-CN.md`](https://github.com/benjis/CW-Demos/blob/main/proration-refund/.cw/slices/proration-refund/walkthrough.zh-CN.md) | 代码优先 + 原地折叠（Inline Peek）、真实数据变形（`// ↳`）、反事实检验（`// !`），以及面向 Ruby 开发者的 `[TypeScript→Ruby]` 语法桥接。 |
+| **4. 个人偏好（Prefs，可选）** | [`cw-prefs/build.md`](https://github.com/benjis/CW-Demos/blob/main/cw-prefs/build.md) · [`cw-prefs/walkthrough.md`](https://github.com/benjis/CW-Demos/blob/main/cw-prefs/walkthrough.md)（[说明](https://github.com/benjis/CW-Demos/blob/main/cw-prefs/README.md)） | 个人偏好配置——对照看出为什么生成的 TS 代码刻意采用显式控制流，以及导读为何自动用 Ruby 类比讲解语法。 |
 
 ---
 

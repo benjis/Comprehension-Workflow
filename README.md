@@ -58,14 +58,15 @@ CW keeps its footprint transparent and under your control:
 
 ## See It in Action
 
-A complete **Design → Build → Walkthrough** run on a zero-dependency Ruby CLI ([`early-cancellation-refund-proration-cli`](https://github.com/benjis/CW-Demos/tree/main/early-cancellation-refund-proration-cli)):
+A complete **Design → Build → Walkthrough** run on a zero-dependency TypeScript library module ([`proration-refund`](https://github.com/benjis/CW-Demos/tree/main/proration-refund)):
 
 | Stage | Artifact | What to Look For |
 | --- | --- | --- |
-| **1. Design** | [`design.md`](https://github.com/benjis/CW-Demos/blob/main/early-cancellation-refund-proration-cli/.cw/slices/refund-proration-cli/design.md) | Plain-language decisions, collaboration skeleton, and folded `Agent Guardrails`. |
-| **2. Build** | [`build-design.md`](https://github.com/benjis/CW-Demos/blob/main/early-cancellation-refund-proration-cli/.cw/slices/refund-proration-cli/build-design.md) | `Structural Delta`, 8/8 requirement verification matrix, and folded machine evidence. |
-| **3. Walkthrough** | [`walkthrough.md`](https://github.com/benjis/CW-Demos/blob/main/early-cancellation-refund-proration-cli/.cw/slices/refund-proration-cli/walkthrough.md) | Execution spine + inline real data transformations and counterfactuals. |
-| **4. Prefs (Optional)** | [`learnings/build.md`](https://github.com/benjis/CW-Demos/blob/main/learnings/build.md) ([Why?](https://github.com/benjis/CW-Demos/blob/main/learnings/README.md)) | Optional readability preference—explains why the generated code favors explicit control flow over clever shorthand. |
+| **0. Task** | [`task.md`](https://github.com/benjis/CW-Demos/blob/main/proration-refund/task.md) ([中文](https://github.com/benjis/CW-Demos/blob/main/proration-refund/task.zh-CN.md)) | Minimal business requirements—no implementation hints, leaving precision, edge cases, and API design to `cw-design`. |
+| **1. Design** | [`design.md`](https://github.com/benjis/CW-Demos/blob/main/proration-refund/.cw/slices/proration-refund/design.md) | Plain-language decisions, integer-cent & timezone-free API trade-offs, and folded `Agent Guardrails`. |
+| **2. Build** | [`build-design.md`](https://github.com/benjis/CW-Demos/blob/main/proration-refund/.cw/slices/proration-refund/build-design.md) · [`proration-refund.ts`](https://github.com/benjis/CW-Demos/blob/main/proration-refund/src/proration-refund.ts) | `Structural Delta`, 1-to-1 grouped verification checklist (including full-year PBT invariants), folded machine evidence, and the generated source code. |
+| **3. Walkthrough** | [`walkthrough.md`](https://github.com/benjis/CW-Demos/blob/main/proration-refund/.cw/slices/proration-refund/walkthrough.md) | Code-first inline peek (`<details>`), real test data transformations (`// ↳`), counterfactual checks (`// !`), and `[TypeScript→Ruby]` syntax bridging. |
+| **4. Prefs (Optional)** | [`cw-prefs/build.md`](https://github.com/benjis/CW-Demos/blob/main/cw-prefs/build.md) · [`cw-prefs/walkthrough.md`](https://github.com/benjis/CW-Demos/blob/main/cw-prefs/walkthrough.md) ([Why?](https://github.com/benjis/CW-Demos/blob/main/cw-prefs/README.md)) | Personal preferences explaining why the generated TypeScript favors explicit control flow and why the walkthrough uses Ruby analogies. |
 
 ---
 
