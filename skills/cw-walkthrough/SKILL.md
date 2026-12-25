@@ -5,7 +5,7 @@ description: Standalone strictly read-only Comprehension Workflow Walkthrough sk
 
 # `cw-walkthrough` — Standalone Read-Only Code Walkthrough Skill
 
-Explain real code like a senior engineer reading a live call stack. **Strictly read-only**: never edit, create, or roll back any source, test, or `.cw/state.json` file in the active workspace. Do **not** run in-place instrumentation, do **not** create `/tmp` worktrees, and do **not** add quizzes.
+Explain real code like a senior engineer reading a live call stack. **Strictly read-only**: never edit, create, or roll back any source, test, `trace.json`, or `.cw/state.json` file in the active workspace. Do **not** run in-place instrumentation, do **not** create `/tmp` worktrees, and do **not** add quizzes.
 
 ## 1. Personal Preferences & Language Calibration (Optional)
 
@@ -22,8 +22,17 @@ Before explaining, check for an optional phase-level preferences file:
   node "/path/to/cw-walkthrough/scripts/load_context.mjs" [<project_root|artifact_path>] [--slice <slice-id>]
   ```
   - Read `build_design_path` (`build-design.md`) and the files listed in `changed_files`. Do **not** repeat `build-design.md`'s deviation or file-list summaries—jump straight into the real code.
+  - **Traceability Overview (When `trace_overview` is present)**:
+    - When `load_context.mjs` returns a non-null `trace_overview` (read-only from `.cw/slices/<slice-id>/trace.json`), place a concise **Traceability Overview** section at the top of the walkthrough (both in chat and when exporting `walkthrough.md`):
+      1. Embed the exact GitHub-native `Mermaid` diagram from `trace_overview.mermaid` inside a ```` ```mermaid ```` code fence.
+      2. Embed the compact `R* → Design → Code / Test` quick-reference table from `trace_overview.index_markdown`.
+      3. If `trace_overview.hotspots` is non-empty, add a 1-line priority callout listing those High Fan-In Hotspots so reviewers inspect them first.
+    - Keep `trace.json` 100% untouched (strictly read-only; never validate, repair, or rewrite `trace.json` here).
+  - **Graceful Degradation (No `trace.json` or `trace_warning`)**:
+    - When `trace_overview` is `null` and `trace_warning` is `null` (no `trace.json`), omit the Traceability Overview completely—never print an empty Traceability block or placeholder.
+    - When `trace_warning` is non-null (malformed `trace.json` or unsupported `schemaVersion`), note the warning in 1 line at the top and proceed normally with the code walkthrough.
   - **Drift Handling**: If `drifted: true` (`head_commit !== source_commit`), state the drift clearly at the top of your reply and read the verified code via `git show <source_commit>:<path>` rather than assuming the working tree matches the verified slice.
-- **Secondary Mode (Any File / Method / Commit / Diff)**: When the user specifies a non-slice target or the project has no `.cw/state.json`, skip `load_context.mjs` and read the requested file, symbol, `git show <commit>`, or `git diff` directly using the same Code-First Inline Peek standard.
+- **Secondary Mode (Any File / Method / Commit / Diff)**: When the user specifies a non-slice target or the project has no `.cw/state.json`, skip `load_context.mjs` and read the requested file, symbol, `git show <commit>`, or `git diff` directly using the same Code-First Inline Peek standard (no Traceability Overview).
 
 ## 3. Code-First Inline Peek Standard
 
@@ -41,7 +50,8 @@ Never hide real code behind a plain-prose summary, and never rewrite real code i
 
 ### Mainline Source + Zero-Jump Inline Peek
 
-- Present the core entry method's **real source code** directly in chat.
+- Present the core entry method's **real source code** directly in chat. Never reorganize or split source execution order by requirement.
+- When `trace_overview.symbol_tags` has an entry for a presented function or peeked callee, add its lightweight ID tags (e.g., `[R1, D2]`)—and `🔥 Hotspot` when `is_hotspot: true`—beside the function heading or `<summary>` line without altering the source code itself.
 - At key private or cross-file function calls, split the code block right below the call line and insert a default-collapsed `<details>` block showing the callee's real source code and line range:
   ~~~~markdown
   <details>

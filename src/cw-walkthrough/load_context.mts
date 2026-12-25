@@ -4,6 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
+import { type TraceOverview, buildTraceOverview } from "./trace_overview.mjs";
 
 export interface LoadContextOptions {
   targetPath?: string;
@@ -21,6 +22,9 @@ export interface WalkthroughContext {
   changed_files: string[];
   build_design_path: string;
   test_commands: string[];
+  trace_path: string | null;
+  trace_warning: string | null;
+  trace_overview: TraceOverview | null;
 }
 
 interface StateFile {
@@ -70,9 +74,9 @@ export function loadWalkthroughContext(options: LoadContextOptions = {}): Walkth
   assertSliceArtifactSafe(projectRoot, sliceId, "design.md");
   assertSliceArtifactSafe(projectRoot, sliceId, path.basename(buildDesignRel), buildDesignRel);
 
+  const traceResult = loadOptionalTraceOverview(projectRoot, sliceId);
   const git = readGitInfo(projectRoot);
 
-  // Core assembly: strictly read-only context with explicit drift signal
   return {
     slice_id: sliceId,
     title: slice.title,
@@ -84,6 +88,70 @@ export function loadWalkthroughContext(options: LoadContextOptions = {}): Walkth
     changed_files: Array.isArray(build.changed_files) ? build.changed_files : [],
     build_design_path: buildDesignRel,
     test_commands: Array.isArray(build.test_commands) ? build.test_commands : [],
+    trace_path: traceResult.trace_path,
+    trace_warning: traceResult.trace_warning,
+    trace_overview: traceResult.trace_overview,
+  };
+}
+
+function loadOptionalTraceOverview(
+  projectRoot: string,
+  sliceId: string,
+): {
+  trace_path: string | null;
+  trace_warning: string | null;
+  trace_overview: TraceOverview | null;
+} {
+  const relativeTracePath = `.cw/slices/${sliceId}/trace.json`;
+  const absoluteTracePath = path.join(projectRoot, relativeTracePath);
+
+  let hasTraceEntry = false;
+  try {
+    fs.lstatSync(absoluteTracePath);
+    hasTraceEntry = true;
+  } catch {
+    hasTraceEntry = false;
+  }
+
+  if (hasTraceEntry === false) {
+    return {
+      trace_path: null,
+      trace_warning: null,
+      trace_overview: null,
+    };
+  }
+
+  assertSliceArtifactSafe(projectRoot, sliceId, "trace.json");
+
+  let parsedTrace: unknown;
+  try {
+    const rawContent = fs.readFileSync(absoluteTracePath, "utf8");
+    parsedTrace = JSON.parse(rawContent);
+  } catch (error) {
+    let detail = String(error);
+    if (error instanceof Error) {
+      detail = error.message;
+    }
+    return {
+      trace_path: relativeTracePath,
+      trace_warning: `Skipped Traceability Overview: trace.json is malformed JSON (${detail}).`,
+      trace_overview: null,
+    };
+  }
+
+  const overviewOutcome = buildTraceOverview(parsedTrace);
+  if (overviewOutcome.ok === false) {
+    return {
+      trace_path: relativeTracePath,
+      trace_warning: overviewOutcome.warning,
+      trace_overview: null,
+    };
+  }
+
+  return {
+    trace_path: relativeTracePath,
+    trace_warning: null,
+    trace_overview: overviewOutcome.overview,
   };
 }
 

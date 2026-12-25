@@ -1,4 +1,5 @@
 import { execFileSync, spawnSync } from "node:child_process";
+import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -6,6 +7,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { loadWalkthroughContext } from "../../src/cw-walkthrough/load_context.mts";
 
 const CONTEXT_SCRIPT = path.resolve("skills/cw-walkthrough/scripts/load_context.mjs");
+const SCRIPTS_DIR = path.resolve("skills/cw-walkthrough/scripts");
 
 const tempDirs: string[] = [];
 
@@ -81,7 +83,36 @@ function setupVerifiedProject(options?: {
     "utf8",
   );
 
-  return { projectRoot, sliceId, head, designPath, buildDesignPath, statePath };
+  return { projectRoot, sliceId, head, designPath, buildDesignPath, statePath, sliceDir };
+}
+
+function writeSampleTraceFile(sliceDir: string, sliceId: string): string {
+  const tracePath = path.join(sliceDir, "trace.json");
+  const payload = {
+    schemaVersion: 1,
+    slice: sliceId,
+    nodes: [
+      { id: "R1", type: "requirement", kind: "business", summary: "限流检查" },
+      { id: "D1", type: "design", kind: "rule", origin: "design", summary: "令牌桶扣减" },
+      { id: "EC1", type: "design", kind: "edge_case", origin: "design", summary: "桶空拒绝" },
+      { id: "C1", type: "code", kind: "symbol", anchor: "rate_limiter.mts#checkLimit" },
+      {
+        id: "AT1",
+        type: "test",
+        kind: "acceptance",
+        anchor: "rate_limiter.test.mts#allows within quota",
+      },
+    ],
+    edges: [
+      { from: "R1", to: "D1", relation: "realized_by" },
+      { from: "R1", to: "EC1", relation: "bounded_by" },
+      { from: "D1", to: "C1", relation: "implemented_by" },
+      { from: "EC1", to: "C1", relation: "implemented_by" },
+      { from: "R1", to: "AT1", relation: "verified_by" },
+    ],
+  };
+  fs.writeFileSync(tracePath, `${JSON.stringify(payload, null, 2)}\n`, "utf8");
+  return tracePath;
 }
 
 afterEach(() => {
@@ -105,7 +136,65 @@ describe("loadWalkthroughContext (unit)", () => {
       changed_files: ["rate_limiter.mts"],
       build_design_path: ".cw/slices/rate-limiter/build-design.md",
       test_commands: ["npm run test:ts"],
+      trace_path: null,
+      trace_warning: null,
+      trace_overview: null,
     });
+  });
+
+  it("loads trace_overview read-only when trace.json exists without modifying trace.json bytes", () => {
+    const { projectRoot, sliceDir, sliceId } = setupVerifiedProject();
+    const traceFile = writeSampleTraceFile(sliceDir, sliceId);
+    const beforeHash = crypto.createHash("sha256").update(fs.readFileSync(traceFile)).digest("hex");
+
+    const ctx = loadWalkthroughContext({ targetPath: projectRoot });
+    const afterHash = crypto.createHash("sha256").update(fs.readFileSync(traceFile)).digest("hex");
+
+    expect(afterHash).toBe(beforeHash);
+    expect(ctx.trace_path).toBe(`.cw/slices/${sliceId}/trace.json`);
+    expect(ctx.trace_warning).toBeNull();
+    expect(ctx.trace_overview).not.toBeNull();
+    expect(ctx.trace_overview?.mermaid).toContain("flowchart LR");
+    expect(ctx.trace_overview?.hotspots).toHaveLength(1);
+    expect(ctx.trace_overview?.symbol_tags["rate_limiter.mts#checkLimit"]).toEqual({
+      tags: ["R1", "D1", "EC1"],
+      is_hotspot: true,
+    });
+  });
+
+  it("degrades gracefully with trace_warning when trace.json is malformed JSON or unsupported schemaVersion", () => {
+    const { projectRoot, sliceDir, sliceId } = setupVerifiedProject();
+    const traceFile = path.join(sliceDir, "trace.json");
+    fs.writeFileSync(traceFile, "{ broken json", "utf8");
+
+    const malformedCtx = loadWalkthroughContext({ targetPath: projectRoot });
+    expect(malformedCtx.trace_path).toBe(`.cw/slices/${sliceId}/trace.json`);
+    expect(malformedCtx.trace_overview).toBeNull();
+    expect(malformedCtx.trace_warning).toMatch(/malformed JSON/i);
+
+    fs.writeFileSync(
+      traceFile,
+      JSON.stringify({ schemaVersion: 99, slice: sliceId, nodes: [], edges: [] }),
+      "utf8",
+    );
+    const badVersionCtx = loadWalkthroughContext({ targetPath: projectRoot });
+    expect(badVersionCtx.trace_overview).toBeNull();
+    expect(badVersionCtx.trace_warning).toMatch(/schemaVersion/i);
+  });
+
+  it("rejects symlink escape for trace.json", () => {
+    const { projectRoot, sliceDir } = setupVerifiedProject();
+    const outsideDir = fs.mkdtempSync(path.join(os.tmpdir(), "cw-wt-trace-outside-"));
+    tempDirs.push(outsideDir);
+    const outsideTrace = path.join(outsideDir, "trace.json");
+    fs.writeFileSync(
+      outsideTrace,
+      JSON.stringify({ schemaVersion: 1, slice: "x", nodes: [], edges: [] }),
+      "utf8",
+    );
+    fs.symlinkSync(outsideTrace, path.join(sliceDir, "trace.json"));
+
+    expect(() => loadWalkthroughContext({ targetPath: projectRoot })).toThrow(/symlink|escape/i);
   });
 
   it("derives projectRoot and sliceId from a canonical build-design.md or design.md path", () => {
@@ -200,6 +289,41 @@ describe("load_context.mjs (CLI acceptance)", () => {
     expect(output.head_commit).toBe(head);
   });
 
+  it("outputs trace_overview via CLI when trace.json is present and keeps trace.json byte-identical", () => {
+    const { projectRoot, sliceDir, sliceId } = setupVerifiedProject();
+    const traceFile = writeSampleTraceFile(sliceDir, sliceId);
+    const beforeHash = crypto.createHash("sha256").update(fs.readFileSync(traceFile)).digest("hex");
+
+    const proc = spawnSync(process.execPath, [CONTEXT_SCRIPT, projectRoot], {
+      encoding: "utf8",
+    });
+    expect(proc.status).toBe(0);
+    const output = JSON.parse(proc.stdout);
+    expect(output.trace_path).toBe(`.cw/slices/${sliceId}/trace.json`);
+    expect(output.trace_warning).toBeNull();
+    expect(output.trace_overview.mermaid).toContain("flowchart LR");
+    expect(output.trace_overview.index_markdown).toContain(
+      "| Requirement | Design | Code | Test |",
+    );
+    expect(output.trace_overview.hotspots).toHaveLength(1);
+
+    const afterHash = crypto.createHash("sha256").update(fs.readFileSync(traceFile)).digest("hex");
+    expect(afterHash).toBe(beforeHash);
+  });
+
+  it("exits 0 with trace_warning via CLI when trace.json is malformed", () => {
+    const { projectRoot, sliceDir } = setupVerifiedProject();
+    fs.writeFileSync(path.join(sliceDir, "trace.json"), "{ invalid", "utf8");
+
+    const proc = spawnSync(process.execPath, [CONTEXT_SCRIPT, projectRoot], {
+      encoding: "utf8",
+    });
+    expect(proc.status).toBe(0);
+    const output = JSON.parse(proc.stdout);
+    expect(output.trace_overview).toBeNull();
+    expect(output.trace_warning).toMatch(/malformed JSON/i);
+  });
+
   it("fails with actionable stderr for unverified slice, missing/corrupt state.json, or non-git directory", () => {
     const unverified = setupVerifiedProject({
       sliceId: "draft-only",
@@ -246,19 +370,35 @@ describe("cw-walkthrough standalone skill contract & read-only guarantee", () =>
     expect(skillMd).toContain("cw-prefs");
     expect(skillMd).toMatch(/read-only|只读/i);
     expect(skillMd).toMatch(/walkthrough\.md/);
+    expect(skillMd).toContain("Traceability Overview");
+    expect(skillMd).toContain("trace_overview");
+    expect(skillMd).toContain("trace.json");
+    expect(skillMd).toContain("Mermaid");
+    expect(skillMd).toContain("symbol_tags");
+    expect(skillMd).toContain("hotspots");
+    expect(skillMd).toContain("trace_warning");
     expect(skillMd).not.toContain("Structural Delta");
     expect(skillMd).not.toContain("Rulings");
   });
 
-  it("compiled load_context.mjs has zero external imports and zero file-write APIs", () => {
-    const source = fs.readFileSync(CONTEXT_SCRIPT, "utf8");
-    const imports = [...source.matchAll(/from\s+["']([^"']+)["']/g)].map((m) => m[1]);
-    for (const spec of imports) {
-      expect(spec.startsWith("node:")).toBe(true);
+  it("compiled cw-walkthrough scripts have zero external imports and zero file-write APIs", () => {
+    const compiledScripts = fs
+      .readdirSync(SCRIPTS_DIR)
+      .filter((name) => name.endsWith(".mjs"))
+      .map((name) => path.join(SCRIPTS_DIR, name));
+    expect(compiledScripts.length).toBeGreaterThanOrEqual(2);
+
+    for (const scriptPath of compiledScripts) {
+      const source = fs.readFileSync(scriptPath, "utf8");
+      const imports = [...source.matchAll(/from\s+["']([^"']+)["']/g)].map((m) => m[1]);
+      for (const spec of imports) {
+        const isAllowed = spec.startsWith("node:") || spec.startsWith("./");
+        expect(isAllowed).toBe(true);
+      }
+      expect(source).not.toMatch(
+        /\b(?:writeFileSync|appendFileSync|renameSync|rmSync|unlinkSync|mkdirSync)\b/,
+      );
+      expect(() => execFileSync(process.execPath, ["--check", scriptPath])).not.toThrow();
     }
-    expect(source).not.toMatch(
-      /\b(?:writeFileSync|appendFileSync|renameSync|rmSync|unlinkSync|mkdirSync)\b/,
-    );
-    expect(() => execFileSync(process.execPath, ["--check", CONTEXT_SCRIPT])).not.toThrow();
   });
 });

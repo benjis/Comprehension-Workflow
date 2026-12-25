@@ -4,6 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
+import { buildTraceOverview } from "./trace_overview.mjs";
 const SLICE_ID_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const STRIPPED_GIT_ENV = [
     "GIT_DIR",
@@ -27,8 +28,8 @@ export function loadWalkthroughContext(options = {}) {
     const buildDesignRel = build.build_design_path;
     assertSliceArtifactSafe(projectRoot, sliceId, "design.md");
     assertSliceArtifactSafe(projectRoot, sliceId, path.basename(buildDesignRel), buildDesignRel);
+    const traceResult = loadOptionalTraceOverview(projectRoot, sliceId);
     const git = readGitInfo(projectRoot);
-    // Core assembly: strictly read-only context with explicit drift signal
     return {
         slice_id: sliceId,
         title: slice.title,
@@ -40,6 +41,58 @@ export function loadWalkthroughContext(options = {}) {
         changed_files: Array.isArray(build.changed_files) ? build.changed_files : [],
         build_design_path: buildDesignRel,
         test_commands: Array.isArray(build.test_commands) ? build.test_commands : [],
+        trace_path: traceResult.trace_path,
+        trace_warning: traceResult.trace_warning,
+        trace_overview: traceResult.trace_overview,
+    };
+}
+function loadOptionalTraceOverview(projectRoot, sliceId) {
+    const relativeTracePath = `.cw/slices/${sliceId}/trace.json`;
+    const absoluteTracePath = path.join(projectRoot, relativeTracePath);
+    let hasTraceEntry = false;
+    try {
+        fs.lstatSync(absoluteTracePath);
+        hasTraceEntry = true;
+    }
+    catch {
+        hasTraceEntry = false;
+    }
+    if (hasTraceEntry === false) {
+        return {
+            trace_path: null,
+            trace_warning: null,
+            trace_overview: null,
+        };
+    }
+    assertSliceArtifactSafe(projectRoot, sliceId, "trace.json");
+    let parsedTrace;
+    try {
+        const rawContent = fs.readFileSync(absoluteTracePath, "utf8");
+        parsedTrace = JSON.parse(rawContent);
+    }
+    catch (error) {
+        let detail = String(error);
+        if (error instanceof Error) {
+            detail = error.message;
+        }
+        return {
+            trace_path: relativeTracePath,
+            trace_warning: `Skipped Traceability Overview: trace.json is malformed JSON (${detail}).`,
+            trace_overview: null,
+        };
+    }
+    const overviewOutcome = buildTraceOverview(parsedTrace);
+    if (overviewOutcome.ok === false) {
+        return {
+            trace_path: relativeTracePath,
+            trace_warning: overviewOutcome.warning,
+            trace_overview: null,
+        };
+    }
+    return {
+        trace_path: relativeTracePath,
+        trace_warning: null,
+        trace_overview: overviewOutcome.overview,
     };
 }
 function resolveTarget(targetPath) {
