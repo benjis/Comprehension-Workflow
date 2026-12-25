@@ -47,7 +47,7 @@ Write visible sections as if explaining the design to a teammate at a whiteboard
 - **Single-Caller Ban (No Speculative Abstractions)**: Do not introduce an interface, base class, factory, strategy pattern, or generic helper that has only one caller in this slice—unless strictly required to isolate external I/O (network, clock, filesystem) for testing.
 - **No Speculative Knobs**: Do not add config options, environment variables, feature flags, or optional parameters not exercised in `Usage`.
 - **No Backward Compatibility by Default**: When changing internal behavior or signatures, update all callers directly and delete the old path. Never keep legacy shims, `_v2` duplicates, or fallback branches unless an explicit external/persisted contract in `Irreversible Trade-offs` requires it.
-- **Explicit Pruning Budget (Boy Scout Rule)**: When touching existing files, actively identify superseded logic, dead helpers, or redundant branches directly adjacent to this slice and list them under `Blast Radius` (`Prune / Retire`) so `cw-build` removes them as part of the agreed contract.
+- **Explicit Pruning Budget (Boy Scout Rule)**: When touching existing files, actively identify superseded logic, dead helpers, or redundant branches directly adjacent to this slice and list them under `Blast Radius` (`🔴 Deleted` / `🔴 删除`) so `cw-build` removes them as part of the agreed contract.
 
 ### Required Five-Section Structure (Bilingual)
 
@@ -67,7 +67,7 @@ Use the template at [assets/design-draft.md](assets/design-draft.md) and keep al
 - **Usage**: Show **code / API / CLI call contracts only** (including React component calls, Three.js code calls, and concrete rendered terminal output for CLI slices) covering happy path and key failure path. Do **not** draw UI interaction diagrams or pure visual/animation showcases; for pure visual/styling slices with no code call interface, write `N/A — ...`.
 - **Business Rules**:
   - Keep a **1-line Caution Notice** directly under the heading (not a lecture paragraph) reminding the reviewer that dense, non-negotiable business laws and edge cases follow—push back right here if anything looks wrong.
-  - **Core Rules** (3–5 unconditional laws that must never be violated; prefix entries lightly with `[D1]`, `[D2]`, etc., and follow *Match Format to Information Shape*).
+  - **Core Rules** (3–5 unconditional laws that must never be violated; format as a compact 3-column table `ID | Rule | Requirement` / `编号 | 规则 | 核心要求` with `[D1]`, `[D2]` IDs so it stays visually aligned with `Product Edge Cases` and `Assumptions`).
   - **Product Edge Cases** (compact table of edge cases where two reasonable engineers/PMs could disagree, not already shown in `Usage`; prefix scenarios lightly with `[EC1]`, `[EC2]`, etc., or write `None — ...` / `无 — ...`). Never add a verbose cross-reference matrix in `design.md`.
   - **Conditional `Security & Permissions` / `安全与权限`**: Include visibly here ONLY when the slice involves auth, credentials, user privacy, or permission boundaries. **Never** hide security boundaries inside `Agent Guardrails`. Omit when not applicable.
   - Fold defensive input/parsing/crash checks into `Agent Guardrails: Technical-Defensive Edge Cases & Test Checklist`.
@@ -80,7 +80,7 @@ Use the template at [assets/design-draft.md](assets/design-draft.md) and keep al
 - **Architecture & Data**:
   - Present the **Core Domain & Collaboration Skeleton** first (public/core signatures only — no method bodies or private helpers; each method has a 1-line responsibility plus separate `Input:` and `Output:` lines with concrete domain-realistic values, never `<input>`/`<object>`/`<value>`). Strictly obey **Single-Caller Ban** and **No Speculative Knobs**. When a slice primarily updates declarative files (Prompts, templates, configs) with minimal code edits, show only the actually modified code signatures—never invent classes or functions to pad the section.
   - **Mermaid diagrams**: Forbidden for purely linear call chains (e.g., `A -> B -> C`). Draw a Mermaid diagram after the skeleton only when there are branches, loops, state machines, or complex multi-party interactions; quote labels with `#` or `()` and avoid reserved node IDs (`end`, `class`, `click`, `style`, `subgraph`).
-  - Include **Blast Radius / 影响范围** split into `Touch / Modify` and `Prune / Retire` (omit `Prune / Retire` when there is nothing to retire; for isolated greenfield modules, still use `None — greenfield ...` / `无 — ...`).
+  - Include **Blast Radius / 影响范围** grouped by `🟢 Added` / `🟡 Modified` / `🔴 Deleted` (Chinese: `🟢 新增` / `🟡 修改` / `🔴 删除`) for 1:1 visual symmetry with `build-design.md` (omit any group that has no files with no empty lines; for isolated greenfield modules, still support `None — greenfield ...` / `无 — ...`).
   - Fold mechanical schemas and file layouts into `Agent Guardrails: Mechanical Details & File Layouts (Not Required for Human Review)`.
 
 ## 3. Deterministic Gate Loop
@@ -97,7 +97,7 @@ node "/path/to/cw-design/scripts/validate_draft.mjs" .cw/slices/<slice-id>/desig
 ## 4. Human Review & Approval Lock
 
 1. Share a clickable link to `.cw/slices/<slice-id>/design.md`.
-2. Highlight the **3–5 most important human-review items** from visible sections (Core Rules, Product Edge Cases, Assumptions, Irreversible Trade-offs, and Blast Radius including `Prune / Retire` if any) in 3–5 plain whiteboard-style sentences (no jargon). Do not summarize collapsed Agent Guardrails.
+2. Highlight the **3–5 most important human-review items** from visible sections (Core Rules, Product Edge Cases, Assumptions, Irreversible Trade-offs, and Blast Radius including any `🔴 Deleted` / `🔴 删除` items) in 3–5 plain whiteboard-style sentences (no jargon). Do not summarize collapsed Agent Guardrails.
 3. Tell the developer they can **edit `design.md` directly on disk**, then reply **Approve** or give **Feedback**.
 4. On **Feedback**: edit `.cw/slices/<slice-id>/design.md` in place, re-run `validate_draft.mjs`, summarize what changed, and ask for review again.
 5. On **explicit human Approve** (never without explicit confirmation in chat):
@@ -115,6 +115,6 @@ node "/path/to/cw-design/scripts/approve_design.mjs" .cw/slices/<slice-id>/desig
 - **Anti-Escape Handoff Gate (防逃逸交接门禁)**:
   - **Never edit production or test code here**: Once `approve_design.mjs` locks `.cw/state.json`, `cw-design` ends immediately—never modify any source or test files directly.
   - **Explicit handoff required**:
-    - If the developer only replied `Approved`: stop immediately and tell them `"Design is locked. Next step: run /cw-build (a fresh clean session is recommended)."` (or in Chinese: `"设计已锁定，下一步请执行 /cw-build（建议新开干净会话）。"`).
+    - If the developer only replied `Approved`: stop immediately and tell them `"Design is locked. Next step: run /cw-build."` (or in Chinese: `"设计已锁定，下一步请执行 /cw-build。"`).
     - If the developer also asked to start implementing in the same message: you **must** explicitly load and follow `skills/cw-build/SKILL.md` first—never skip the skill and code directly.
 - *Gentle passive preference hook*: Do not interrupt normal handoffs; only if the developer gave an explicit reusable style/structure correction during this review, add one brief line at the end asking whether to remember it via `cw-prefs`.

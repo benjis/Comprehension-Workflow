@@ -334,7 +334,14 @@ describe("cw-design standalone skill assets & package contract", () => {
     expect(skillMd).toContain("## 前提与关键取舍");
     expect(skillMd).toContain("### 不可逆取舍");
     expect(skillMd).toContain("Blast Radius");
-    expect(skillMd).toContain("Prune / Retire");
+    expect(skillMd).toContain("ID | Rule | Requirement");
+    expect(skillMd).toContain("编号 | 规则 | 核心要求");
+    expect(skillMd).toContain("🟢 Added");
+    expect(skillMd).toContain("🟡 Modified");
+    expect(skillMd).toContain("🔴 Deleted");
+    expect(skillMd).toContain("🟢 新增");
+    expect(skillMd).toContain("🟡 修改");
+    expect(skillMd).toContain("🔴 删除");
     expect(skillMd).toContain("Security & Permissions");
     expect(skillMd).toContain("Migration & Rollback");
     expect(skillMd).toContain("validate_draft.mjs");
@@ -345,6 +352,10 @@ describe("cw-design standalone skill assets & package contract", () => {
     expect(skillMd).toMatch(/Anti-Escape Handoff Gate|防逃逸/);
     expect(skillMd).toContain("skills/cw-build/SKILL.md");
     expect(skillMd).toContain("/cw-build");
+    expect(skillMd).toContain("Design is locked. Next step: run /cw-build.");
+    expect(skillMd).toContain("设计已锁定，下一步请执行 /cw-build。");
+    expect(skillMd).not.toContain("fresh clean session");
+    expect(skillMd).not.toContain("新开干净会话");
     expect(skillMd).not.toContain("Open Decisions");
     expect(skillMd).not.toContain("Reversible / Local Implementation Choices");
 
@@ -353,7 +364,8 @@ describe("cw-design standalone skill assets & package contract", () => {
       "utf8",
     );
     expect(template).toContain("Extracted Requirements (R1..Rn)");
-    expect(template).toContain("[D1]");
+    expect(template).toContain("| ID | Rule | Requirement |");
+    expect(template).toContain("| `[D1]` |");
     expect(template).toContain("[EC1]");
     expect(template).toContain("[T1]");
     expect(template).toContain("## Business Rules");
@@ -364,8 +376,11 @@ describe("cw-design standalone skill assets & package contract", () => {
     expect(template).toContain("### Irreversible Trade-offs");
     expect(template).toContain("## Architecture & Data");
     expect(template).toContain("### Blast Radius");
-    expect(template).toContain("Touch / Modify");
-    expect(template).toContain("Prune / Retire");
+    expect(template).toContain("🟢 **Added**");
+    expect(template).toContain("🟡 **Modified**");
+    expect(template).toContain("🔴 **Deleted**");
+    expect(template).not.toContain("Touch / Modify");
+    expect(template).not.toContain("Prune / Retire");
     expect(template).toContain(
       "Agent Guardrails: Mechanical Details & File Layouts (Not Required for Human Review)",
     );

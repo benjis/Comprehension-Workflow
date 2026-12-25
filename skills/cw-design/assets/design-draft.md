@@ -31,7 +31,9 @@
 
 ### Core Rules
 
-- `[D1]` {{unconditional_system_law_that_must_never_be_violated}}
+| ID | Rule | Requirement |
+| --- | --- | --- |
+| `[D1]` | {{short_rule_name}} | {{unconditional_system_law_that_must_never_be_violated}} |
 
 ### Product Edge Cases
 
@@ -87,10 +89,12 @@
 
 ### Blast Radius
 
-- **Touch / Modify**
+- 🟢 **Added** *(omit if none)*
+  - {{new_file_or_module_to_create}}
+- 🟡 **Modified** *(omit if none)*
   - {{existing_repo_file_module_config_or_external_service_touched_or_called}}
-- **Prune / Retire** *(omit if none)*
-  - {{superseded_logic_dead_helper_or_redundant_branch_to_remove}}
+- 🔴 **Deleted** *(omit if none)*
+  - {{superseded_file_dead_helper_or_redundant_branch_to_remove}}
 
 > For a completely isolated greenfield module, replace the list with: `None — greenfield module with no edits to existing files.` (or in Chinese: `无 — 全新独立模块，不修改现有仓库文件。`)
 

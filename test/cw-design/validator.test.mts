@@ -221,9 +221,42 @@ describe("validateDraft (unit)", () => {
 
     const withTableRules = VALID_EN_DRAFT.replace(
       "- A depleted bucket must never allow a request before refill.",
-      "| Rule | Requirement |\n| --- | --- |\n| Depleted bucket | Reject with HTTP 429 |",
+      "| ID | Rule | Requirement |\n| --- | --- | --- |\n| `[D1]` | Depleted bucket | Reject with HTTP 429 |",
     );
     expect(validateDraft(withTableRules, "design.md").ok).toBe(true);
+
+    const withZhTableRules = VALID_ZH_DRAFT.replace(
+      "- 配额耗尽后在补充前绝不放行请求。",
+      "| 编号 | 规则 | 核心要求 |\n| --- | --- | --- |\n| `[D1]` | 配额耗尽拦截 | 配额耗尽后在补充前绝不放行请求。 |",
+    );
+    expect(validateDraft(withZhTableRules, "design.md").ok).toBe(true);
+  });
+
+  it("accepts emoji-grouped Blast Radius in full or partial subsets for EN and ZH drafts", () => {
+    const withFullEmojiBlast = VALID_EN_DRAFT.replace(
+      /- \*\*Touch \/ Modify\*\*[\s\S]*$/,
+      [
+        "- 🟢 **Added**",
+        "  - `src/rate-limiter.mts` — token bucket implementation.",
+        "- 🟡 **Modified**",
+        "  - `src/gateway/middleware.ts` — invokes quota check.",
+        "- 🔴 **Deleted**",
+        "  - `src/legacy-limiter.mts` — superseded limiter.",
+        "",
+      ].join("\n"),
+    );
+    expect(validateDraft(withFullEmojiBlast, "design.md")).toEqual({ ok: true, issues: [] });
+
+    const withPartialZhEmojiBlast = VALID_ZH_DRAFT.replace(
+      "无 — 全新独立模块，不修改现有仓库文件。",
+      [
+        "- 🟢 **新增**",
+        "  - `src/rate-limiter.mts` — 新增令牌桶实现。",
+        "- 🟡 **修改**",
+        "  - `src/gateway/middleware.ts` — 接入限流校验。",
+      ].join("\n"),
+    );
+    expect(validateDraft(withPartialZhEmojiBlast, "design.md")).toEqual({ ok: true, issues: [] });
   });
 
   it("accepts a declarative slice with no code block in Architecture & Data", () => {
@@ -339,6 +372,25 @@ describe("validate_draft.mjs (CLI acceptance)", () => {
     const dir = makeTempDir();
     const draftPath = path.join(dir, "design.md");
     fs.writeFileSync(draftPath, VALID_EN_DRAFT, "utf8");
+
+    const proc = spawnSync(process.execPath, [VALIDATE_SCRIPT, draftPath], {
+      encoding: "utf8",
+    });
+    expect(proc.status).toBe(0);
+    expect(proc.stdout.trim()).toBe(`[cw-design:validate] OK (${draftPath})`);
+  });
+
+  it("prints OK and exits 0 for a draft with 3-column table Core Rules and emoji-grouped Blast Radius", () => {
+    const dir = makeTempDir();
+    const draftPath = path.join(dir, "design.md");
+    const polishedDraft = VALID_ZH_DRAFT.replace(
+      "- 配额耗尽后在补充前绝不放行请求。",
+      "| 编号 | 规则 | 核心要求 |\n| --- | --- | --- |\n| `[D1]` | 配额耗尽拦截 | 配额耗尽后在补充前绝不放行请求。 |",
+    ).replace(
+      "无 — 全新独立模块，不修改现有仓库文件。",
+      "- 🟡 **修改**\n  - `src/gateway/middleware.ts` — 接入配额校验。\n- 🔴 **删除**\n  - `src/legacy-limiter.mts` — 移除旧限流器。",
+    );
+    fs.writeFileSync(draftPath, polishedDraft, "utf8");
 
     const proc = spawnSync(process.execPath, [VALIDATE_SCRIPT, draftPath], {
       encoding: "utf8",
