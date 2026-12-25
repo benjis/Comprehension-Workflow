@@ -87,7 +87,7 @@ Write `.cw/slices/<slice-id>/build-design.md` (produced by the clean-context Ver
    - `- **Source Commit**: \`<full 40-char git HEAD SHA>\``
 2. **`## Structural Delta` / `## 结构偏差`**:
    - Status-badged table + compact skeleton diff covering structural changes, autonomous micro-decisions, or justified Blast Radius exceptions, or `None — implementation matches Approved Design (revision N) with no structural delta.` / `无 — 实现与已批准设计（revision N）完全一致，无结构偏差。`
-3. **`## Verification & Coverage` / `## 验证与覆盖`** *(explicitly label as Dual-Track Audit / 双轨审计: Deterministic Graph Audit + Automated Test Evidence + Independent Verifier Semantic Review)*:
+3. **`## Verification & Coverage` / `## 验证与覆盖`** *(explicitly label as Triple Verification / 三重验证: Deterministic Graph Audit + Automated Test Evidence + Independent Verifier Semantic Review)*:
    - **Deterministic Graph Audit Block**: embed the exact Markdown output from `validate_build_trace.mjs --markdown` (3-row plain-language status summary table + separate compact tables for high-impact code, unlinked code, or build-delta adjustments when present).
    - **Optional Branch Coverage Summary**: if the repo already configures a coverage tool (e.g., `npm run test:coverage`), report real statement/branch/line coverage and uncovered branches for the changed files; otherwise write `Coverage: N/A (no coverage tool configured)` without installing new dependencies.
    - **Automated Test Evidence (Two Compact Tables, Gap-First)**: split rule and edge-case verification into two independent tables (columns: `状态 | 规则/边界 | 测试文件 | 对应测试场景` or `Status | Rule/Edge Case | Test File | Test Scenario`):

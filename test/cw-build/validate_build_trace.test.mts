@@ -275,7 +275,8 @@ describe("validateBuildTrace (unit)", () => {
       expect(markdown).toContain("未关联设计的代码");
       expect(markdown).toContain("实现期设计调整");
       expect(markdown).toContain("#### 重点审阅代码");
-      expect(markdown).toContain("| 符号与位置 | 影响范围 | 关联的设计与需求 |");
+      expect(markdown).toContain("| 符号与位置 | 影响范围 |");
+      expect(markdown).not.toContain("关联的设计与需求");
       expect(markdown).toContain("C1");
       expect(markdown).toContain("#### 未关联设计的代码");
       expect(markdown).toContain("C2");

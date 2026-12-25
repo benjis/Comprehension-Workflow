@@ -216,17 +216,11 @@ export function renderBuildTraceMarkdown(result: BuildTraceAuditSuccess): string
     lines.push("");
     lines.push("> 以下代码被多条设计规则共同依赖，改一处影响面最大，建议优先审阅。");
     lines.push("");
-    lines.push("| 符号与位置 | 影响范围 | 关联的设计与需求 |");
-    lines.push("| --- | --- | --- |");
+    lines.push("| 符号与位置 | 影响范围 |");
+    lines.push("| --- | --- |");
     for (const hotspot of result.audit.highFanInHotspots) {
-      const designList = hotspot.designIds.map((id) => `\`${id}\``).join(", ");
-      const requirementList = hotspot.requirementIds.map((id) => `\`${id}\``).join(", ");
       const scopeText = `${hotspot.designIds.length} 条设计 / ${hotspot.requirementIds.length} 项需求`;
-      let linkedText = designList;
-      if (requirementList.length > 0) {
-        linkedText = `${designList}；${requirementList}`;
-      }
-      lines.push(`| \`${hotspot.id}\` (\`${hotspot.anchor}\`) | ${scopeText} | ${linkedText} |`);
+      lines.push(`| \`${hotspot.id}\` (\`${hotspot.anchor}\`) | ${scopeText} |`);
     }
   }
 
