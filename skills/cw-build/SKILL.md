@@ -5,7 +5,7 @@ description: Standalone Comprehension Workflow Build skill. Implement an approve
 
 # `cw-build` — Standalone Build & Verification Skill
 
-Drive implementation and independent verification in natural language, backed by four zero-dependency Node.js gate scripts (`scripts/start_build.mjs`, `scripts/check_blast_radius.mjs`, `scripts/verify_build_design.mjs`, and `scripts/finish_build.mjs`). Respect the developer's current Git branch or worktree — never force branch creation or wrap `git commit`.
+Drive implementation and independent verification in natural language, backed by five zero-dependency Node.js gate scripts (`scripts/start_build.mjs`, `scripts/check_blast_radius.mjs`, `scripts/validate_build_trace.mjs`, `scripts/verify_build_design.mjs`, and `scripts/finish_build.mjs`). Respect the developer's current Git branch or worktree — never force branch creation or wrap `git commit`.
 
 ## 1. Entry Gate & Context
 
@@ -29,6 +29,7 @@ Drive implementation and independent verification in natural language, backed by
    - **Conditional PBT**: Default to clear example-based TDD. Add Property-Based Testing ONLY when `Core Rules` involve (a) math/billing invariants, (b) parse/serialize round-trips, or (c) state-machine transitions.
    - Implement the smallest clean change to make tests pass (GREEN), then refactor while keeping tests green.
    - **Code Comprehension Baseline**: Optimize for first-read clarity over cleverness or brevity. Prefer flat, explicit control flow, self-explanatory names, and simple duplication over premature abstraction. Write comments only for external *why* or *gotcha* context—never narrate what the code already says.
+   - **Zero Production Trace Comments**: Never write `// [R1]` or any traceability tag/decorator comments into production source code; all `Design → Code → Test` mappings live exclusively in `.cw/slices/<slice-id>/trace.json`.
 3. **Engineering Discipline**:
    - **Stop-on-Policy-Gap**: If implementation uncovers a missing business decision or policy gap in `design.md`, stop immediately and ask the human to decide. Never guess and hide the decision inside `Structural Delta`.
    - **Autonomous Micro-Decisions**: Only minor, local, reversible engineering details left open by `design.md` may be decided autonomously and briefly noted under `## Structural Delta`.
@@ -49,7 +50,7 @@ Use a strict **"1 Main (Builder) + 1 Fresh Read-Only Subagent (Independent Verif
 - **Cross-Model / External Override**: If `$CW_VERIFIER_CMD` is set, invoke it as an external headless CLI verifier.
 - **Fallback (Harness Without Subagents)**: If the host harness does not support subagents, Main must re-read `approved design.md` and `git diff <base_commit>..HEAD` fresh before writing `build-design.md`.
 
-Pass the Verifier ONLY: `approved design.md`, `git diff <base_commit>..HEAD`, the `check_blast_radius.mjs` JSON output, and the fresh test/lint/typecheck results.
+Pass the Verifier ONLY: `approved design.md`, the locked `.cw/slices/<slice-id>/trace.json`, `git diff <base_commit>..HEAD`, the `check_blast_radius.mjs` JSON output, and the fresh test/lint/typecheck results.
 
 The Verifier MUST verify every contract item from `design.md` and check five hard failure modes:
 1. **Contract Violation**: missing or broken requirement, edge case, or test coverage.
@@ -57,6 +58,16 @@ The Verifier MUST verify every contract item from `design.md` and check five har
 3. **Scope Creep & Silent Regression**: unjustified out-of-bounds edits, removed null/error guards, or downgraded error precision.
 4. **Single-Caller Ban**: diff introduces an interface, factory, base class, or speculative abstraction with only one caller (except isolating external I/O such as network, clock, or filesystem for testing).
 5. **`Prune / Retire` Verification**: every legacy path, dead helper, or compatibility shim promised in `design.md` under `Prune / Retire` was actually deleted.
+
+**Traceability Graph Completion & Deterministic Audit Gate (Dual-Track Audit / 双轨审计)**:
+- On PASS, the independent Verifier (including `$CW_VERIFIER_CMD`) MUST also complete the lower half of the trace graph based on the locked `.cw/slices/<slice-id>/trace.json`, adding `code` (`file#symbol`) and `test` (`file#testName`) nodes plus `implemented_by`, `verified_by`, and `exercised_by` edges.
+- If a legitimate `Structural Delta` occurred during implementation, the Verifier may append new `design` nodes marked `origin: "build-delta"`, but **must never** delete, add, or alter any `requirement` node.
+- **Atomic Temp-File Validation (No Persistent `design-trace.json`)**: Main writes the Verifier's completed trace JSON to a temporary file (e.g., `.cw/slices/<slice-id>/trace.build.tmp.json`) and validates it against the still-untouched locked `.cw/slices/<slice-id>/trace.json`:
+  ```sh
+  node "/path/to/cw-build/scripts/validate_build_trace.mjs" .cw/slices/<slice-id>/trace.build.tmp.json \
+    --design-trace .cw/slices/<slice-id>/trace.json --markdown
+  ```
+- Only after `validate_build_trace.mjs` exits `0` may Main atomically replace `.cw/slices/<slice-id>/trace.json` with the temporary file and remove the temporary file. On `exit 1` (e.g., acceptance coverage gap, edge-case coverage gap, or tampered requirement), keep the locked `trace.json` intact, delete the temporary file, and fix the gap before retrying.
 
 **Anti-Nitpick Calibration**:
 - Issue **FAIL** ONLY for concrete findings in the hard criteria above (contract violation, Test Cheating, Scope Creep / Silent Regression, Single-Caller Ban violation, or missed `Prune / Retire`).
@@ -76,9 +87,10 @@ Write `.cw/slices/<slice-id>/build-design.md` (produced by the clean-context Ver
    - `- **Source Commit**: \`<full 40-char git HEAD SHA>\``
 2. **`## Structural Delta` / `## 结构偏差`**:
    - Status-badged table + compact skeleton diff covering structural changes, autonomous micro-decisions, or justified Blast Radius exceptions, or `None — implementation matches Approved Design (revision N) with no structural delta.` / `无 — 实现与已批准设计（revision N）完全一致，无结构偏差。`
-3. **`## Verification & Coverage` / `## 验证与覆盖`**:
-   - **Optional Branch Coverage Summary** (at the top of the section): if the repo already configures a coverage tool, report branch coverage and uncovered branches for the changed files; otherwise write `Coverage: N/A (no coverage tool configured)` without installing new dependencies.
-   - **Grouped 1-to-1 Rule & Edge-Case Checklist (Gap-First, No Flat Big Tables)**: mirror the natural grouping of `design.md` (e.g., `### Core Rules` / `### 核心规则`, optional topical sub-groups when helpful, and `### Product Edge Cases` / `### 业务边界情况`):
+3. **`## Verification & Coverage` / `## 验证与覆盖`** *(explicitly label as Dual-Track Audit / 双轨审计: Deterministic Graph Audit + LLM Semantic Review)*:
+   - **Deterministic Graph Audit Block**: embed the exact Markdown output from `validate_build_trace.mjs --markdown` (showing Coverage Gaps, Unowned Code, High Fan-In Hotspots, and Build Delta Summary).
+   - **Optional Branch Coverage Summary**: if the repo already configures a coverage tool, report branch coverage and uncovered branches for the changed files; otherwise write `Coverage: N/A (no coverage tool configured)` without installing new dependencies.
+   - **LLM Semantic Review — Grouped 1-to-1 Rule & Edge-Case Checklist (Gap-First, No Flat Big Tables)**: mirror the natural grouping of `design.md` (e.g., `### Core Rules` / `### 核心规则`, optional topical sub-groups when helpful, and `### Product Edge Cases` / `### 业务边界情况`):
      - Format each contract item as `- ✅ **<concise contract summary>**` or `- ⚠️ **<concise contract summary> (Gap)**` (hoist any `⚠️` Gap items to the top with a clear reason).
      - List corresponding test cases as **indented nested sub-bullets grouped by test file** (one test case per line). **Never** join multiple test names onto one line with semicolons.
    - **Collapsed Machine Evidence Block**:

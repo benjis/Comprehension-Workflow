@@ -342,6 +342,9 @@ describe("cw-design standalone skill assets & package contract", () => {
     expect(skillMd).toContain("approve_design.mjs");
     expect(skillMd).toContain("Extracted Requirements (R1..Rn)");
     expect(skillMd).toContain("trace.json");
+    expect(skillMd).toMatch(/Anti-Escape Handoff Gate|防逃逸/);
+    expect(skillMd).toContain("skills/cw-build/SKILL.md");
+    expect(skillMd).toContain("/cw-build");
     expect(skillMd).not.toContain("Open Decisions");
     expect(skillMd).not.toContain("Reversible / Local Implementation Choices");
 

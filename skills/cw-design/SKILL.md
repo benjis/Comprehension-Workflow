@@ -112,4 +112,9 @@ node "/path/to/cw-design/scripts/approve_design.mjs" .cw/slices/<slice-id>/desig
 - `validate_design_trace.mjs` exits `0` with `{ ok: true, stats, warnings }` (listing any unlinked `design` nodes in `warnings` without blocking) or exits `1` with `{ ok: false, errors }` on schema, topology, or orphan-requirement violations.
 - `approve_design.mjs` automatically derives `project` and `slice_id` from the path, re-validates on-disk `design.md` and sibling `trace.json` (including `slice` ID match), computes SHA-256, and atomically writes `.cw/state.json`.
 - If revising an already-approved slice after explicit human approval of the edited draft, pass `--supersede` to bump `design.revision` while preserving downstream `cw-build` fields.
+- **Anti-Escape Handoff Gate (防逃逸交接门禁)**:
+  - **Never edit production or test code here**: Once `approve_design.mjs` locks `.cw/state.json`, `cw-design` ends immediately—never modify any source or test files directly.
+  - **Explicit handoff required**:
+    - If the developer only replied `Approved`: stop immediately and tell them `"Design is locked. Next step: run /cw-build (a fresh clean session is recommended)."` (or in Chinese: `"设计已锁定，下一步请执行 /cw-build（建议新开干净会话）。"`).
+    - If the developer also asked to start implementing in the same message: you **must** explicitly load and follow `skills/cw-build/SKILL.md` first—never skip the skill and code directly.
 - *Gentle passive preference hook*: Do not interrupt normal handoffs; only if the developer gave an explicit reusable style/structure correction during this review, add one brief line at the end asking whether to remember it via `cw-prefs`.

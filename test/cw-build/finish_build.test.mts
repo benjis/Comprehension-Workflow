@@ -265,8 +265,14 @@ describe("cw-build standalone skill assets & zero-dependency scripts", () => {
     expect(skillMd).toContain("Grouped 1-to-1 Rule & Edge-Case Checklist");
     expect(skillMd).toContain("Machine-Verified Evidence (Not Required for Human Review)");
     expect(skillMd).toContain("start_build.mjs");
+    expect(skillMd).toContain("validate_build_trace.mjs");
     expect(skillMd).toContain("verify_build_design.mjs");
     expect(skillMd).toContain("finish_build.mjs");
+    expect(skillMd).toContain("trace.build.tmp.json");
+    expect(skillMd).toContain("--design-trace");
+    expect(skillMd).toContain("build-delta");
+    expect(skillMd).toMatch(/Dual-Track Audit|双轨审计/);
+    expect(skillMd).toMatch(/\[R1\]/);
     expect(skillMd).toMatch(/Acceptance Tests/i);
     expect(skillMd).toMatch(/Unit Tests/i);
     expect(skillMd).toMatch(/git diff/i);
@@ -280,6 +286,7 @@ describe("cw-build standalone skill assets & zero-dependency scripts", () => {
       "state.mjs",
       "start_build.mjs",
       "check_blast_radius.mjs",
+      "validate_build_trace.mjs",
       "verify_build_design.mjs",
       "finish_build.mjs",
     ]) {
