@@ -270,12 +270,16 @@ describe("validateBuildTrace (unit)", () => {
       ]);
 
       const markdown = renderBuildTraceMarkdown(result);
-      expect(markdown).toContain("Coverage Gaps");
-      expect(markdown).toContain("Unowned Code");
-      expect(markdown).toContain("C2");
-      expect(markdown).toContain("High Fan-In Hotspots");
+      expect(markdown).toContain("| 检查项 | 状态 | 说明 |");
+      expect(markdown).toContain("测试覆盖缺口");
+      expect(markdown).toContain("未关联设计的代码");
+      expect(markdown).toContain("实现期设计调整");
+      expect(markdown).toContain("#### 重点审阅代码");
+      expect(markdown).toContain("| 符号与位置 | 影响范围 | 关联的设计与需求 |");
       expect(markdown).toContain("C1");
-      expect(markdown).toContain("Build Delta Summary");
+      expect(markdown).toContain("#### 未关联设计的代码");
+      expect(markdown).toContain("C2");
+      expect(markdown).toContain("#### 实现期设计调整");
       expect(markdown).toContain("D2");
     }
   });
@@ -375,10 +379,10 @@ describe("validate_build_trace.mjs (CLI acceptance)", () => {
       { encoding: "utf8" },
     );
     expect(mdProc.status).toBe(0);
-    expect(mdProc.stdout).toContain("Coverage Gaps");
-    expect(mdProc.stdout).toContain("Unowned Code");
-    expect(mdProc.stdout).toContain("High Fan-In Hotspots");
-    expect(mdProc.stdout).toContain("Build Delta Summary");
+    expect(mdProc.stdout).toContain("| 检查项 | 状态 | 说明 |");
+    expect(mdProc.stdout).toContain("测试覆盖缺口");
+    expect(mdProc.stdout).toContain("未关联设计的代码");
+    expect(mdProc.stdout).toContain("实现期设计调整");
   });
 
   it("exits 1 with structured JSON errors on hard gate failure or missing CLI argument", () => {

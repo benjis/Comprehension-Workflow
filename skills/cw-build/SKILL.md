@@ -87,17 +87,19 @@ Write `.cw/slices/<slice-id>/build-design.md` (produced by the clean-context Ver
    - `- **Source Commit**: \`<full 40-char git HEAD SHA>\``
 2. **`## Structural Delta` / `## 结构偏差`**:
    - Status-badged table + compact skeleton diff covering structural changes, autonomous micro-decisions, or justified Blast Radius exceptions, or `None — implementation matches Approved Design (revision N) with no structural delta.` / `无 — 实现与已批准设计（revision N）完全一致，无结构偏差。`
-3. **`## Verification & Coverage` / `## 验证与覆盖`** *(explicitly label as Dual-Track Audit / 双轨审计: Deterministic Graph Audit + LLM Semantic Review)*:
-   - **Deterministic Graph Audit Block**: embed the exact Markdown output from `validate_build_trace.mjs --markdown` (showing Coverage Gaps, Unowned Code, High Fan-In Hotspots, and Build Delta Summary).
-   - **Optional Branch Coverage Summary**: if the repo already configures a coverage tool, report branch coverage and uncovered branches for the changed files; otherwise write `Coverage: N/A (no coverage tool configured)` without installing new dependencies.
-   - **LLM Semantic Review — Grouped 1-to-1 Rule & Edge-Case Checklist (Gap-First, No Flat Big Tables)**: mirror the natural grouping of `design.md` (e.g., `### Core Rules` / `### 核心规则`, optional topical sub-groups when helpful, and `### Product Edge Cases` / `### 业务边界情况`):
-     - Format each contract item as `- ✅ **<concise contract summary>**` or `- ⚠️ **<concise contract summary> (Gap)**` (hoist any `⚠️` Gap items to the top with a clear reason).
-     - List corresponding test cases as **indented nested sub-bullets grouped by test file** (one test case per line). **Never** join multiple test names onto one line with semicolons.
+3. **`## Verification & Coverage` / `## 验证与覆盖`** *(explicitly label as Dual-Track Audit / 双轨审计: Deterministic Graph Audit + Automated Test Evidence + Independent Verifier Semantic Review)*:
+   - **Deterministic Graph Audit Block**: embed the exact Markdown output from `validate_build_trace.mjs --markdown` (3-row plain-language status summary table + separate compact tables for high-impact code, unlinked code, or build-delta adjustments when present).
+   - **Optional Branch Coverage Summary**: if the repo already configures a coverage tool (e.g., `npm run test:coverage`), report real statement/branch/line coverage and uncovered branches for the changed files; otherwise write `Coverage: N/A (no coverage tool configured)` without installing new dependencies.
+   - **Automated Test Evidence (Two Compact Tables, Gap-First)**: split rule and edge-case verification into two independent tables (columns: `状态 | 规则/边界 | 测试文件 | 对应测试场景` or `Status | Rule/Edge Case | Test File | Test Scenario`):
+     1. **`### 核心规则验证（自动化测试证据）`** / **`### Core Rules Verification (Automated Test Evidence)`** (`[D1]..[Dn]`)
+     2. **`### 边界情况验证（自动化测试证据）`** / **`### Edge Cases Verification (Automated Test Evidence)`** (`[EC1]..[ECn]`)
+     - Hoist any `⚠️` Gap rows to the top of their table. Summarize the test scenario in concise plain language inside the table; keep verbatim full test case names inside the collapsed `Machine-Verified Evidence` block below.
+   - **`### 独立 Verifier 语义复核` / `### Independent Verifier Semantic Review`**: 1–2 concise `- ✅` / `- ⚠️` bullets covering semantic-only checks that deterministic scripts cannot prove (e.g., no test cheating/excessive mocking, no hidden contract violation, zero production trace comments).
    - **Collapsed Machine Evidence Block**:
      ```markdown
      <details>
      <summary>Machine-Verified Evidence (Not Required for Human Review)</summary>
-     - Commands executed, pass counts, test files, and case names.
+     - Commands executed, pass counts, coverage output, test files, and verbatim case names.
      </details>
      ```
 4. **`## Delivered Files` / `## 交付文件`** *(mandatory right after `Verification & Coverage` / `验证与覆盖`; do NOT add an execution trace — code walkthrough belongs to `cw-walkthrough`)*:

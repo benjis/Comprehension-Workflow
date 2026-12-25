@@ -262,7 +262,10 @@ describe("cw-build standalone skill assets & zero-dependency scripts", () => {
     expect(skillMd).toContain("## Verification & Coverage` / `## 验证与覆盖");
     expect(skillMd).toContain("## Delivered Files` / `## 交付文件");
     expect(skillMd).toContain("Branch Coverage");
-    expect(skillMd).toContain("Grouped 1-to-1 Rule & Edge-Case Checklist");
+    expect(skillMd).toContain("Automated Test Evidence");
+    expect(skillMd).toContain("核心规则验证（自动化测试证据）");
+    expect(skillMd).toContain("边界情况验证（自动化测试证据）");
+    expect(skillMd).toContain("独立 Verifier 语义复核");
     expect(skillMd).toContain("Machine-Verified Evidence (Not Required for Human Review)");
     expect(skillMd).toContain("start_build.mjs");
     expect(skillMd).toContain("validate_build_trace.mjs");

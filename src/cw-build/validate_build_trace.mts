@@ -178,48 +178,80 @@ export function validateBuildTrace(
 export function renderBuildTraceMarkdown(result: BuildTraceAuditSuccess): string {
   const lines: string[] = [];
   lines.push("### 确定性图审计（Deterministic Graph Audit）");
+  lines.push("");
+  lines.push("| 检查项 | 状态 | 说明 |");
+  lines.push("| --- | --- | --- |");
 
   const acceptanceGapCount = result.audit.acceptanceGaps.length;
   const edgeCaseGapCount = result.audit.edgeCaseGaps.length;
   if (acceptanceGapCount === 0 && edgeCaseGapCount === 0) {
-    lines.push("- **Coverage Gaps**: None (0 acceptance gaps, 0 edge-case gaps)");
+    lines.push("| 测试覆盖缺口 | ✅ 全部覆盖 | 0 个需求缺验收测试，0 个边界缺测试 |");
   } else {
     lines.push(
-      `- **Coverage Gaps**: ${acceptanceGapCount} acceptance gap(s), ${edgeCaseGapCount} edge-case gap(s)`,
+      `| 测试覆盖缺口 | ❌ 有缺口 | ${acceptanceGapCount} 个需求缺验收测试，${edgeCaseGapCount} 个边界缺测试 |`,
     );
   }
 
-  if (result.audit.unownedCode.length === 0) {
-    lines.push("- **Unowned Code (Warning)**: None");
+  const unownedCount = result.audit.unownedCode.length;
+  if (unownedCount === 0) {
+    lines.push("| 未关联设计的代码 | ✅ 无 | 所有新增/修改代码均已关联设计规则 |");
   } else {
-    const formattedUnowned: string[] = [];
-    for (const item of result.audit.unownedCode) {
-      formattedUnowned.push(`\`${item.id}\` (\`${item.anchor}\`)`);
-    }
-    lines.push(`- **Unowned Code (Warning)**: ${formattedUnowned.join(", ")}`);
+    lines.push(
+      `| 未关联设计的代码 | ⚠️ 发现 ${unownedCount} 处 | 请确认是否存在超出设计范围的改动（详见下表） |`,
+    );
   }
 
-  if (result.audit.highFanInHotspots.length === 0) {
-    lines.push("- **High Fan-In Hotspots (Priority)**: None");
+  const deltaCount = result.audit.buildDeltas.length;
+  if (deltaCount === 0) {
+    lines.push("| 实现期设计调整 | ✅ 无 | 未在实现期新增设计微调 |");
   } else {
-    const formattedHotspots: string[] = [];
+    lines.push(
+      `| 实现期设计调整 | ℹ️ 发现 ${deltaCount} 处 | 实现期新增 ${deltaCount} 处设计微调（详见下表） |`,
+    );
+  }
+
+  if (result.audit.highFanInHotspots.length > 0) {
+    lines.push("");
+    lines.push("#### 重点审阅代码");
+    lines.push("");
+    lines.push("> 以下代码被多条设计规则共同依赖，改一处影响面最大，建议优先审阅。");
+    lines.push("");
+    lines.push("| 符号与位置 | 影响范围 | 关联的设计与需求 |");
+    lines.push("| --- | --- | --- |");
     for (const hotspot of result.audit.highFanInHotspots) {
       const designList = hotspot.designIds.map((id) => `\`${id}\``).join(", ");
       const requirementList = hotspot.requirementIds.map((id) => `\`${id}\``).join(", ");
-      const hotspotText = `\`${hotspot.id}\` (\`${hotspot.anchor}\`) — ${hotspot.designIds.length} designs (${designList}), ${hotspot.requirementIds.length} requirements (${requirementList})`;
-      formattedHotspots.push(hotspotText);
+      const scopeText = `${hotspot.designIds.length} 条设计 / ${hotspot.requirementIds.length} 项需求`;
+      let linkedText = designList;
+      if (requirementList.length > 0) {
+        linkedText = `${designList}；${requirementList}`;
+      }
+      lines.push(`| \`${hotspot.id}\` (\`${hotspot.anchor}\`) | ${scopeText} | ${linkedText} |`);
     }
-    lines.push(`- **High Fan-In Hotspots (Priority)**: ${formattedHotspots.join("; ")}`);
   }
 
-  if (result.audit.buildDeltas.length === 0) {
-    lines.push("- **Build Delta Summary**: None");
-  } else {
-    const formattedDeltas: string[] = [];
-    for (const delta of result.audit.buildDeltas) {
-      formattedDeltas.push(`\`${delta.id}\` (\`${delta.kind}\`): ${delta.summary}`);
+  if (result.audit.unownedCode.length > 0) {
+    lines.push("");
+    lines.push("#### 未关联设计的代码");
+    lines.push("");
+    lines.push("> 以下代码没有任何设计规则指向，请确认是否属于范围蔓延或遗漏映射。");
+    lines.push("");
+    lines.push("| 符号与位置 | 说明 |");
+    lines.push("| --- | --- |");
+    for (const item of result.audit.unownedCode) {
+      lines.push(`| \`${item.id}\` (\`${item.anchor}\`) | 未关联任何设计规则 |`);
     }
-    lines.push(`- **Build Delta Summary**: ${formattedDeltas.join("; ")}`);
+  }
+
+  if (result.audit.buildDeltas.length > 0) {
+    lines.push("");
+    lines.push("#### 实现期设计调整");
+    lines.push("");
+    lines.push("| 节点 | 类型 | 调整说明 |");
+    lines.push("| --- | --- | --- |");
+    for (const delta of result.audit.buildDeltas) {
+      lines.push(`| \`${delta.id}\` | \`${delta.kind}\` | ${delta.summary} |`);
+    }
   }
 
   return lines.join("\n");
