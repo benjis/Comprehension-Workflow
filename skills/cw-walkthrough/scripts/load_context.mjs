@@ -4,7 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
-import { buildTraceOverview } from "./trace_overview.mjs";
+import { buildTraceGuide } from "./trace_overview.mjs";
 const SLICE_ID_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const STRIPPED_GIT_ENV = [
     "GIT_DIR",
@@ -28,7 +28,7 @@ export function loadWalkthroughContext(options = {}) {
     const buildDesignRel = build.build_design_path;
     assertSliceArtifactSafe(projectRoot, sliceId, "design.md");
     assertSliceArtifactSafe(projectRoot, sliceId, path.basename(buildDesignRel), buildDesignRel);
-    const traceResult = loadOptionalTraceOverview(projectRoot, sliceId);
+    const traceResult = loadOptionalTraceGuide(projectRoot, sliceId);
     const git = readGitInfo(projectRoot);
     return {
         slice_id: sliceId,
@@ -43,10 +43,10 @@ export function loadWalkthroughContext(options = {}) {
         test_commands: Array.isArray(build.test_commands) ? build.test_commands : [],
         trace_path: traceResult.trace_path,
         trace_warning: traceResult.trace_warning,
-        trace_overview: traceResult.trace_overview,
+        trace_guide: traceResult.trace_guide,
     };
 }
-function loadOptionalTraceOverview(projectRoot, sliceId) {
+function loadOptionalTraceGuide(projectRoot, sliceId) {
     const relativeTracePath = `.cw/slices/${sliceId}/trace.json`;
     const absoluteTracePath = path.join(projectRoot, relativeTracePath);
     let hasTraceEntry = false;
@@ -61,7 +61,7 @@ function loadOptionalTraceOverview(projectRoot, sliceId) {
         return {
             trace_path: null,
             trace_warning: null,
-            trace_overview: null,
+            trace_guide: null,
         };
     }
     assertSliceArtifactSafe(projectRoot, sliceId, "trace.json");
@@ -77,22 +77,22 @@ function loadOptionalTraceOverview(projectRoot, sliceId) {
         }
         return {
             trace_path: relativeTracePath,
-            trace_warning: `Skipped Traceability Overview: trace.json is malformed JSON (${detail}).`,
-            trace_overview: null,
+            trace_warning: `Skipped Trace Guide: trace.json is malformed JSON (${detail}).`,
+            trace_guide: null,
         };
     }
-    const overviewOutcome = buildTraceOverview(parsedTrace);
-    if (overviewOutcome.ok === false) {
+    const guideOutcome = buildTraceGuide(parsedTrace);
+    if (guideOutcome.ok === false) {
         return {
             trace_path: relativeTracePath,
-            trace_warning: overviewOutcome.warning,
-            trace_overview: null,
+            trace_warning: guideOutcome.warning,
+            trace_guide: null,
         };
     }
     return {
         trace_path: relativeTracePath,
         trace_warning: null,
-        trace_overview: overviewOutcome.overview,
+        trace_guide: guideOutcome.guide,
     };
 }
 function resolveTarget(targetPath) {

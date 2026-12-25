@@ -1,39 +1,51 @@
 const SUPPORTED_SCHEMA_VERSION = 1;
 const HIGH_FAN_IN_THRESHOLD = 2;
-const MAX_MERMAID_SUMMARY_LENGTH = 60;
-const EMPTY_CELL_TEXT = "—";
+const ACCEPTANCE_TEST_KIND = "acceptance";
 const VALID_NODE_TYPES = new Set(["requirement", "design", "code", "test"]);
 const REQUIREMENT_TO_DESIGN_RELATIONS = new Set([
     "realized_by",
     "bounded_by",
     "constrained_by",
 ]);
-const TEST_EDGE_RELATIONS = new Set(["verified_by", "exercised_by"]);
-const MERMAID_RESERVED_IDS = new Set([
-    "end",
-    "class",
-    "click",
-    "style",
-    "subgraph",
-    "graph",
-    "flowchart",
-]);
-export function buildTraceOverview(input) {
+export function buildTraceGuide(input) {
     const parsedOutcome = parseTraceDocument(input);
     if (parsedOutcome.ok === false) {
         return parsedOutcome;
     }
     const document = parsedOutcome.document;
-    const codeAnalysis = analyzeCodeLinks(document.nodes, document.edges);
-    const mermaid = renderMermaidGraph(document.nodes, document.edges, codeAnalysis.hotspotIds);
-    const indexMarkdown = renderIndexMarkdown(document.nodes, document.edges, codeAnalysis.hotspotIds, codeAnalysis.unownedCodeNodes);
+    const graphIndex = buildGraphIndex(document.nodes, document.edges);
+    const codeNodesByAnchor = groupCodeNodesByAnchor(document.nodes);
+    const readingOrder = [];
+    const symbolContext = {};
+    for (const [anchor, codeNodes] of codeNodesByAnchor.entries()) {
+        const designIdSet = collectLinkedDesignIds(codeNodes, graphIndex.codeToDesignIds);
+        const designIds = sortTraceIds(designIdSet);
+        const requirementIdSet = collectLinkedRequirementIds(designIds, graphIndex.designToRequirementIds);
+        const requirementIds = sortTraceIds(requirementIdSet);
+        const testIdSet = collectCoveringTestIds(codeNodes, designIds, requirementIds, graphIndex.sourceToTestIds);
+        const isHotspot = designIds.length >= HIGH_FAN_IN_THRESHOLD || requirementIds.length >= HIGH_FAN_IN_THRESHOLD;
+        readingOrder.push({
+            anchor,
+            is_hotspot: isHotspot,
+            design_count: designIds.length,
+            requirement_count: requirementIds.length,
+        });
+        const requirements = buildRequirementSummaries(requirementIds, graphIndex.nodeById);
+        const designs = buildDesignSummaries(designIds, graphIndex.nodeById);
+        const tests = buildTestItems(testIdSet, graphIndex.nodeById);
+        symbolContext[anchor] = {
+            requirements,
+            designs,
+            tests,
+            is_hotspot: isHotspot,
+        };
+    }
+    sortReadingOrder(readingOrder);
     return {
         ok: true,
-        overview: {
-            mermaid,
-            index_markdown: indexMarkdown,
-            hotspots: codeAnalysis.hotspots,
-            symbol_tags: codeAnalysis.symbolTags,
+        guide: {
+            reading_order: readingOrder,
+            symbol_context: symbolContext,
         },
     };
 }
@@ -41,20 +53,20 @@ function parseTraceDocument(input) {
     if (typeof input !== "object" || input === null || Array.isArray(input)) {
         return {
             ok: false,
-            warning: "Skipped Traceability Overview: trace.json root must be a JSON object.",
+            warning: "Skipped Trace Guide: trace.json root must be a JSON object.",
         };
     }
     const record = input;
     if (record.schemaVersion !== SUPPORTED_SCHEMA_VERSION) {
         return {
             ok: false,
-            warning: "Skipped Traceability Overview: trace.json has unsupported schemaVersion (expected 1).",
+            warning: "Skipped Trace Guide: trace.json has unsupported schemaVersion (expected 1).",
         };
     }
     if (Array.isArray(record.nodes) === false || Array.isArray(record.edges) === false) {
         return {
             ok: false,
-            warning: "Skipped Traceability Overview: trace.json must include nodes and edges arrays.",
+            warning: "Skipped Trace Guide: trace.json must include nodes and edges arrays.",
         };
     }
     const parsedNodes = [];
@@ -153,10 +165,14 @@ function parseSingleEdge(rawEdge) {
         relation: record.relation.trim(),
     };
 }
-function analyzeCodeLinks(nodes, edges) {
-    const nodeById = buildNodeLookupMap(nodes);
-    const designToRequirements = new Map();
-    const codeToDesigns = new Map();
+function buildGraphIndex(nodes, edges) {
+    const nodeById = new Map();
+    for (const node of nodes) {
+        nodeById.set(node.id, node);
+    }
+    const designToRequirementIds = new Map();
+    const codeToDesignIds = new Map();
+    const sourceToTestIds = new Map();
     for (const edge of edges) {
         const fromNode = nodeById.get(edge.from);
         const toNode = nodeById.get(edge.to);
@@ -167,222 +183,171 @@ function analyzeCodeLinks(nodes, edges) {
             toNode.type === "design" &&
             REQUIREMENT_TO_DESIGN_RELATIONS.has(edge.relation) === true;
         if (isRequirementToDesign === true) {
-            addToSetMap(designToRequirements, toNode.id, fromNode.id);
+            addToSetMap(designToRequirementIds, toNode.id, fromNode.id);
         }
         const isDesignToCode = fromNode.type === "design" && toNode.type === "code" && edge.relation === "implemented_by";
         if (isDesignToCode === true) {
-            addToSetMap(codeToDesigns, toNode.id, fromNode.id);
+            addToSetMap(codeToDesignIds, toNode.id, fromNode.id);
+        }
+        const isCodeToTest = fromNode.type === "code" && toNode.type === "test" && edge.relation === "exercised_by";
+        const isSpecToTest = (fromNode.type === "design" || fromNode.type === "requirement") &&
+            toNode.type === "test" &&
+            edge.relation === "verified_by";
+        if (isCodeToTest === true || isSpecToTest === true) {
+            addToSetMap(sourceToTestIds, fromNode.id, toNode.id);
         }
     }
-    const hotspots = [];
-    const hotspotIds = new Set();
-    const symbolTags = {};
-    const unownedCodeNodes = [];
+    return {
+        nodeById,
+        designToRequirementIds,
+        codeToDesignIds,
+        sourceToTestIds,
+    };
+}
+function groupCodeNodesByAnchor(nodes) {
+    const grouped = new Map();
     for (const node of nodes) {
         if (node.type !== "code") {
             continue;
         }
-        const incomingDesignSet = codeToDesigns.get(node.id);
-        const designIds = sortTraceIds(incomingDesignSet);
-        if (designIds.length === 0) {
-            unownedCodeNodes.push(node);
-        }
-        const transitiveRequirementSet = new Set();
-        for (const designId of designIds) {
-            const linkedReqs = designToRequirements.get(designId);
-            if (linkedReqs !== undefined) {
-                for (const reqId of linkedReqs) {
-                    transitiveRequirementSet.add(reqId);
-                }
-            }
-        }
-        const requirementIds = sortTraceIds(transitiveRequirementSet);
-        const isHotspot = designIds.length >= HIGH_FAN_IN_THRESHOLD || requirementIds.length >= HIGH_FAN_IN_THRESHOLD;
-        if (isHotspot === true) {
-            hotspotIds.add(node.id);
-            hotspots.push({
-                id: node.id,
-                anchor: node.anchor,
-                design_ids: designIds,
-                requirement_ids: requirementIds,
-            });
-        }
-        if (node.anchor !== "") {
-            const combinedTags = [];
-            for (const reqId of requirementIds) {
-                combinedTags.push(reqId);
-            }
-            for (const designId of designIds) {
-                combinedTags.push(designId);
-            }
-            symbolTags[node.anchor] = {
-                tags: combinedTags,
-                is_hotspot: isHotspot,
-            };
-        }
-    }
-    return {
-        hotspots,
-        hotspotIds,
-        symbolTags,
-        unownedCodeNodes,
-    };
-}
-function renderMermaidGraph(nodes, edges, hotspotIds) {
-    const nodeById = buildNodeLookupMap(nodes);
-    const mermaidIdMap = buildMermaidIdMap(nodes);
-    const declaredNodeIds = new Set();
-    const lines = ["flowchart LR"];
-    for (const edge of edges) {
-        const fromNode = nodeById.get(edge.from);
-        const toNode = nodeById.get(edge.to);
-        if (fromNode === undefined || toNode === undefined) {
+        if (node.anchor === "") {
             continue;
         }
-        const fromToken = formatMermaidNodeRef(fromNode, mermaidIdMap, declaredNodeIds, hotspotIds);
-        const toToken = formatMermaidNodeRef(toNode, mermaidIdMap, declaredNodeIds, hotspotIds);
-        const arrow = formatMermaidArrow(edge.relation);
-        lines.push(`  ${fromToken} ${arrow} ${toToken}`);
-    }
-    for (const node of nodes) {
-        if (declaredNodeIds.has(node.id) === true) {
-            continue;
-        }
-        const standaloneToken = formatMermaidNodeRef(node, mermaidIdMap, declaredNodeIds, hotspotIds);
-        lines.push(`  ${standaloneToken}`);
-    }
-    return lines.join("\n");
-}
-function renderIndexMarkdown(nodes, edges, hotspotIds, unownedCodeNodes) {
-    const nodeById = buildNodeLookupMap(nodes);
-    const outgoingEdges = buildOutgoingEdgeMap(edges);
-    const linkedDesignIds = new Set();
-    const rows = ["| Requirement | Design | Code | Test |", "| --- | --- | --- | --- |"];
-    for (const node of nodes) {
-        if (node.type !== "requirement") {
-            continue;
-        }
-        const designIds = [];
-        const designIdSet = new Set();
-        const codeIds = [];
-        const codeIdSet = new Set();
-        const testIds = [];
-        const testIdSet = new Set();
-        const reqEdges = outgoingEdges.get(node.id) ?? [];
-        for (const edge of reqEdges) {
-            const targetNode = nodeById.get(edge.to);
-            if (targetNode === undefined) {
-                continue;
-            }
-            if (targetNode.type === "design" &&
-                REQUIREMENT_TO_DESIGN_RELATIONS.has(edge.relation) === true) {
-                linkedDesignIds.add(targetNode.id);
-                if (designIdSet.has(targetNode.id) === false) {
-                    designIdSet.add(targetNode.id);
-                    designIds.push(targetNode.id);
-                }
-            }
-            if (targetNode.type === "test" && edge.relation === "verified_by") {
-                if (testIdSet.has(targetNode.id) === false) {
-                    testIdSet.add(targetNode.id);
-                    testIds.push(targetNode.id);
-                }
-            }
-        }
-        for (const designId of designIds) {
-            const designEdges = outgoingEdges.get(designId) ?? [];
-            for (const edge of designEdges) {
-                const targetNode = nodeById.get(edge.to);
-                if (targetNode === undefined) {
-                    continue;
-                }
-                if (targetNode.type === "code" && edge.relation === "implemented_by") {
-                    if (codeIdSet.has(targetNode.id) === false) {
-                        codeIdSet.add(targetNode.id);
-                        codeIds.push(targetNode.id);
-                    }
-                }
-                if (targetNode.type === "test" && edge.relation === "verified_by") {
-                    if (testIdSet.has(targetNode.id) === false) {
-                        testIdSet.add(targetNode.id);
-                        testIds.push(targetNode.id);
-                    }
-                }
-            }
-        }
-        for (const codeId of codeIds) {
-            const codeEdges = outgoingEdges.get(codeId) ?? [];
-            for (const edge of codeEdges) {
-                const targetNode = nodeById.get(edge.to);
-                if (targetNode === undefined) {
-                    continue;
-                }
-                if (targetNode.type === "test" && edge.relation === "exercised_by") {
-                    if (testIdSet.has(targetNode.id) === false) {
-                        testIdSet.add(targetNode.id);
-                        testIds.push(targetNode.id);
-                    }
-                }
-            }
-        }
-        const reqCell = `\`${node.id}\` ${escapeMarkdownCell(node.summary)}`;
-        const designCell = formatDesignCell(designIds, nodeById);
-        const codeCell = formatCodeCell(codeIds, nodeById, hotspotIds);
-        const testCell = formatTestCell(testIds);
-        rows.push(`| ${reqCell} | ${designCell} | ${codeCell} | ${testCell} |`);
-    }
-    const unlinkedDesignIds = [];
-    for (const node of nodes) {
-        if (node.type === "design" && linkedDesignIds.has(node.id) === false) {
-            unlinkedDesignIds.push(node.id);
-        }
-    }
-    const unownedCodeIds = [];
-    for (const codeNode of unownedCodeNodes) {
-        unownedCodeIds.push(codeNode.id);
-    }
-    if (unlinkedDesignIds.length > 0 || unownedCodeIds.length > 0) {
-        const extraTestIds = [];
-        const extraTestSet = new Set();
-        const unlinkedSources = [...unlinkedDesignIds, ...unownedCodeIds];
-        for (const sourceId of unlinkedSources) {
-            const sourceEdges = outgoingEdges.get(sourceId) ?? [];
-            for (const edge of sourceEdges) {
-                const targetNode = nodeById.get(edge.to);
-                if (targetNode !== undefined && targetNode.type === "test") {
-                    if (extraTestSet.has(targetNode.id) === false) {
-                        extraTestSet.add(targetNode.id);
-                        extraTestIds.push(targetNode.id);
-                    }
-                }
-            }
-        }
-        const designCell = formatDesignCell(unlinkedDesignIds, nodeById);
-        const codeCell = formatCodeCell(unownedCodeIds, nodeById, hotspotIds);
-        const testCell = formatTestCell(extraTestIds);
-        rows.push(`| Unlinked / Unowned | ${designCell} | ${codeCell} | ${testCell} |`);
-    }
-    return rows.join("\n");
-}
-function buildNodeLookupMap(nodes) {
-    const lookup = new Map();
-    for (const node of nodes) {
-        lookup.set(node.id, node);
-    }
-    return lookup;
-}
-function buildOutgoingEdgeMap(edges) {
-    const outgoing = new Map();
-    for (const edge of edges) {
-        const existing = outgoing.get(edge.from);
+        const existing = grouped.get(node.anchor);
         if (existing === undefined) {
-            outgoing.set(edge.from, [edge]);
+            grouped.set(node.anchor, [node]);
         }
         else {
-            existing.push(edge);
+            existing.push(node);
         }
     }
-    return outgoing;
+    return grouped;
+}
+function collectLinkedDesignIds(codeNodes, codeToDesignIds) {
+    const designIdSet = new Set();
+    for (const codeNode of codeNodes) {
+        const incomingDesigns = codeToDesignIds.get(codeNode.id);
+        if (incomingDesigns !== undefined) {
+            for (const designId of incomingDesigns) {
+                designIdSet.add(designId);
+            }
+        }
+    }
+    return designIdSet;
+}
+function collectLinkedRequirementIds(designIds, designToRequirementIds) {
+    const requirementIdSet = new Set();
+    for (const designId of designIds) {
+        const linkedRequirements = designToRequirementIds.get(designId);
+        if (linkedRequirements !== undefined) {
+            for (const requirementId of linkedRequirements) {
+                requirementIdSet.add(requirementId);
+            }
+        }
+    }
+    return requirementIdSet;
+}
+function collectCoveringTestIds(codeNodes, designIds, requirementIds, sourceToTestIds) {
+    const testIdSet = new Set();
+    for (const codeNode of codeNodes) {
+        addAllFromMap(sourceToTestIds, codeNode.id, testIdSet);
+    }
+    for (const designId of designIds) {
+        addAllFromMap(sourceToTestIds, designId, testIdSet);
+    }
+    for (const requirementId of requirementIds) {
+        addAllFromMap(sourceToTestIds, requirementId, testIdSet);
+    }
+    return testIdSet;
+}
+function buildRequirementSummaries(requirementIds, nodeById) {
+    const summaries = [];
+    const seenSummaries = new Set();
+    for (const requirementId of requirementIds) {
+        const requirementNode = nodeById.get(requirementId);
+        if (requirementNode === undefined) {
+            continue;
+        }
+        let summaryText = requirementNode.summary;
+        if (summaryText === "") {
+            summaryText = requirementNode.id;
+        }
+        if (seenSummaries.has(summaryText) === false) {
+            seenSummaries.add(summaryText);
+            summaries.push(summaryText);
+        }
+    }
+    return summaries;
+}
+function buildDesignSummaries(designIds, nodeById) {
+    const designs = [];
+    for (const designId of designIds) {
+        const designNode = nodeById.get(designId);
+        if (designNode === undefined) {
+            continue;
+        }
+        let summaryText = designNode.summary;
+        if (summaryText === "") {
+            summaryText = designNode.id;
+        }
+        designs.push({
+            kind: designNode.kind,
+            origin: designNode.origin,
+            summary: summaryText,
+        });
+    }
+    return designs;
+}
+function buildTestItems(testIdSet, nodeById) {
+    const items = [];
+    const seenTestKeys = new Set();
+    for (const testId of testIdSet) {
+        const testNode = nodeById.get(testId);
+        if (testNode === undefined) {
+            continue;
+        }
+        if (testNode.anchor === "") {
+            continue;
+        }
+        const testKey = `${testNode.kind}:${testNode.anchor}`;
+        if (seenTestKeys.has(testKey) === true) {
+            continue;
+        }
+        seenTestKeys.add(testKey);
+        items.push({
+            anchor: testNode.anchor,
+            kind: testNode.kind,
+        });
+    }
+    items.sort((left, right) => {
+        const leftIsAcceptance = left.kind === ACCEPTANCE_TEST_KIND;
+        const rightIsAcceptance = right.kind === ACCEPTANCE_TEST_KIND;
+        if (leftIsAcceptance !== rightIsAcceptance) {
+            if (leftIsAcceptance === true) {
+                return -1;
+            }
+            return 1;
+        }
+        return left.anchor.localeCompare(right.anchor, "en", { numeric: true });
+    });
+    return items;
+}
+function sortReadingOrder(readingOrder) {
+    readingOrder.sort((left, right) => {
+        if (left.is_hotspot !== right.is_hotspot) {
+            if (left.is_hotspot === true) {
+                return -1;
+            }
+            return 1;
+        }
+        if (left.design_count !== right.design_count) {
+            return right.design_count - left.design_count;
+        }
+        if (left.requirement_count !== right.requirement_count) {
+            return right.requirement_count - left.requirement_count;
+        }
+        return left.anchor.localeCompare(right.anchor, "en", { numeric: true });
+    });
 }
 function addToSetMap(targetMap, key, value) {
     const existing = targetMap.get(key);
@@ -393,144 +358,17 @@ function addToSetMap(targetMap, key, value) {
         existing.add(value);
     }
 }
-function sortTraceIds(values) {
+function addAllFromMap(sourceMap, key, destination) {
+    const values = sourceMap.get(key);
     if (values === undefined) {
-        return [];
+        return;
     }
+    for (const value of values) {
+        destination.add(value);
+    }
+}
+function sortTraceIds(values) {
     const items = Array.from(values);
     items.sort((left, right) => left.localeCompare(right, "en", { numeric: true }));
     return items;
-}
-function buildMermaidIdMap(nodes) {
-    const idMap = new Map();
-    const usedIds = new Set();
-    for (const node of nodes) {
-        const candidate = sanitizeMermaidId(node.id);
-        let uniqueId = candidate;
-        let suffix = 2;
-        while (usedIds.has(uniqueId) === true) {
-            uniqueId = `${candidate}_${suffix}`;
-            suffix += 1;
-        }
-        usedIds.add(uniqueId);
-        idMap.set(node.id, uniqueId);
-    }
-    return idMap;
-}
-function sanitizeMermaidId(rawId) {
-    const lowered = rawId.toLowerCase();
-    const isReserved = MERMAID_RESERVED_IDS.has(lowered);
-    const isSimpleIdentifier = /^[A-Za-z][A-Za-z0-9_]*$/.test(rawId);
-    if (isReserved === false && isSimpleIdentifier === true) {
-        return rawId;
-    }
-    const sanitized = rawId.replace(/[^A-Za-z0-9_]/g, "_");
-    return `n_${sanitized}`;
-}
-function formatMermaidNodeRef(node, mermaidIdMap, declaredNodeIds, hotspotIds) {
-    const mermaidId = mermaidIdMap.get(node.id) ?? sanitizeMermaidId(node.id);
-    if (declaredNodeIds.has(node.id) === true) {
-        return mermaidId;
-    }
-    declaredNodeIds.add(node.id);
-    const label = buildMermaidLabel(node, hotspotIds.has(node.id));
-    return `${mermaidId}["${label}"]`;
-}
-function buildMermaidLabel(node, isHotspot) {
-    if (node.type === "requirement") {
-        const summaryText = truncateMermaidText(node.summary);
-        return sanitizeMermaidLabel(`${node.id}: ${summaryText}`);
-    }
-    if (node.type === "design") {
-        const summaryText = truncateMermaidText(node.summary);
-        let descriptor = node.kind;
-        if (node.origin === "build-delta") {
-            if (descriptor !== "") {
-                descriptor = `${descriptor}, build-delta`;
-            }
-            else {
-                descriptor = "build-delta";
-            }
-        }
-        if (descriptor !== "") {
-            return sanitizeMermaidLabel(`${node.id} (${descriptor}): ${summaryText}`);
-        }
-        return sanitizeMermaidLabel(`${node.id}: ${summaryText}`);
-    }
-    if (node.type === "code") {
-        let baseLabel = `${node.id}: ${node.anchor}`;
-        if (isHotspot === true) {
-            baseLabel = `${baseLabel} [Hotspot]`;
-        }
-        return sanitizeMermaidLabel(baseLabel);
-    }
-    if (node.kind !== "") {
-        return sanitizeMermaidLabel(`${node.id} (${node.kind}): ${node.anchor}`);
-    }
-    return sanitizeMermaidLabel(`${node.id}: ${node.anchor}`);
-}
-function truncateMermaidText(rawText) {
-    const collapsed = rawText.replace(/\s+/g, " ").trim();
-    if (collapsed.length <= MAX_MERMAID_SUMMARY_LENGTH) {
-        return collapsed;
-    }
-    const sliced = collapsed.slice(0, MAX_MERMAID_SUMMARY_LENGTH).trimEnd();
-    return `${sliced}…`;
-}
-function sanitizeMermaidLabel(rawLabel) {
-    return rawLabel.replace(/\s+/g, " ").replace(/"/g, "'").trim();
-}
-function formatMermaidArrow(relation) {
-    if (TEST_EDGE_RELATIONS.has(relation) === true) {
-        return `-.->|${relation}|`;
-    }
-    return `-->|${relation}|`;
-}
-function escapeMarkdownCell(rawText) {
-    return rawText.replace(/\s+/g, " ").replace(/\|/g, "\\|").trim();
-}
-function formatDesignCell(designIds, nodeById) {
-    if (designIds.length === 0) {
-        return EMPTY_CELL_TEXT;
-    }
-    const parts = [];
-    for (const designId of designIds) {
-        const designNode = nodeById.get(designId);
-        if (designNode !== undefined && designNode.origin === "build-delta") {
-            parts.push(`\`${designId}\` (build-delta)`);
-        }
-        else {
-            parts.push(`\`${designId}\``);
-        }
-    }
-    return parts.join(", ");
-}
-function formatCodeCell(codeIds, nodeById, hotspotIds) {
-    if (codeIds.length === 0) {
-        return EMPTY_CELL_TEXT;
-    }
-    const parts = [];
-    for (const codeId of codeIds) {
-        const codeNode = nodeById.get(codeId);
-        let anchorText = "";
-        if (codeNode !== undefined && codeNode.anchor !== "") {
-            anchorText = ` (\`${escapeMarkdownCell(codeNode.anchor)}\`)`;
-        }
-        let hotspotBadge = "";
-        if (hotspotIds.has(codeId) === true) {
-            hotspotBadge = " 🔥";
-        }
-        parts.push(`\`${codeId}\`${anchorText}${hotspotBadge}`);
-    }
-    return parts.join(", ");
-}
-function formatTestCell(testIds) {
-    if (testIds.length === 0) {
-        return EMPTY_CELL_TEXT;
-    }
-    const parts = [];
-    for (const testId of testIds) {
-        parts.push(`\`${testId}\``);
-    }
-    return parts.join(", ");
 }

@@ -138,11 +138,11 @@ describe("loadWalkthroughContext (unit)", () => {
       test_commands: ["npm run test:ts"],
       trace_path: null,
       trace_warning: null,
-      trace_overview: null,
+      trace_guide: null,
     });
   });
 
-  it("loads trace_overview read-only when trace.json exists without modifying trace.json bytes", () => {
+  it("loads trace_guide read-only when trace.json exists without modifying trace.json bytes", () => {
     const { projectRoot, sliceDir, sliceId } = setupVerifiedProject();
     const traceFile = writeSampleTraceFile(sliceDir, sliceId);
     const beforeHash = crypto.createHash("sha256").update(fs.readFileSync(traceFile)).digest("hex");
@@ -153,12 +153,31 @@ describe("loadWalkthroughContext (unit)", () => {
     expect(afterHash).toBe(beforeHash);
     expect(ctx.trace_path).toBe(`.cw/slices/${sliceId}/trace.json`);
     expect(ctx.trace_warning).toBeNull();
-    expect(ctx.trace_overview).not.toBeNull();
-    expect(ctx.trace_overview?.mermaid).toContain("flowchart LR");
-    expect(ctx.trace_overview?.hotspots).toHaveLength(1);
-    expect(ctx.trace_overview?.symbol_tags["rate_limiter.mts#checkLimit"]).toEqual({
-      tags: ["R1", "D1", "EC1"],
-      is_hotspot: true,
+    expect(ctx.trace_guide).toEqual({
+      reading_order: [
+        {
+          anchor: "rate_limiter.mts#checkLimit",
+          is_hotspot: true,
+          design_count: 2,
+          requirement_count: 1,
+        },
+      ],
+      symbol_context: {
+        "rate_limiter.mts#checkLimit": {
+          requirements: ["限流检查"],
+          designs: [
+            { kind: "rule", origin: "design", summary: "令牌桶扣减" },
+            { kind: "edge_case", origin: "design", summary: "桶空拒绝" },
+          ],
+          tests: [
+            {
+              anchor: "rate_limiter.test.mts#allows within quota",
+              kind: "acceptance",
+            },
+          ],
+          is_hotspot: true,
+        },
+      },
     });
   });
 
@@ -169,7 +188,7 @@ describe("loadWalkthroughContext (unit)", () => {
 
     const malformedCtx = loadWalkthroughContext({ targetPath: projectRoot });
     expect(malformedCtx.trace_path).toBe(`.cw/slices/${sliceId}/trace.json`);
-    expect(malformedCtx.trace_overview).toBeNull();
+    expect(malformedCtx.trace_guide).toBeNull();
     expect(malformedCtx.trace_warning).toMatch(/malformed JSON/i);
 
     fs.writeFileSync(
@@ -178,7 +197,7 @@ describe("loadWalkthroughContext (unit)", () => {
       "utf8",
     );
     const badVersionCtx = loadWalkthroughContext({ targetPath: projectRoot });
-    expect(badVersionCtx.trace_overview).toBeNull();
+    expect(badVersionCtx.trace_guide).toBeNull();
     expect(badVersionCtx.trace_warning).toMatch(/schemaVersion/i);
   });
 
@@ -289,7 +308,7 @@ describe("load_context.mjs (CLI acceptance)", () => {
     expect(output.head_commit).toBe(head);
   });
 
-  it("outputs trace_overview via CLI when trace.json is present and keeps trace.json byte-identical", () => {
+  it("outputs trace_guide via CLI when trace.json is present and keeps trace.json byte-identical", () => {
     const { projectRoot, sliceDir, sliceId } = setupVerifiedProject();
     const traceFile = writeSampleTraceFile(sliceDir, sliceId);
     const beforeHash = crypto.createHash("sha256").update(fs.readFileSync(traceFile)).digest("hex");
@@ -301,11 +320,18 @@ describe("load_context.mjs (CLI acceptance)", () => {
     const output = JSON.parse(proc.stdout);
     expect(output.trace_path).toBe(`.cw/slices/${sliceId}/trace.json`);
     expect(output.trace_warning).toBeNull();
-    expect(output.trace_overview.mermaid).toContain("flowchart LR");
-    expect(output.trace_overview.index_markdown).toContain(
-      "| Requirement | Design | Code | Test |",
-    );
-    expect(output.trace_overview.hotspots).toHaveLength(1);
+    expect(output.trace_overview).toBeUndefined();
+    expect(output.trace_guide.reading_order).toEqual([
+      {
+        anchor: "rate_limiter.mts#checkLimit",
+        is_hotspot: true,
+        design_count: 2,
+        requirement_count: 1,
+      },
+    ]);
+    expect(output.trace_guide.symbol_context["rate_limiter.mts#checkLimit"].requirements).toEqual([
+      "限流检查",
+    ]);
 
     const afterHash = crypto.createHash("sha256").update(fs.readFileSync(traceFile)).digest("hex");
     expect(afterHash).toBe(beforeHash);
@@ -320,8 +346,27 @@ describe("load_context.mjs (CLI acceptance)", () => {
     });
     expect(proc.status).toBe(0);
     const output = JSON.parse(proc.stdout);
-    expect(output.trace_overview).toBeNull();
+    expect(output.trace_guide).toBeNull();
     expect(output.trace_warning).toMatch(/malformed JSON/i);
+  });
+
+  it("exits 1 via CLI when trace.json escapes the slice directory via symlink", () => {
+    const { projectRoot, sliceDir } = setupVerifiedProject();
+    const outsideDir = fs.mkdtempSync(path.join(os.tmpdir(), "cw-wt-cli-trace-outside-"));
+    tempDirs.push(outsideDir);
+    const outsideTrace = path.join(outsideDir, "trace.json");
+    fs.writeFileSync(
+      outsideTrace,
+      JSON.stringify({ schemaVersion: 1, slice: "x", nodes: [], edges: [] }),
+      "utf8",
+    );
+    fs.symlinkSync(outsideTrace, path.join(sliceDir, "trace.json"));
+
+    const proc = spawnSync(process.execPath, [CONTEXT_SCRIPT, projectRoot], {
+      encoding: "utf8",
+    });
+    expect(proc.status).toBe(1);
+    expect(proc.stderr).toMatch(/symlink|escape/i);
   });
 
   it("fails with actionable stderr for unverified slice, missing/corrupt state.json, or non-git directory", () => {
@@ -370,13 +415,18 @@ describe("cw-walkthrough standalone skill contract & read-only guarantee", () =>
     expect(skillMd).toContain("cw-prefs");
     expect(skillMd).toMatch(/read-only|只读/i);
     expect(skillMd).toMatch(/walkthrough\.md/);
-    expect(skillMd).toContain("Traceability Overview");
-    expect(skillMd).toContain("trace_overview");
+    expect(skillMd).toContain("trace_guide");
+    expect(skillMd).toContain("reading_order");
+    expect(skillMd).toContain("symbol_context");
     expect(skillMd).toContain("trace.json");
-    expect(skillMd).toContain("Mermaid");
-    expect(skillMd).toContain("symbol_tags");
-    expect(skillMd).toContain("hotspots");
     expect(skillMd).toContain("trace_warning");
+    expect(skillMd).toMatch(/reading route|阅读路线/i);
+    expect(skillMd).toMatch(/expect\(\.\.\.\)\.toContain|zero code nodes|0 代码节点/i);
+    expect(skillMd).not.toContain("Traceability Overview");
+    expect(skillMd).not.toContain("trace_overview");
+    expect(skillMd).not.toContain("Mermaid");
+    expect(skillMd).not.toContain("index_markdown");
+    expect(skillMd).not.toContain("symbol_tags");
     expect(skillMd).not.toContain("Structural Delta");
     expect(skillMd).not.toContain("Rulings");
   });

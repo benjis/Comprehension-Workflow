@@ -4,7 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
-import { type TraceOverview, buildTraceOverview } from "./trace_overview.mjs";
+import { type TraceGuide, buildTraceGuide } from "./trace_overview.mjs";
 
 export interface LoadContextOptions {
   targetPath?: string;
@@ -24,7 +24,7 @@ export interface WalkthroughContext {
   test_commands: string[];
   trace_path: string | null;
   trace_warning: string | null;
-  trace_overview: TraceOverview | null;
+  trace_guide: TraceGuide | null;
 }
 
 interface StateFile {
@@ -74,7 +74,7 @@ export function loadWalkthroughContext(options: LoadContextOptions = {}): Walkth
   assertSliceArtifactSafe(projectRoot, sliceId, "design.md");
   assertSliceArtifactSafe(projectRoot, sliceId, path.basename(buildDesignRel), buildDesignRel);
 
-  const traceResult = loadOptionalTraceOverview(projectRoot, sliceId);
+  const traceResult = loadOptionalTraceGuide(projectRoot, sliceId);
   const git = readGitInfo(projectRoot);
 
   return {
@@ -90,17 +90,17 @@ export function loadWalkthroughContext(options: LoadContextOptions = {}): Walkth
     test_commands: Array.isArray(build.test_commands) ? build.test_commands : [],
     trace_path: traceResult.trace_path,
     trace_warning: traceResult.trace_warning,
-    trace_overview: traceResult.trace_overview,
+    trace_guide: traceResult.trace_guide,
   };
 }
 
-function loadOptionalTraceOverview(
+function loadOptionalTraceGuide(
   projectRoot: string,
   sliceId: string,
 ): {
   trace_path: string | null;
   trace_warning: string | null;
-  trace_overview: TraceOverview | null;
+  trace_guide: TraceGuide | null;
 } {
   const relativeTracePath = `.cw/slices/${sliceId}/trace.json`;
   const absoluteTracePath = path.join(projectRoot, relativeTracePath);
@@ -117,7 +117,7 @@ function loadOptionalTraceOverview(
     return {
       trace_path: null,
       trace_warning: null,
-      trace_overview: null,
+      trace_guide: null,
     };
   }
 
@@ -134,24 +134,24 @@ function loadOptionalTraceOverview(
     }
     return {
       trace_path: relativeTracePath,
-      trace_warning: `Skipped Traceability Overview: trace.json is malformed JSON (${detail}).`,
-      trace_overview: null,
+      trace_warning: `Skipped Trace Guide: trace.json is malformed JSON (${detail}).`,
+      trace_guide: null,
     };
   }
 
-  const overviewOutcome = buildTraceOverview(parsedTrace);
-  if (overviewOutcome.ok === false) {
+  const guideOutcome = buildTraceGuide(parsedTrace);
+  if (guideOutcome.ok === false) {
     return {
       trace_path: relativeTracePath,
-      trace_warning: overviewOutcome.warning,
-      trace_overview: null,
+      trace_warning: guideOutcome.warning,
+      trace_guide: null,
     };
   }
 
   return {
     trace_path: relativeTracePath,
     trace_warning: null,
-    trace_overview: overviewOutcome.overview,
+    trace_guide: guideOutcome.guide,
   };
 }
 

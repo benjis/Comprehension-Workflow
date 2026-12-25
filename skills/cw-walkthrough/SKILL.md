@@ -22,17 +22,21 @@ Before explaining, check for an optional phase-level preferences file:
   node "/path/to/cw-walkthrough/scripts/load_context.mjs" [<project_root|artifact_path>] [--slice <slice-id>]
   ```
   - Read `build_design_path` (`build-design.md`) and the files listed in `changed_files`. Do **not** repeat `build-design.md`'s deviation or file-list summaries—jump straight into the real code.
-  - **Traceability Overview (When `trace_overview` is present)**:
-    - When `load_context.mjs` returns a non-null `trace_overview` (read-only from `.cw/slices/<slice-id>/trace.json`), place a concise **Traceability Overview** section at the top of the walkthrough (both in chat and when exporting `walkthrough.md`):
-      1. Embed the exact GitHub-native `Mermaid` diagram from `trace_overview.mermaid` inside a ```` ```mermaid ```` code fence.
-      2. Embed the compact `R* → Design → Code / Test` quick-reference table from `trace_overview.index_markdown`.
-      3. If `trace_overview.hotspots` is non-empty, add a 1-line priority callout listing those High Fan-In Hotspots so reviewers inspect them first.
+  - **Behind-the-Scenes Trace Guide (When `trace_guide` is present)**:
+    - Keep `trace.json` strictly behind the scenes—**never** dump top-level relationship diagrams, ID lookup tables, or raw `[R1, D2]` code-block ID chains.
+    - When `trace_guide.reading_order` is non-empty, use it to orchestrate a **code-driven walkthrough**:
+      1. **Short Reading Route**: Open with 1–2 sentences naming the core changed files and highlighting any `is_hotspot: true` functions to inspect first.
+      2. **Three-Layer Code Segment Rhythm**: Walk through core functions following `reading_order` and natural execution order. For each segment with an entry in `trace_guide.symbol_context`:
+         - **Above the code (Plain-Language Intent)**: Distill 1–2 crisp bullets stating the business goal (`requirements`) and key design constraints (`designs`, noting edge cases or `build-delta` adjustments naturally) in plain human language—no raw ID tags.
+         - **Middle (Code-First Inline Peek)**: Present real source code using the Inline Peek and annotation standards below.
+         - **Below the code (Collapsed Fallback Tests)**: When `tests` is non-empty, add a default-collapsed `<details>` block listing the covering test files/anchors and verification kinds (`acceptance` / `unit` / `pbt`) so tests stay accessible without cluttering the main code flow.
+    - **Zero Code Nodes Anti-Boilerplate Rule**: When `trace_guide.reading_order` is empty (docs, templates, prompts, or test-only slices with zero code nodes), **never** paste `expect(...).toContain(...)` test assertions line-by-line as a mechanical log. Focus on the core document/template changes and, when applicable, the key mechanism explaining why existing runtime code needed no edits.
     - Keep `trace.json` 100% untouched (strictly read-only; never validate, repair, or rewrite `trace.json` here).
   - **Graceful Degradation (No `trace.json` or `trace_warning`)**:
-    - When `trace_overview` is `null` and `trace_warning` is `null` (no `trace.json`), omit the Traceability Overview completely—never print an empty Traceability block or placeholder.
+    - When `trace_guide` is `null` and `trace_warning` is `null` (no `trace.json`), silently omit all trace-driven routing and context—never print an empty placeholder.
     - When `trace_warning` is non-null (malformed `trace.json` or unsupported `schemaVersion`), note the warning in 1 line at the top and proceed normally with the code walkthrough.
   - **Drift Handling**: If `drifted: true` (`head_commit !== source_commit`), state the drift clearly at the top of your reply and read the verified code via `git show <source_commit>:<path>` rather than assuming the working tree matches the verified slice.
-- **Secondary Mode (Any File / Method / Commit / Diff)**: When the user specifies a non-slice target or the project has no `.cw/state.json`, skip `load_context.mjs` and read the requested file, symbol, `git show <commit>`, or `git diff` directly using the same Code-First Inline Peek standard (no Traceability Overview).
+- **Secondary Mode (Any File / Method / Commit / Diff)**: When the user specifies a non-slice target or the project has no `.cw/state.json`, skip `load_context.mjs` and read the requested file, symbol, `git show <commit>`, or `git diff` directly using the same Code-First Inline Peek standard.
 
 ## 3. Code-First Inline Peek Standard
 
@@ -50,8 +54,7 @@ Never hide real code behind a plain-prose summary, and never rewrite real code i
 
 ### Mainline Source + Zero-Jump Inline Peek
 
-- Present the core entry method's **real source code** directly in chat. Never reorganize or split source execution order by requirement.
-- When `trace_overview.symbol_tags` has an entry for a presented function or peeked callee, add its lightweight ID tags (e.g., `[R1, D2]`)—and `🔥 Hotspot` when `is_hotspot: true`—beside the function heading or `<summary>` line without altering the source code itself.
+- Present the core entry method's **real source code** directly in chat. Never reorganize or split source execution order by requirement, and never attach raw `[R1, D2]` ID lists to headings or code blocks.
 - At key private or cross-file function calls, split the code block right below the call line and insert a default-collapsed `<details>` block showing the callee's real source code and line range:
   ~~~~markdown
   <details>
