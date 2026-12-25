@@ -5,6 +5,13 @@
 {{two_or_three_sentences_on_what_this_slice_delivers}}
 
 <details>
+<summary>Extracted Requirements (R1..Rn)</summary>
+
+- **R1**: {{business_requirement_from_upstream_ticket_or_user}}
+
+</details>
+
+<details>
 <summary>Agent Guardrails: Out of Scope / Non-Goals (Not Required for Human Review)</summary>
 
 - {{adjacent_feature_later_ticket_or_non_goal_the_agent_must_not_build}}
@@ -24,13 +31,13 @@
 
 ### Core Rules
 
-- {{unconditional_system_law_that_must_never_be_violated}}
+- `[D1]` {{unconditional_system_law_that_must_never_be_violated}}
 
 ### Product Edge Cases
 
 | Scenario / Condition | Expected Behavior |
 | --- | --- |
-| {{edge_case_passing_reasonable_disagreement_test_and_not_in_usage}} | {{atomic_expected_behavior}} |
+| `[EC1]` {{edge_case_passing_reasonable_disagreement_test_and_not_in_usage}} | {{atomic_expected_behavior}} |
 
 > If none exist beyond the spec, replace the table with: `None — all externally observable edge cases are already locked by the spec.`
 
@@ -51,7 +58,7 @@
 
 | Assumption (Defaulted To) | Alternative Considered | Impact if Wrong |
 | --- | --- | --- |
-| {{prerequisite_choice_defaulted_to}} | {{alternative_considered}} | {{concrete_impact_if_wrong}} |
+| `[T1]` {{prerequisite_choice_defaulted_to}} | {{alternative_considered}} | {{concrete_impact_if_wrong}} |
 
 > If every prerequisite is locked by the spec, replace the table with: `None — all prerequisites are explicitly locked by the spec.`
 
@@ -62,7 +69,7 @@
 
 | Decision | Chosen | Alternative | Rationale / Cost |
 | --- | --- | --- | --- |
-| {{irreversible_tradeoff_from_4_item_whitelist}} | {{chosen_option}} | {{alternative_option}} | {{why_and_tradeoff}} |
+| `[T2]` {{irreversible_tradeoff_from_4_item_whitelist}} | {{chosen_option}} | {{alternative_option}} | {{why_and_tradeoff}} |
 
 > If none exist, replace the table with: `None — all decisions in this slice are reversible and fully specified.`
 

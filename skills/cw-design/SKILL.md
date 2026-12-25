@@ -5,7 +5,7 @@ description: Standalone Comprehension Workflow Design skill. Collaboratively ali
 
 # `cw-design` — Standalone Design Skill
 
-Drive interactive design alignment and drafting in natural language, backed by two zero-dependency Node.js gate scripts (`scripts/validate_draft.mjs` and `scripts/approve_design.mjs`). Never create, switch, or commit Git branches in this skill — branch management belongs to `cw-build`.
+Drive interactive design alignment and drafting in natural language, backed by three zero-dependency Node.js gate scripts (`scripts/validate_draft.mjs`, `scripts/validate_design_trace.mjs`, and `scripts/approve_design.mjs`). Never create, switch, or commit Git branches in this skill — branch management belongs to `cw-build`.
 
 ## 1. Entry & Context
 
@@ -63,18 +63,18 @@ Use the template at [assets/design-draft.md](assets/design-draft.md) and keep al
 
 ### Section Authoring Rules
 
-- **Goal & Scope**: Write 2–3 plain sentences explaining what this slice delivers. Fold Non-Goals into `Agent Guardrails`.
+- **Goal & Scope**: Write 2–3 plain sentences explaining what this slice delivers. Include a collapsed `<details><summary>Extracted Requirements (R1..Rn)</summary>...</details>` block capturing slice-level business requirements (`R1..Rn`) without crowding the first screen, and fold Non-Goals into `Agent Guardrails`.
 - **Usage**: Show **code / API / CLI call contracts only** (including React component calls, Three.js code calls, and concrete rendered terminal output for CLI slices) covering happy path and key failure path. Do **not** draw UI interaction diagrams or pure visual/animation showcases; for pure visual/styling slices with no code call interface, write `N/A — ...`.
 - **Business Rules**:
   - Keep a **1-line Caution Notice** directly under the heading (not a lecture paragraph) reminding the reviewer that dense, non-negotiable business laws and edge cases follow—push back right here if anything looks wrong.
-  - **Core Rules** (3–5 unconditional laws that must never be violated; follow *Match Format to Information Shape*).
-  - **Product Edge Cases** (compact table of edge cases where two reasonable engineers/PMs could disagree, not already shown in `Usage`; or `None — ...` / `无 — ...`).
+  - **Core Rules** (3–5 unconditional laws that must never be violated; prefix entries lightly with `[D1]`, `[D2]`, etc., and follow *Match Format to Information Shape*).
+  - **Product Edge Cases** (compact table of edge cases where two reasonable engineers/PMs could disagree, not already shown in `Usage`; prefix scenarios lightly with `[EC1]`, `[EC2]`, etc., or write `None — ...` / `无 — ...`). Never add a verbose cross-reference matrix in `design.md`.
   - **Conditional `Security & Permissions` / `安全与权限`**: Include visibly here ONLY when the slice involves auth, credentials, user privacy, or permission boundaries. **Never** hide security boundaries inside `Agent Guardrails`. Omit when not applicable.
   - Fold defensive input/parsing/crash checks into `Agent Guardrails: Technical-Defensive Edge Cases & Test Checklist`.
 - **Assumptions & Trade-offs**:
   - Keep a **1-line Caution Notice** directly under the heading reminding the reviewer to check defaults and irreversible choices first—if they disagree, push back before reading Architecture.
-  - **Assumptions**: 3-column table (`Assumption | Alternative | Impact if Wrong`) or `None — ...` / `无 — ...`.
-  - **Irreversible Trade-offs**: 4-column table restricted to persisted schemas/layouts, external contracts, new runtime dependencies, or cross-module boundaries (or `None — ...` / `无 — ...`).
+  - **Assumptions**: 3-column table (`Assumption | Alternative | Impact if Wrong`; prefix entries lightly with `[T1]`, etc.) or `None — ...` / `无 — ...`.
+  - **Irreversible Trade-offs**: 4-column table restricted to persisted schemas/layouts, external contracts, new runtime dependencies, or cross-module boundaries (prefix entries lightly with `[T2]`, etc.; or `None — ...` / `无 — ...`).
   - **Conditional `Migration & Rollback` / `迁移与回滚`**: Include visibly here ONLY when the slice involves destructive data/schema changes or irreversible state modifications. Omit when not applicable.
   - Leave local, reversible implementation choices to `cw-build` instead of documenting them here.
 - **Architecture & Data**:
@@ -100,12 +100,16 @@ node "/path/to/cw-design/scripts/validate_draft.mjs" .cw/slices/<slice-id>/desig
 2. Highlight the **3–5 most important human-review items** from visible sections (Core Rules, Product Edge Cases, Assumptions, Irreversible Trade-offs, and Blast Radius including `Prune / Retire` if any) in 3–5 plain whiteboard-style sentences (no jargon). Do not summarize collapsed Agent Guardrails.
 3. Tell the developer they can **edit `design.md` directly on disk**, then reply **Approve** or give **Feedback**.
 4. On **Feedback**: edit `.cw/slices/<slice-id>/design.md` in place, re-run `validate_draft.mjs`, summarize what changed, and ask for review again.
-5. On **explicit human Approve** (never without explicit confirmation in chat): lock the design into `.cw/state.json`:
+5. On **explicit human Approve** (never without explicit confirmation in chat):
+   - Write `.cw/slices/<slice-id>/trace.json` (`schemaVersion: 1`) capturing the upper-half graph: `requirement` (`kind: "business"`, `R1..Rn`) and `design` (`kind: "rule" | "edge_case" | "tradeoff"`, `origin: "design"`, `D*`/`EC*`/`T*`) nodes linked via `realized_by`, `bounded_by`, and `constrained_by` edges.
+   - Validate the trace graph and lock the design into `.cw/state.json`:
 
 ```sh
+node "/path/to/cw-design/scripts/validate_design_trace.mjs" .cw/slices/<slice-id>/trace.json
 node "/path/to/cw-design/scripts/approve_design.mjs" .cw/slices/<slice-id>/design.md
 ```
 
-- `approve_design.mjs` automatically derives `project` and `slice_id` from the path, re-validates on-disk bytes (capturing any manual edits), computes SHA-256, and atomically writes `.cw/state.json`.
+- `validate_design_trace.mjs` exits `0` with `{ ok: true, stats, warnings }` (listing any unlinked `design` nodes in `warnings` without blocking) or exits `1` with `{ ok: false, errors }` on schema, topology, or orphan-requirement violations.
+- `approve_design.mjs` automatically derives `project` and `slice_id` from the path, re-validates on-disk `design.md` and sibling `trace.json` (including `slice` ID match), computes SHA-256, and atomically writes `.cw/state.json`.
 - If revising an already-approved slice after explicit human approval of the edited draft, pass `--supersede` to bump `design.revision` while preserving downstream `cw-build` fields.
 - *Gentle passive preference hook*: Do not interrupt normal handoffs; only if the developer gave an explicit reusable style/structure correction during this review, add one brief line at the end asking whether to remember it via `cw-prefs`.

@@ -4,12 +4,14 @@ import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
+import { validateDesignTrace } from "./validate_design_trace.mjs";
 import { extractTitle, validateDraft } from "./validator.mjs";
 const SLICE_ID_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 export function approveDesign(options) {
     // Defensive validation separated from core approval & state locking
     const resolved = resolveCanonicalDraftPath(options.draftPath);
-    const { rawBytes, content, title } = readAndValidateDraft(resolved.realPath, resolved.relativePath);
+    const { rawBytes, title } = readAndValidateDraft(resolved.realPath, resolved.relativePath);
+    readAndValidateDesignTrace(resolved.realPath, resolved.sliceId);
     const statePath = path.join(resolved.projectRoot, ".cw", "state.json");
     const state = loadAndValidateState(statePath);
     // Core business logic: hash on-disk bytes, enforce lock rules, atomically persist state
@@ -96,6 +98,32 @@ function readAndValidateDraft(realPath, relativePath) {
         throw new Error(`Draft "${relativePath}" is missing an H1 title.`);
     }
     return { rawBytes, content, title };
+}
+function readAndValidateDesignTrace(draftRealPath, sliceId) {
+    const tracePath = path.join(path.dirname(draftRealPath), "trace.json");
+    const relativeTracePath = `.cw/slices/${sliceId}/trace.json`;
+    if (!fs.existsSync(tracePath)) {
+        throw new Error(`Missing trace graph "${relativeTracePath}". Initialize trace.json before running approve_design.mjs.`);
+    }
+    let parsed;
+    try {
+        const rawBytes = fs.readFileSync(tracePath);
+        const text = new TextDecoder("utf-8", { fatal: true }).decode(rawBytes);
+        parsed = JSON.parse(text);
+    }
+    catch (error) {
+        const detail = error instanceof Error ? error.message : String(error);
+        throw new Error(`Trace graph "${relativeTracePath}" is not valid UTF-8 JSON (${detail}). Approval NOT recorded.`);
+    }
+    const validation = validateDesignTrace(parsed);
+    if (!validation.ok) {
+        const first = validation.errors[0];
+        throw new Error(`Trace validation failed (${validation.errors.length} issue(s)) in ${relativeTracePath} — e.g., ${first}\n  - Approval NOT recorded. Fix ${relativeTracePath} and re-run approve_design.mjs.`);
+    }
+    const actualSlice = parsed.slice;
+    if (actualSlice !== sliceId) {
+        throw new Error(`Trace graph "${relativeTracePath}" has slice "${actualSlice}", expected "${sliceId}". Approval NOT recorded.`);
+    }
 }
 function loadAndValidateState(statePath) {
     if (!fs.existsSync(statePath)) {

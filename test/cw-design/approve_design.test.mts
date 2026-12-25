@@ -61,14 +61,44 @@ export function checkQuota(apiKey: string, nowMs: number): QuotaResult;
 
 const tempDirs: string[] = [];
 
-function createProjectWithDraft(sliceId: string, content = VALID_DRAFT) {
+function makeValidTrace(sliceId: string) {
+  return {
+    schemaVersion: 1,
+    slice: sliceId,
+    nodes: [
+      { id: "R1", type: "requirement", kind: "business", summary: "Enforce per-key request quota" },
+      {
+        id: "D1",
+        type: "design",
+        kind: "rule",
+        origin: "design",
+        summary: "Reject requests when bucket is depleted",
+      },
+    ],
+    edges: [{ from: "R1", to: "D1", relation: "realized_by" }],
+  };
+}
+
+function createProjectWithDraft(
+  sliceId: string,
+  content = VALID_DRAFT,
+  options: { withTrace?: boolean; trace?: unknown } = {},
+) {
   const projectRoot = fs.mkdtempSync(path.join(os.tmpdir(), "cw-design-approve-"));
   tempDirs.push(projectRoot);
   const draftDir = path.join(projectRoot, ".cw", "slices", sliceId);
   fs.mkdirSync(draftDir, { recursive: true });
   const draftPath = path.join(draftDir, "design.md");
   fs.writeFileSync(draftPath, content, "utf8");
-  return { projectRoot, draftPath };
+  if (options.withTrace !== false) {
+    const traceData = options.trace ?? makeValidTrace(sliceId);
+    fs.writeFileSync(
+      path.join(draftDir, "trace.json"),
+      `${JSON.stringify(traceData, null, 2)}\n`,
+      "utf8",
+    );
+  }
+  return { projectRoot, draftPath, tracePath: path.join(draftDir, "trace.json") };
 }
 
 function sha256(filePath: string): string {
@@ -225,6 +255,11 @@ describe("approve_design.mjs (CLI acceptance)", () => {
     fs.mkdirSync(secondDir, { recursive: true });
     const secondDraft = path.join(secondDir, "design.md");
     fs.writeFileSync(secondDraft, VALID_DRAFT.replace("Token Bucket Rate Limiter", "Slice Two"));
+    fs.writeFileSync(
+      path.join(secondDir, "trace.json"),
+      `${JSON.stringify(makeValidTrace("slice-two"), null, 2)}\n`,
+      "utf8",
+    );
 
     expect(spawnSync(process.execPath, [APPROVE_SCRIPT, secondDraft]).status).toBe(0);
     const statePath = path.join(projectRoot, ".cw", "state.json");
@@ -242,6 +277,41 @@ describe("approve_design.mjs (CLI acceptance)", () => {
       encoding: "utf8",
     });
     expect(wrongVer.status).toBe(1);
+  });
+
+  it("refuses approval when trace.json is missing, invalid, or mismatched with slice_id", () => {
+    const missing = createProjectWithDraft("rate-limiter", VALID_DRAFT, { withTrace: false });
+    const resMissing = spawnSync(process.execPath, [APPROVE_SCRIPT, missing.draftPath], {
+      encoding: "utf8",
+    });
+    expect(resMissing.status).toBe(1);
+    expect(resMissing.stderr).toContain("Missing trace graph");
+    expect(fs.existsSync(path.join(missing.projectRoot, ".cw", "state.json"))).toBe(false);
+
+    const invalid = createProjectWithDraft("rate-limiter", VALID_DRAFT, {
+      trace: {
+        schemaVersion: 1,
+        slice: "rate-limiter",
+        nodes: [{ id: "R1", type: "requirement", kind: "business", summary: "Orphan req" }],
+        edges: [],
+      },
+    });
+    const resInvalid = spawnSync(process.execPath, [APPROVE_SCRIPT, invalid.draftPath], {
+      encoding: "utf8",
+    });
+    expect(resInvalid.status).toBe(1);
+    expect(resInvalid.stderr).toContain("Trace validation failed");
+    expect(fs.existsSync(path.join(invalid.projectRoot, ".cw", "state.json"))).toBe(false);
+
+    const mismatched = createProjectWithDraft("rate-limiter", VALID_DRAFT, {
+      trace: makeValidTrace("other-slice"),
+    });
+    const resMismatch = spawnSync(process.execPath, [APPROVE_SCRIPT, mismatched.draftPath], {
+      encoding: "utf8",
+    });
+    expect(resMismatch.status).toBe(1);
+    expect(resMismatch.stderr).toContain('expected "rate-limiter"');
+    expect(fs.existsSync(path.join(mismatched.projectRoot, ".cw", "state.json"))).toBe(false);
   });
 });
 
@@ -268,7 +338,10 @@ describe("cw-design standalone skill assets & package contract", () => {
     expect(skillMd).toContain("Security & Permissions");
     expect(skillMd).toContain("Migration & Rollback");
     expect(skillMd).toContain("validate_draft.mjs");
+    expect(skillMd).toContain("validate_design_trace.mjs");
     expect(skillMd).toContain("approve_design.mjs");
+    expect(skillMd).toContain("Extracted Requirements (R1..Rn)");
+    expect(skillMd).toContain("trace.json");
     expect(skillMd).not.toContain("Open Decisions");
     expect(skillMd).not.toContain("Reversible / Local Implementation Choices");
 
@@ -276,6 +349,10 @@ describe("cw-design standalone skill assets & package contract", () => {
       path.resolve("skills/cw-design/assets/design-draft.md"),
       "utf8",
     );
+    expect(template).toContain("Extracted Requirements (R1..Rn)");
+    expect(template).toContain("[D1]");
+    expect(template).toContain("[EC1]");
+    expect(template).toContain("[T1]");
     expect(template).toContain("## Business Rules");
     expect(template).toContain("### Core Rules");
     expect(template).toContain("### Product Edge Cases");
