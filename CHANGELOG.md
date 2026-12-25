@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.7.3] - 2026-12-25
+
+### End-to-End Traceability (`trace.json`), Triple Verification & Code-First Walkthrough Orchestration
+- **Design (`cw-design`)**:
+  - Added upper-half traceability gate (`src/cw-design/validate_design_trace.mts` → `skills/cw-design/scripts/validate_design_trace.mjs`) validating `.cw/slices/<slice-id>/trace.json` (`schemaVersion: 1`) on design approval, with collapsed `<details><summary>Extracted Requirements (R1..Rn)</summary>` in `design.md`.
+  - Refactored `Core Rules` / `核心规则` into a compact 3-column table (`ID | Rule | Requirement` / `编号 | 规则 | 核心要求`) and `Blast Radius` / `影响范围` into symmetric 🟢 **Added** / 🟡 **Modified** / 🔴 **Deleted** groups.
+  - Added an anti-escape neutral handoff gate after design approval (`"Design is locked. Next step: run /cw-build."`).
+- **Build (`cw-build`)**:
+  - Added full-graph deterministic audit gate (`src/cw-build/validate_build_trace.mts` → `skills/cw-build/scripts/validate_build_trace.mjs`) enforcing requirement immutability, acceptance coverage gaps, and edge-case coverage gaps via atomic temp-file baseline comparison against locked `trace.json`.
+  - Upgraded `build-design.md` to **Triple Verification** (Deterministic Graph Audit + Automated Test Evidence split into Core Rules & Edge Cases tables + Independent Verifier Semantic Review) and added `@vitest/coverage-v8` (`npm run test:coverage`) support.
+- **Walkthrough (`cw-walkthrough`)**:
+  - Replaced top-level Mermaid diagrams, codebook lookup tables, and inline `[R1, D2]` tags with behind-the-scenes `trace_guide` (`reading_order` sorted by hotspot impact + `symbol_context` with deduplicated plain-language requirements, designs, and covering tests) in `src/cw-walkthrough/trace_overview.mts` and `src/cw-walkthrough/load_context.mts`.
+  - Refactored `skills/cw-walkthrough/SKILL.md` into a 3-layer code-driven walkthrough rhythm (short reading route → plain-language intent + Code-First Inline Peek + collapsed fallback tests) with an anti-boilerplate rule for zero-code-node slices.
+
 ## [0.7.2] - 2026-12-24
 
 ### Multi-Agent Native Thin Wrappers, Zero-Drift Manifest Sync & `cw-prefs` Rename
