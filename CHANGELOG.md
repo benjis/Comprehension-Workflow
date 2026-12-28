@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.7.6] - 2026-12-28
+
+### Standalone `dumb-it-down` Skill, Built-In Adversarial Design Review, `.cw/config.yaml` & 3-Action Approval Gate
+- **Standalone `dumb-it-down` Skill (On-Demand)**:
+  - Added `skills/dumb-it-down/SKILL.md` as a standalone, general-purpose, strictly read-only plain-language technical design translator (5-part mental model: One-Sentence Mental Anchor, End-to-End Timeline, Rules & Gray Areas, Under the Hood, and Easy to Change vs. Hard to Undo).
+  - Registered `dumb-it-down` in `lib/index.js` (DSH plugin, 7 skills total) and `scripts/dev-{install,uninstall}.mjs` (default `cw-dev-dumb-it-down`).
+- **Built-In Adversarial Design Review (`cw-design`)**:
+  - Added `skills/cw-design/assets/adversarial-reviewer.md` for single-shot, clean-context, read-only design review with anti-over-engineering guardrails (single pass, max 5 findings, strictly `🔴 Blocker` or `🟡 Tradeoff`, no style nitpicks or speculative abstractions).
+  - Wired automatic execution right after `validate_draft.mjs` passes, presenting an **Adversarial Review Triage Table** (`Accept` / `Reject` recommendation + rationale) alongside `design.md` for single-pass human review.
+- **Optional Project-Level `.cw/config.yaml` Support**:
+  - Added zero-dependency resolver `src/cw-design/resolve_config.mts` (`skills/cw-design/scripts/resolve_config.mjs`) to read optional `<project_root>/.cw/config.yaml` for `design.adversarial_review.command` (prompt passed via `stdin`, findings read from `stdout`) and reserved `build.verifier.command`.
+  - When `.cw/config.yaml` is absent or `command` is empty, `cw-design` defaults to invoking a clean-context read-only host sub-agent.
+- **Human-in-the-Loop Polish & Docs**:
+  - Aligned the `cw-design` approval menu into a 3-action mirror of `cw-build`: **`Approve`** (lock design), **`Explain`** (strictly read-only delegation to `dumb-it-down`), and **`Revise`** (apply feedback / accepted triage findings and re-validate).
+  - Updated `README.md` and `README.zh-CN.md` and added tests covering skill registration, `.cw/config.yaml` fallback/CLI behavior, symlink execution, and `cw-design` / `dumb-it-down` skill contracts.
+
 ## [0.7.4] - 2026-12-28
 
 ### Optional Upstream Planning Skills, `cw-walkthrough` v2 (Signal-to-Noise Triage), Template/Report Polish & Symlink Entrypoint Fix
