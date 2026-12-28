@@ -1,6 +1,6 @@
 {
   "name": "cw",
-  "version": "0.7.3",
+  "version": "0.7.4",
   "description": "A structured, self-improving AI coding workflow built for human comprehension: design-first slices, layered TDD, independent verification, and walkthroughs.",
   "author": {
     "name": "benjis"

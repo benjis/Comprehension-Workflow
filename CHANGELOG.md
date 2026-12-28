@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.7.4] - 2026-12-28
+
+### Optional Upstream Planning Skills, `cw-walkthrough` v2 (Signal-to-Noise Triage), Template/Report Polish & Symlink Entrypoint Fix
+- **Optional Upstream Skills (`cw-discover` & `cw-slices`)**:
+  - Bundled `skills/cw-discover/SKILL.md` (behavior-only requirement discovery & spec sanitization) and `skills/cw-slices/SKILL.md` (comprehension-sized vertical slicing with `Blocked by` edges and `Risk Hint`).
+  - Registered both skills in `lib/index.js` (DSH plugin) and `scripts/dev-{install,uninstall}.mjs`, and updated `README.md` / `README.zh-CN.md` to mark them as **Optional** upstream planning skills alongside the core `cw-design` → `cw-build` → `cw-walkthrough` inner loop.
+- **Walkthrough (`cw-walkthrough` — Signal-to-Noise Triage)**:
+  - Upgraded `skills/cw-walkthrough/SKILL.md` to a three-tier triage workflow: **L0 Skip (Noise)**, **L1 Business Flow** (Mermaid Call Map + denoised inlined business pseudocode), and **L2 Source Sniper** (real source with high-signal annotations).
+  - Kept parent function code blocks intact by placing collapsed `<details>` Inline Peek blocks directly below the parent function instead of splitting mid-function, and replaced example function names with generic ones.
+- **Design (`cw-design`)**:
+  - Required a compact CLI arguments table (`Option / Argument | Purpose | Default` / `参数 | 作用 | 默认值`) in `## Usage` / `## 用法` whenever a slice introduces CLI subcommands or flags.
+  - Required a 1-line `Responsibility` comment for every new data class/struct/record in `## Architecture & Data` / `## 架构与数据` describing which stage's data it represents.
+- **Build (`cw-build`)**:
+  - Capped `highFanInHotspots` in `src/cw-build/validate_build_trace.mts` (`skills/cw-build/scripts/validate_build_trace.mjs`) to Top 3 by fan-in descending, and omitted the `#### 重点审阅代码` section when symbols have no standout difference.
+  - Updated `skills/cw-build/SKILL.md` to avoid duplicating unchanged `Architecture & Data` blocks in `build-design.md` when only localized signature tweaks occur.
+- **Bug Fix (`.mjs` Symlink Entrypoint)**:
+  - Unified `isMainModule()` across all 9 guarded CLI scripts to compare `fs.realpathSync(path.resolve(process.argv[1]))` against `fs.realpathSync(fileURLToPath(import.meta.url))`, preventing silent exit when invoked through symlinked skill directories.
+  - Added `test/scripts/symlink_entrypoint.test.mts` to verify all 10 compiled `.mjs` scripts execute properly via directory symlinks.
+
 ## [0.7.3] - 2026-12-25
 
 ### End-to-End Traceability (`trace.json`), Triple Verification & Code-First Walkthrough Orchestration
