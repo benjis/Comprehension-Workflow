@@ -31,10 +31,11 @@ flowchart LR
 | --- | --- | --- |
 | **`cw-discover`** *（Optional）* | **纯行为需求发现与 Spec 净化** | *把“做什么、为什么做”与过早的实现细节彻底解耦。*<br>• 通过分批追问（或净化既有 PRD/需求文档），产出简洁的纯行为规格（`.cw/specs/<spec-name>.md`）与共享领域术语表（`.cw/terminology.md`）。<br>• 将 CLI 参数、数据结构与模块边界留给下游 `cw-design`。 |
 | **`cw-slices`** *（Optional）* | **按人类理解粒度做垂直切片** | *按理解成本与风险隔离切分，而非机械按 Story 数量切分。*<br>• 将行为规格拆分为垂直可验收的 `.cw/slices/<slice-id>/slice.md`，显式声明最小阻塞边（`Blocked by`）、100% User Story 映射与 `High` / `Low` 风险提示。<br>• 可直接衔接 `cw-design`（单切片需求也可跳过直接进入 `cw-design`）。 |
-| **`cw-design`** | **把给人看和给机器看的信息彻底分开** | *开发者必须理解自己所负责代码背后的设计决策与取舍。*<br>• 传统 AI 设计稿把人读的业务取舍和 AI 读的施工指令混成一团，造成极大阅读负担；`cw-design` 将两者彻底分离。<br>• 先拦截过大切片，按因果顺序摊开核心决策（`目标与范围` → `用法` → `核心业务逻辑` → `前提与关键取舍` → `架构与数据`，含显式 `影响范围` 与清理清单），把施工期机械约束自动折叠。<br>• 批准前可随时直接在编辑器里修改。 |
+| **`cw-design`** | **把给人看和给机器看的信息彻底分开** | *开发者必须理解自己所负责代码背后的设计决策与取舍。*<br>• 传统 AI 设计稿把人读的业务取舍和 AI 读的施工指令混成一团，造成极大阅读负担；`cw-design` 将两者彻底分离。<br>• 先拦截过大切片，按因果顺序摊开核心决策（`目标与范围` → `用法` → `核心业务逻辑` → `前提与关键取舍` → `架构与数据`，含显式 `影响范围` 与清理清单），把施工期机械约束自动折叠。<br>• 自动执行**单轮、干净上下文的对抗性设计评审**（最多 5 条 `🔴 Blocker` / `🟡 Tradeoff`），与设计稿一并呈现分诊表，并提供三选一审批菜单（`Approve` / `Explain` / `Revise`）。 |
 | **`cw-build`** | **放手跑 TDD、越界门禁与独立对抗审查** | *AI 生成的代码应该在设计上就易于理解，而不是靠事后解释去掩盖复杂度。*<br>• 执行双层 TDD，遇业务盲区立即停手不瞎猜，提交后运行确定性越界门禁（Blast Radius Gate）。<br>• 由全新空白上下文的只读子 Agent——或接入另一个模型做**跨模型对抗性审查**——专门审计 `git diff` 中的契约违背、测试作弊与范围蔓延（让同一个 Agent 自查只会替自己的捷径找借口）。<br>• 最终产出强调**完备性（Completeness）**的竣工图纸（`build-design.md`），让你一眼核对已批准的设计要求是否全部被测试覆盖。 |
 | **`cw-walkthrough`** | **信噪比分诊导读（Signal-to-Noise Triage）** | *在 2–3 分钟内建立可复现的心智模型，绝不让样板代码淹没注意力。*<br>• 将变更符号分为 **L0 跳过噪音**、**L1 主干业务流**（Mermaid 调用图 + 去噪内联业务伪代码）与 **L2 源码狙击**（核心源码 + 折叠 `<details>` 展开与高信噪比注释）。<br>• 全程绝对只读，不改动工作区一行代码。 |
 | **`cw-prefs`** | **按阶段隔离的个人偏好** | *每个人理解代码的方式各不相同。AI 辅助开发应该适应开发者，而不是反过来。*<br>• 按阶段（`design`、`build`、`walkthrough`）沉淀你的工程审美与阅读习惯。<br>• 不同于越堆越长的静态全局规则文件，它按阶段隔离、自动去重瘦身，且每次修改前都会展示 Diff 等待你明确确认。 |
+| **`dumb-it-down`** *（按需 / 独立）* | **大白话技术设计翻译官** | *为理解而重述，而非为缩写而删减，绝不丢掉关键规则或实现复杂度。*<br>• 可独立用于任意 RFC、架构文档或设计稿，也驱动 `cw-design` 审批门禁中的只读 `Explain` 选项。<br>• 全程严格只读：把黑话翻译成可观测行为、点出最易踩坑的 1–2 处复杂度，并给出签收自查清单。 |
 
 ---
 
@@ -44,7 +45,7 @@ flowchart LR
 
 - **最适合**：能在一次评审内对齐、交付并完全理解的独立功能切片。
 - **不必走全流程**：1–2 行小修直接手改；超大跨模块需求先拆成小切片。
-- **随时独立使用 `cw-walkthrough`**：零配置快速读懂任何陌生文件、历史 Commit 或 PR Diff。
+- **随时独立使用 `cw-walkthrough` 与 `dumb-it-down`**：零配置用 `cw-walkthrough` 读懂任何陌生文件、历史 Commit 或 PR Diff，或用 `dumb-it-down` 将任意技术文档/RFC 翻译成大白话。
 
 ---
 
@@ -55,6 +56,7 @@ CW 的所有产物和配置都透明可控：
 | 路径 / 环境变量 | 用途 |
 | --- | --- |
 | `.cw/` | 当前仓库的工作区目录，存放所有生成的产物（`design.md`、`build-design.md` 等）。建议加入 `.gitignore`，也可以随时把竣工稿或保存下来的导读移出并归档到项目的 `docs/` 目录中。 |
+| `.cw/config.yaml` | 可选的项目级工作流执行器配置（与用户级 `cw-prefs` 区分）。支持配置 `design.adversarial_review.command`（通过 `stdin` 传入提示词、`stdout` 返回评审结果；为空或文件不存在时默认使用当前宿主只读子 Agent）以及预留的 `build.verifier.command`。 |
 | `~/.config/cw/prefs/` | 个人偏好目录，分阶段存放 `design.md`、`build.md`、`walkthrough.md`，可随时直接编辑（可通过 `CW_PREFS_DIR` 覆盖路径）。 |
 | `CW_VERIFIER_CMD` | 可选外部无头 CLI 命令，用于在 `cw-build` 中接入其他模型执行**跨模型只读对抗审查**。 |
 
@@ -86,7 +88,7 @@ claude plugin marketplace add benjis/Comprehension-Workflow
 claude plugin install cw@comprehension-workflow
 ```
 
-安装后可直接通过 `/cw:cw-design`、`/cw:cw-build`、`/cw:cw-walkthrough`、`/cw:cw-prefs` 调用核心内环（以及可选上游 `/cw:cw-discover`、`/cw:cw-slices`）。
+安装后可直接通过 `/cw:cw-design`、`/cw:cw-build`、`/cw:cw-walkthrough`、`/cw:cw-prefs` 调用核心内环（以及可选 `/cw:cw-discover`、`/cw:cw-slices` 与按需 `/cw:dumb-it-down`）。
 
 </details>
 
@@ -108,8 +110,8 @@ OpenCode 原生零配置扫描 `.opencode/skills/`、`~/.config/opencode/skills/
 ```bash
 # 核心内环 + 个人偏好：
 npx skills add benjis/Comprehension-Workflow --skill cw-design cw-build cw-walkthrough cw-prefs
-# 可选上游规划技能：
-npx skills add benjis/Comprehension-Workflow --skill cw-discover cw-slices
+# 可选上游规划与按需翻译技能：
+npx skills add benjis/Comprehension-Workflow --skill cw-discover cw-slices dumb-it-down
 ```
 
 </details>
@@ -117,7 +119,7 @@ npx skills add benjis/Comprehension-Workflow --skill cw-discover cw-slices
 <details>
 <summary><strong>DeepSeek Harness (DSH) 插件</strong></summary>
 
-自动安装并挂载全部 Skill（含核心内环与可选上游 `cw-discover` / `cw-slices`）：
+自动安装并挂载全部 Skill（含核心内环与可选 `cw-discover`、`cw-slices`、`dumb-it-down`）：
 - **CLI：** `dsh plugin add dsh-comprehension-workflow`
 - **桌面端：** **Settings → Plugins → Add plugin** → `dsh-comprehension-workflow`
 
@@ -126,7 +128,7 @@ npx skills add benjis/Comprehension-Workflow --skill cw-discover cw-slices
 <details>
 <summary><strong>直接复制（离线 / 自定义宿主）</strong></summary>
 
-克隆本仓库后，将 `skills/cw-{design,build,walkthrough,prefs}`（以及按需复制 `cw-{discover,slices}`）复制到对应宿主的 Skills 目录（如 `.agents/skills/`、`.opencode/skills/`、`.claude/skills/` 或 `~/.agents/skills/`）。每个 Skill 均为自包含目录，目标项目无需执行 `npm install`。
+克隆本仓库后，将 `skills/cw-{design,build,walkthrough,prefs}`（以及按需复制 `cw-{discover,slices}` 与 `dumb-it-down`）复制到对应宿主的 Skills 目录（如 `.agents/skills/`、`.opencode/skills/`、`.claude/skills/` 或 `~/.agents/skills/`）。每个 Skill 均为自包含目录，目标项目无需执行 `npm install`。
 
 </details>
 

@@ -3,7 +3,15 @@ import fs from "node:fs";
 import path from "node:path";
 import { parseArgs } from "node:util";
 
-const PHASES = ["discover", "slices", "design", "build", "walkthrough", "prefs"];
+const SKILL_SUFFIXES = [
+  "discover",
+  "slices",
+  "design",
+  "build",
+  "walkthrough",
+  "prefs",
+  "dumb-it-down",
+];
 const DEFAULT_PREFIX = "cw-dev-";
 const DEFAULT_TARGET = "agents";
 const TARGET_DIRS = {
@@ -51,8 +59,8 @@ function main(argv) {
     const removed = [];
     const skipped = [];
 
-    for (const phase of PHASES) {
-      const targetName = `${prefix}${phase}`;
+    for (const suffix of SKILL_SUFFIXES) {
+      const targetName = `${prefix}${suffix}`;
       const targetDir = path.join(skillsDest, targetName);
       if (!fs.existsSync(targetDir)) continue;
 

@@ -5,7 +5,7 @@ description: Standalone Comprehension Workflow Design skill. Collaboratively ali
 
 # `cw-design` — Standalone Design Skill
 
-Drive interactive design alignment and drafting in natural language, backed by three zero-dependency Node.js gate scripts (`scripts/validate_draft.mjs`, `scripts/validate_design_trace.mjs`, and `scripts/approve_design.mjs`). Never create, switch, or commit Git branches in this skill — branch management belongs to `cw-build`.
+Drive interactive design alignment and drafting in natural language, backed by four zero-dependency Node.js gate scripts (`scripts/validate_draft.mjs`, `scripts/resolve_config.mjs`, `scripts/validate_design_trace.mjs`, and `scripts/approve_design.mjs`). Never create, switch, or commit Git branches in this skill — branch management belongs to `cw-build`.
 
 ## 1. Entry & Context
 
@@ -94,13 +94,46 @@ node "/path/to/cw-design/scripts/validate_draft.mjs" .cw/slices/<slice-id>/desig
 - On `exit 1`, fix every reported line-numbered issue and re-run until `exit 0`.
 - Never present an unvalidated draft for human review.
 
-## 4. Human Review & Approval Lock
+## 4. Adversarial Design Review (Automatic Single-Shot Gate)
+
+Immediately after `validate_draft.mjs` exits `0` on the draft—and **before** presenting the design to the human—run a single-shot, clean-context, read-only Adversarial Design Review:
+
+1. **Resolve Optional Project Runner Config (`.cw/config.yaml`)**:
+   ```sh
+   node "/path/to/cw-design/scripts/resolve_config.mjs" <project_root>
+   ```
+   - `.cw/config.yaml` is optional project-level workflow runner config (distinct from user-level `cw-prefs`):
+     ```yaml
+     design:
+       adversarial_review:
+         command: ""   # Empty or file absent -> default to host read-only sub-agent
+     build:
+       verifier:
+         command: ""   # Reserved for heterogeneous build verifier; empty -> host read-only sub-agent
+     ```
+2. **Assemble Clean-Context Review Input**:
+   - Load the prompt template at [assets/adversarial-reviewer.md](assets/adversarial-reviewer.md).
+   - Provide **only**: the originating spec (if present), `slice.md` (if present), and `.cw/slices/<slice-id>/design.md`.
+   - Enforce the guardrails in `assets/adversarial-reviewer.md`: **single pass only** (no multi-turn debate), **maximum 5 findings**, strictly classified as `🔴 Blocker` or `🟡 Tradeoff`, with **no style nitpicks or speculative abstractions**.
+3. **Execute Reviewer (Default vs. External Override)**:
+   - **Default** (`.cw/config.yaml` absent or `design.adversarial_review.command` is `""`): invoke a single fresh, clean-context, read-only sub-agent using the current host model.
+   - **External Override** (`design.adversarial_review.command` is non-empty): pass the assembled prompt via **`stdin`** to the configured command and read its findings from **`stdout`**.
+   - **Fallback (Harness Without Subagents)**: if neither an external command nor sub-agent invocation is available, re-read the allowed inputs fresh and apply the `assets/adversarial-reviewer.md` rubric in a single pass.
+4. **Main-Agent Triage (Do Not Auto-Mutate Silently)**:
+   - Evaluate each finding independently and prepare a concise **Adversarial Review Triage Table** (`# | Severity | Finding | Recommendation | Rationale`) marking each item `Accept` or `Reject` with a 1-sentence rationale (or note `"No blocking or trade-off findings."` if clean).
+   - Present `design.md` and the Triage Table together in Section 5 so the human reviews both in one pass and makes a single decision.
+   - **Single-Shot Discipline**: Do not loop the adversarial reviewer automatically on `Revise` rounds unless the human explicitly requests a re-review after a major structural pivot.
+
+## 5. Human Review & Approval Lock
 
 1. Share a clickable link to `.cw/slices/<slice-id>/design.md`.
 2. Highlight the **3–5 most important human-review items** from visible sections (Core Rules, Product Edge Cases, Assumptions, Irreversible Trade-offs, and Blast Radius including any `🔴 Deleted` / `🔴 删除` items) in 3–5 plain whiteboard-style sentences (no jargon). Do not summarize collapsed Agent Guardrails.
-3. Tell the developer they can **edit `design.md` directly on disk**, then reply **Approve** or give **Feedback**.
-4. On **Feedback**: edit `.cw/slices/<slice-id>/design.md` in place, re-run `validate_draft.mjs`, summarize what changed, and ask for review again.
-5. On **explicit human Approve** (never without explicit confirmation in chat):
+3. Present the **Adversarial Review Triage Table** from Section 4 right alongside the summary (showing each finding, `🔴 Blocker` / `🟡 Tradeoff` severity, and your `Accept` / `Reject` recommendation with brief rationale).
+4. Tell the developer they can **edit `design.md` directly on disk**, and offer the 3-action approval menu (mirroring `cw-build`):
+   - **`Approve`**: lock `design.md` into `.cw/state.json` (step 5 below).
+   - **`Explain`**: delegate to the standalone `dumb-it-down` skill (`skills/dumb-it-down/SKILL.md`) to translate `design.md` into plain language directly in chat (**strictly read-only** — never edit `design.md` or any workspace file), then remain at this approval gate awaiting `Approve`, `Explain`, or `Revise`.
+   - **`Revise`**: apply human feedback and/or accepted triage findings to `.cw/slices/<slice-id>/design.md` in place, re-run `validate_draft.mjs`, summarize what changed, and return to this approval gate.
+5. On **explicit human `Approve`** (never without explicit confirmation in chat):
    - Write `.cw/slices/<slice-id>/trace.json` (`schemaVersion: 1`) capturing the upper-half graph: `requirement` (`kind: "business"`, `R1..Rn`) and `design` (`kind: "rule" | "edge_case" | "tradeoff"`, `origin: "design"`, `D*`/`EC*`/`T*`) nodes linked via `realized_by`, `bounded_by`, and `constrained_by` edges.
    - Validate the trace graph and lock the design into `.cw/state.json`:
 

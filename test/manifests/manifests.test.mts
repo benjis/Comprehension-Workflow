@@ -18,6 +18,7 @@ const EXPECTED_SKILLS = [
   "cw-build",
   "cw-walkthrough",
   "cw-prefs",
+  "dumb-it-down",
 ];
 
 function readJson<T = Record<string, unknown>>(relPath: string): T {
@@ -96,7 +97,7 @@ describe("Multi-agent plugin manifests & release version sync", () => {
     expect(codexMarketplace.plugins[0].policy.installation).toBe("AVAILABLE");
   });
 
-  it("points to a valid skills/ directory containing all 6 skills matching DSH plugin SKILLS", () => {
+  it("points to a valid skills/ directory containing all 7 skills matching DSH plugin SKILLS", () => {
     const codexSkillsDir = path.resolve(REPO_ROOT, codexPlugin.skills);
     expect(codexSkillsDir).toBe(path.join(REPO_ROOT, "skills"));
 

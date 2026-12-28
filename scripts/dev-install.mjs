@@ -6,7 +6,15 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
-const PHASES = ["discover", "slices", "design", "build", "walkthrough", "prefs"];
+const SKILLS = [
+  { source: "cw-discover", suffix: "discover" },
+  { source: "cw-slices", suffix: "slices" },
+  { source: "cw-design", suffix: "design" },
+  { source: "cw-build", suffix: "build" },
+  { source: "cw-walkthrough", suffix: "walkthrough" },
+  { source: "cw-prefs", suffix: "prefs" },
+  { source: "dumb-it-down", suffix: "dumb-it-down" },
+];
 const DEFAULT_PREFIX = "cw-dev-";
 const DEFAULT_TARGET = "agents";
 const TARGET_DIRS = {
@@ -155,9 +163,9 @@ function main(argv) {
 
     const skillsDest = path.join(targetProject, TARGET_DIRS[target], "skills");
     const installed = [];
-    for (const phase of PHASES) {
-      const targetName = `${prefix}${phase}`;
-      const sourceDir = path.join(REPO_ROOT, "skills", `cw-${phase}`);
+    for (const skill of SKILLS) {
+      const targetName = `${prefix}${skill.suffix}`;
+      const sourceDir = path.join(REPO_ROOT, "skills", skill.source);
       const targetDir = path.join(skillsDest, targetName);
       installOneSkill({ sourceDir, targetDir, targetName, metadata });
       installed.push(targetName);

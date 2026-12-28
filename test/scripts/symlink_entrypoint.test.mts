@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it } from "vitest";
 const REPO_SKILLS_DIR = path.resolve("skills");
 const CLI_SCRIPTS = [
   "cw-design/scripts/validate_draft.mjs",
+  "cw-design/scripts/resolve_config.mjs",
   "cw-design/scripts/validate_design_trace.mjs",
   "cw-design/scripts/approve_design.mjs",
   "cw-build/scripts/start_build.mjs",
