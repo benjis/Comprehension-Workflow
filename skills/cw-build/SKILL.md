@@ -112,6 +112,7 @@ Write `.cw/slices/<slice-id>/build-design.md` (produced by the clean-context Ver
      4. `## Assumptions & Trade-offs` / `## 前提与关键取舍`
      5. `## Architecture & Data` / `## 架构与数据`
    - Wrap unchanged sections in `<details><summary>Unchanged from Approved Design</summary>...</details>`.
+   - **Avoid Duplicating `Architecture & Data`**: When implementation only introduces localized signature tweaks (not a full redesign), highlight only the changed signatures/parts visibly in `## Architecture & Data` / `## 架构与数据` and collapse unchanged parts inside `<details><summary>Unchanged from Approved Design</summary>...</details>`—never re-expand the entire approved design block verbatim.
    - **Strip Construction Guardrails**: Completely remove all construction-phase `<details><summary>Agent Guardrails: ...</summary>...</details>` blocks (especially unchecked `- [ ]` test checklists and mechanical notes) from `build-design.md`.
 
 Run the verification gate and fix any reported issues until `exit 0` (the dirty-tree check automatically ignores `.cw/`):

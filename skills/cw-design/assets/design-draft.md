@@ -25,6 +25,8 @@
 # For pure visual/styling slices with no code call interface, replace this block with: N/A — ...
 ```
 
+<!-- Conditional (CLI slices): when introducing CLI subcommands or flags/options, include a compact table here (Option / Argument | Purpose | Default — Chinese: 参数 | 作用 | 默认值). Omit for non-CLI slices. -->
+
 ## Business Rules
 
 > Caution: Core business laws and edge cases below—if anything looks wrong, push back here before continuing.
@@ -81,6 +83,8 @@
 
 ```text
 # Core Domain & Collaboration Skeleton (no single-caller abstractions or speculative knobs; declarative slices show only actually modified code signatures)
+# For each new data class / struct / record:
+#   Responsibility: <1-line description of which stage's data this represents>
 # For each public/core method:
 #   Responsibility: <1-line responsibility>
 #   Input: <semantic meaning> — e.g., <concrete domain-realistic value>

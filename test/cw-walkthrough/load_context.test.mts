@@ -398,8 +398,17 @@ describe("load_context.mjs (CLI acceptance)", () => {
 });
 
 describe("cw-walkthrough standalone skill contract & read-only guarantee", () => {
-  it("ships SKILL.md covering code-first Inline Peek, high-signal annotation whitelist, language calibration, drift git show, read-only rules, and removes duplicate L1 Structural Delta/Rulings", () => {
+  it("ships SKILL.md covering Signal-to-Noise Triage (L0/L1/L2), Mermaid Call Map, parent-below Inline Peek, high-signal annotations, drift git show, and read-only rules", () => {
     const skillMd = fs.readFileSync(path.resolve("skills/cw-walkthrough/SKILL.md"), "utf8");
+    expect(skillMd).toMatch(/^name:\s*cw-walkthrough$/m);
+    expect(skillMd).toContain("Signal-to-Noise Triage");
+    expect(skillMd).toContain("L0 — Skip (Noise)");
+    expect(skillMd).toContain("L1 — Business Flow (Mental Model)");
+    expect(skillMd).toContain("L2 — Source Sniper (Verify)");
+    expect(skillMd).toContain("Mermaid Call Map");
+    expect(skillMd).toContain("Denoised Inlined Business Pseudocode");
+    expect(skillMd).toContain("parse_cli_args, format_output_table, validate_input");
+    expect(skillMd).toContain("right below the parent function's code block");
     expect(skillMd).toContain("load_context.mjs");
     expect(skillMd).toContain("Inline Peek");
     expect(skillMd).toContain("↳ Peek");
@@ -420,11 +429,14 @@ describe("cw-walkthrough standalone skill contract & read-only guarantee", () =>
     expect(skillMd).toContain("symbol_context");
     expect(skillMd).toContain("trace.json");
     expect(skillMd).toContain("trace_warning");
-    expect(skillMd).toMatch(/reading route|阅读路线/i);
-    expect(skillMd).toMatch(/expect\(\.\.\.\)\.toContain|zero code nodes|0 代码节点/i);
+    expect(skillMd).toMatch(/zero code nodes|0 代码节点/i);
+    expect(skillMd).not.toContain("cw-walkthrough-v2");
+    expect(skillMd).not.toContain("check_git_repo");
+    expect(skillMd).not.toContain("discover_slices");
+    expect(skillMd).not.toContain("render_scope_preview");
+    expect(skillMd).not.toContain("split the code block right below the call line");
     expect(skillMd).not.toContain("Traceability Overview");
     expect(skillMd).not.toContain("trace_overview");
-    expect(skillMd).not.toContain("Mermaid");
     expect(skillMd).not.toContain("index_markdown");
     expect(skillMd).not.toContain("symbol_tags");
     expect(skillMd).not.toContain("Structural Delta");

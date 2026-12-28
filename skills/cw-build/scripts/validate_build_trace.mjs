@@ -1,10 +1,11 @@
 #!/usr/bin/env node
 import fs from "node:fs";
 import path from "node:path";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 const SUPPORTED_SCHEMA_VERSION = 1;
 const HIGH_FAN_IN_THRESHOLD = 2;
+const MAX_HIGH_FAN_IN_HOTSPOTS = 3;
 const DESIGN_KINDS = new Set(["rule", "edge_case", "tradeoff"]);
 const DESIGN_ORIGINS = new Set(["design", "build-delta"]);
 const TEST_KINDS = new Set(["acceptance", "unit", "pbt"]);
@@ -452,8 +453,9 @@ function computeAuditMetrics(nodeMap, validEdges, errors) {
     const acceptanceGaps = [];
     const edgeCaseGaps = [];
     const unownedCode = [];
-    const highFanInHotspots = [];
+    const hotspotCandidates = [];
     const buildDeltas = [];
+    let ownedCodeCount = 0;
     for (const node of nodeMap.values()) {
         if (node.type === "requirement") {
             const hasAcceptance = canReachAcceptanceTest(node.id, nodeMap, outgoingByNode);
@@ -484,6 +486,7 @@ function computeAuditMetrics(nodeMap, validEdges, errors) {
                 unownedCode.push({ id: node.id, anchor: node.anchor });
             }
             else {
+                ownedCodeCount += 1;
                 const designIds = Array.from(designSet).sort();
                 const requirementSet = new Set();
                 for (const designId of designIds) {
@@ -497,7 +500,7 @@ function computeAuditMetrics(nodeMap, validEdges, errors) {
                 const requirementIds = Array.from(requirementSet).sort();
                 if (designIds.length >= HIGH_FAN_IN_THRESHOLD ||
                     requirementIds.length >= HIGH_FAN_IN_THRESHOLD) {
-                    highFanInHotspots.push({
+                    hotspotCandidates.push({
                         id: node.id,
                         anchor: node.anchor,
                         designIds,
@@ -505,6 +508,30 @@ function computeAuditMetrics(nodeMap, validEdges, errors) {
                     });
                 }
             }
+        }
+    }
+    hotspotCandidates.sort((a, b) => {
+        if (b.designIds.length !== a.designIds.length) {
+            return b.designIds.length - a.designIds.length;
+        }
+        if (b.requirementIds.length !== a.requirementIds.length) {
+            return b.requirementIds.length - a.requirementIds.length;
+        }
+        return a.id.localeCompare(b.id, "en", { numeric: true });
+    });
+    let highFanInHotspots = [];
+    if (hotspotCandidates.length === 1) {
+        highFanInHotspots = hotspotCandidates;
+    }
+    else if (hotspotCandidates.length > 1) {
+        const first = hotspotCandidates[0];
+        const allSameScore = hotspotCandidates.every((item) => item.designIds.length === first.designIds.length &&
+            item.requirementIds.length === first.requirementIds.length);
+        const hasNoStandout = allSameScore &&
+            (hotspotCandidates.length === ownedCodeCount ||
+                hotspotCandidates.length > MAX_HIGH_FAN_IN_HOTSPOTS);
+        if (hasNoStandout === false) {
+            highFanInHotspots = hotspotCandidates.slice(0, MAX_HIGH_FAN_IN_HOTSPOTS);
         }
     }
     return {
@@ -700,18 +727,16 @@ function main(argv) {
     return 0;
 }
 function isMainModule() {
-    if (process.argv[1] === undefined || process.argv[1] === "") {
+    if (!process.argv[1])
         return false;
-    }
+    const selfPath = fileURLToPath(import.meta.url);
     try {
-        const resolvedRealPath = fs.realpathSync(process.argv[1]);
-        return import.meta.url === pathToFileURL(resolvedRealPath).href;
+        return fs.realpathSync(path.resolve(process.argv[1])) === fs.realpathSync(selfPath);
     }
     catch {
-        const resolvedPath = path.resolve(process.argv[1]);
-        return import.meta.url === pathToFileURL(resolvedPath).href;
+        return path.resolve(process.argv[1]) === path.resolve(selfPath);
     }
 }
-if (isMainModule() === true) {
+if (isMainModule()) {
     process.exitCode = main(process.argv.slice(2));
 }

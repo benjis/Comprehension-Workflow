@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import fs from "node:fs";
 import path from "node:path";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
 
 export type DesignKind = "rule" | "edge_case" | "tradeoff";
 export type DesignRelation = "realized_by" | "bounded_by" | "constrained_by";
@@ -266,10 +266,11 @@ function main(argv: string[]): number {
 
 function isMainModule(): boolean {
   if (!process.argv[1]) return false;
+  const selfPath = fileURLToPath(import.meta.url);
   try {
-    return import.meta.url === pathToFileURL(fs.realpathSync(process.argv[1])).href;
+    return fs.realpathSync(path.resolve(process.argv[1])) === fs.realpathSync(selfPath);
   } catch {
-    return import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href;
+    return path.resolve(process.argv[1]) === path.resolve(selfPath);
   }
 }
 

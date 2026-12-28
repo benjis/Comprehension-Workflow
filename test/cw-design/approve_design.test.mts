@@ -354,6 +354,9 @@ describe("cw-design standalone skill assets & package contract", () => {
     expect(skillMd).toContain("/cw-build");
     expect(skillMd).toContain("Design is locked. Next step: run /cw-build.");
     expect(skillMd).toContain("设计已锁定，下一步请执行 /cw-build。");
+    expect(skillMd).toContain("CLI Arguments table");
+    expect(skillMd).toContain("参数 | 作用 | 默认值");
+    expect(skillMd).toContain("which stage's data it represents");
     expect(skillMd).not.toContain("fresh clean session");
     expect(skillMd).not.toContain("新开干净会话");
     expect(skillMd).not.toContain("Open Decisions");
@@ -384,6 +387,9 @@ describe("cw-design standalone skill assets & package contract", () => {
     expect(template).toContain(
       "Agent Guardrails: Mechanical Details & File Layouts (Not Required for Human Review)",
     );
+    expect(template).toContain("Option / Argument | Purpose | Default");
+    expect(template).toContain("For each new data class / struct / record:");
+    expect(template).toContain("which stage's data this represents");
     expect(template).not.toContain("Open Decisions");
     expect(template).not.toContain("Reversible / Local Implementation Choices");
     expect(template.indexOf("## Business Rules")).toBeLessThan(

@@ -6,7 +6,7 @@
 
 AI coding agents can generate thousands of lines of code in minutes—yet leave you spending hours figuring out what they actually changed, why they changed it, what silent assumptions they made, whether the tests actually prove anything, and how the generated code even works. **Human comprehension does not scale at the speed of AI code generation.**
 
-Comprehension belongs throughout the entire development lifecycle, not as an afterthought once the code is written. **Comprehension Workflow (CW)** addresses this with **four standalone, zero-dependency skills** (`cw-design`, `cw-build`, `cw-walkthrough`, `cw-prefs`). It focuses strictly on the tight **Design → Build → Walkthrough** loop, **plus** personal preferences—without forcing ticket trackers or heavy planning frameworks on you, so it pairs cleanly with whatever requirement or planning tools you already use.
+Comprehension belongs throughout the entire development lifecycle, not as an afterthought once the code is written. **Comprehension Workflow (CW)** centers on a tight **Design → Build → Walkthrough** inner loop (`cw-design`, `cw-build`, `cw-walkthrough`) plus phase-scoped personal preferences (`cw-prefs`)—zero runtime dependencies, without forcing ticket trackers or heavy planning frameworks on you. Two **optional** upstream planning skills (`cw-discover`, `cw-slices`) are also bundled if you want comprehension-first requirement discovery and vertical slicing before entering `cw-design`.
 
 > *This README practices what CW preaches: high-signal information you care about stays visible, while secondary details fold away on demand.*
 
@@ -18,8 +18,10 @@ Comprehension belongs throughout the entire development lifecycle, not as an aft
 
 ```mermaid
 flowchart LR
-    design["cw-design<br/>Clear Design &<br/>Key Trade-offs"] --> build["cw-build<br/>Hands-Off TDD &<br/>Independent Review"]
-    build --> walkthrough["cw-walkthrough<br/>Code-First Inline<br/>Walkthrough"]
+    discover["cw-discover (Optional)<br/>Requirement Discovery &<br/>Behavioral Spec"] -.-> slices["cw-slices (Optional)<br/>Vertical Comprehension<br/>Slicing"]
+    slices -.-> design["cw-design<br/>Clear Design &<br/>Key Trade-offs"]
+    design --> build["cw-build<br/>Hands-Off TDD &<br/>Independent Review"]
+    build --> walkthrough["cw-walkthrough<br/>Signal-to-Noise Triage<br/>Walkthrough"]
     design -.-> prefs["cw-prefs<br/>Personal Engineering<br/>Preferences"]
     build -.-> prefs
     walkthrough -.-> prefs
@@ -27,9 +29,11 @@ flowchart LR
 
 | Skill | Core Focus | How It Works |
 | --- | --- | --- |
+| **`cw-discover`** *(Optional)* | **Behavior-only requirement discovery** | *Separate what you are building and why from premature implementation details.*<br>• Runs comprehension-first batch grilling (or sanitizes existing PRDs/specs) into a thin, behavior-only spec (`.cw/specs/<spec-name>.md`) plus shared domain vocabulary (`.cw/terminology.md`).<br>• Defers CLI flags, schemas, and internal modules to `cw-design`. |
+| **`cw-slices`** *(Optional)* | **Comprehension-sized vertical slicing** | *Size slices by human comprehension and risk isolation, not arbitrary story counts.*<br>• Breaks a behavioral spec into vertical `.cw/slices/<slice-id>/slice.md` units with minimal `Blocked by` edges, 100% User Story mapping, and `High` / `Low` Risk Hints.<br>• Feeds directly into `cw-design` (or skips straight to `cw-design` for single-slice work). |
 | **`cw-design`** | **Separate human decisions from machine details** | *Developers should understand the design decisions and trade-offs behind the code they own.*<br>• Traditional AI specs mix human trade-offs with agent instructions into one wall of text. `cw-design` splits them apart.<br>• Pushes back on oversized slices, lays out human-facing decisions in causal order (`Goal & Scope` → `Usage` → `Business Rules` → `Assumptions & Trade-offs` → `Architecture & Data`, including `Blast Radius` and cleanup scope), and folds mechanical guardrails out of sight.<br>• Edit the draft directly anytime before approving. |
 | **`cw-build`** | **Hands-off TDD, Blast Radius gate & independent review** | *AI-generated code should be understandable by design, rather than relying on post-hoc explanations to mask complexity.*<br>• Runs dual-layer TDD, stops on business gaps instead of guessing, and enforces a deterministic Blast Radius gate right after committing.<br>• A fresh, read-only subagent—or another model of your choice for **cross-model adversarial review**—audits `git diff` for contract breaks, test cheating, and scope creep (letting the same agent grade its own homework just produces excuses).<br>• Outputs an as-built blueprint (`build-design.md`) focused on **completeness**, so you can verify at a glance that every approved requirement was actually tested. |
-| **`cw-walkthrough`** | **Code-first, zero-jump inline walkthrough** | *Code walkthroughs should do more than paraphrase what the code does—they should help you build a mental model of how it actually runs.*<br>• Shows real entry-point source code and folds key callees right in place, eliminating cross-file jumping.<br>• Highlights only real test data transformations, implicit logic/counterfactuals, and optional cross-language syntax bridging.<br>• Strictly read-only on your workspace. |
+| **`cw-walkthrough`** | **Signal-to-noise triage walkthrough** | *Code walkthroughs should build a reproducible mental model in 2–3 minutes—never drown you in boilerplate.*<br>• Triages changed symbols into **L0 Skip (Noise)**, **L1 Business Flow** (Mermaid Call Map + denoised inlined pseudocode), and **L2 Source Sniper** (real source code with collapsed `<details>` peeks and high-signal annotations).<br>• Strictly read-only on your workspace. |
 | **`cw-prefs`** | **Phase-scoped personal preferences** | *Everyone understands code differently. AI-assisted development should adapt to the developer, not the other way around.*<br>• Captures your engineering taste and review habits by phase (`design`, `build`, `walkthrough`).<br>• Unlike static, ever-growing global rules files, preferences stay isolated by phase, auto-prune duplicates, and always show a diff for your explicit approval before saving. |
 
 ---
@@ -82,7 +86,7 @@ claude plugin marketplace add benjis/Comprehension-Workflow
 claude plugin install cw@comprehension-workflow
 ```
 
-Invoke skills via `/cw:cw-design`, `/cw:cw-build`, `/cw:cw-walkthrough`, and `/cw:cw-prefs`.
+Invoke core skills via `/cw:cw-design`, `/cw:cw-build`, `/cw:cw-walkthrough`, and `/cw:cw-prefs` (plus optional upstream `/cw:cw-discover` and `/cw:cw-slices`).
 
 </details>
 
@@ -102,7 +106,10 @@ codex plugin add cw@comprehension-workflow
 OpenCode natively discovers skills in `.opencode/skills/`, `~/.config/opencode/skills/`, `.agents/skills/`, and `.claude/skills/`:
 
 ```bash
+# Core loop + prefs:
 npx skills add benjis/Comprehension-Workflow --skill cw-design cw-build cw-walkthrough cw-prefs
+# Optional upstream planning skills:
+npx skills add benjis/Comprehension-Workflow --skill cw-discover cw-slices
 ```
 
 </details>
@@ -110,7 +117,7 @@ npx skills add benjis/Comprehension-Workflow --skill cw-design cw-build cw-walkt
 <details>
 <summary><strong>DeepSeek Harness (DSH Plugin)</strong></summary>
 
-Installs and mounts all 4 skills automatically:
+Installs and mounts all skills automatically (core loop + optional `cw-discover` / `cw-slices`):
 - **CLI:** `dsh plugin add dsh-comprehension-workflow`
 - **Desktop:** **Settings → Plugins → Add plugin** → `dsh-comprehension-workflow`
 
@@ -119,7 +126,7 @@ Installs and mounts all 4 skills automatically:
 <details>
 <summary><strong>Direct Copy (Offline / Custom Harness)</strong></summary>
 
-Clone this repo and copy `skills/cw-{design,build,walkthrough,prefs}` into your harness's skills directory (e.g., `.agents/skills/`, `.opencode/skills/`, `.claude/skills/`, or `~/.agents/skills/`). Each skill is self-contained—no `npm install` needed in target projects.
+Clone this repo and copy `skills/cw-{design,build,walkthrough,prefs}` (and optionally `cw-{discover,slices}`) into your harness's skills directory (e.g., `.agents/skills/`, `.opencode/skills/`, `.claude/skills/`, or `~/.agents/skills/`). Each skill is self-contained—no `npm install` needed in target projects.
 
 </details>
 
@@ -130,7 +137,7 @@ Clone this repo and copy `skills/cw-{design,build,walkthrough,prefs}` into your 
 <details>
 <summary><strong>Development & Local Testing</strong></summary>
 
-All 4 skills are written in TypeScript (`src/cw-*/*.mts`), compiled to zero-dependency ESM (`skills/cw-*/scripts/*.mjs`), linted with Biome, and tested with Vitest:
+All 4 scripted skills are written in TypeScript (`src/cw-*/*.mts`), compiled to zero-dependency ESM (`skills/cw-*/scripts/*.mjs`), linted with Biome, and tested with Vitest (the optional `cw-discover` and `cw-slices` skills are pure Markdown):
 
 ```bash
 npm ci

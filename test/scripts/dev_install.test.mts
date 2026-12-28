@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 const INSTALL_SCRIPT = path.resolve("scripts/dev-install.mjs");
 const UNINSTALL_SCRIPT = path.resolve("scripts/dev-uninstall.mjs");
-const PHASES = ["design", "build", "walkthrough", "prefs"];
+const PHASES = ["discover", "slices", "design", "build", "walkthrough", "prefs"];
 
 const tempDirs: string[] = [];
 
@@ -23,7 +23,7 @@ afterEach(() => {
 });
 
 describe("scripts/dev-install.mjs & scripts/dev-uninstall.mjs", () => {
-  it("installs all 4 skills with default cw-dev- prefix, rewrites SKILL.md name, writes DEV-BUILD, and uninstalls cleanly", () => {
+  it("installs all 6 skills with default cw-dev- prefix, rewrites SKILL.md name, writes DEV-BUILD, and uninstalls cleanly", () => {
     const project = makeTempProject();
 
     const install = spawnSync(process.execPath, [INSTALL_SCRIPT, project, "--skip-build"], {

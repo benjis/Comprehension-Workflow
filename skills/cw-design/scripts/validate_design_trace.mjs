@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import fs from "node:fs";
 import path from "node:path";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
 const DESIGN_KINDS = new Set(["rule", "edge_case", "tradeoff"]);
 const RELATION_TARGET_KIND = {
     realized_by: "rule",
@@ -192,11 +192,12 @@ function main(argv) {
 function isMainModule() {
     if (!process.argv[1])
         return false;
+    const selfPath = fileURLToPath(import.meta.url);
     try {
-        return import.meta.url === pathToFileURL(fs.realpathSync(process.argv[1])).href;
+        return fs.realpathSync(path.resolve(process.argv[1])) === fs.realpathSync(selfPath);
     }
     catch {
-        return import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href;
+        return path.resolve(process.argv[1]) === path.resolve(selfPath);
     }
 }
 if (isMainModule()) {

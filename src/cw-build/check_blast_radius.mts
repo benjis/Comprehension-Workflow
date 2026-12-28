@@ -2,7 +2,7 @@
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import {
   loadStateForSlice,
@@ -332,18 +332,16 @@ function main(argv: string[]): number {
   }
 }
 
-function isDirectCliExecution(): boolean {
-  if (!process.argv[1]) {
-    return false;
-  }
+function isMainModule(): boolean {
+  if (!process.argv[1]) return false;
+  const selfPath = fileURLToPath(import.meta.url);
   try {
-    const realEntryPath = fs.realpathSync(path.resolve(process.argv[1]));
-    return import.meta.url === pathToFileURL(realEntryPath).href;
+    return fs.realpathSync(path.resolve(process.argv[1])) === fs.realpathSync(selfPath);
   } catch {
-    return import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href;
+    return path.resolve(process.argv[1]) === path.resolve(selfPath);
   }
 }
 
-if (isDirectCliExecution()) {
+if (isMainModule()) {
   process.exitCode = main(process.argv.slice(2));
 }

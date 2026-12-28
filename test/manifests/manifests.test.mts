@@ -11,7 +11,14 @@ const dshPlugin = require("../../lib/index.js") as {
 };
 
 const REPO_ROOT = path.resolve(".");
-const EXPECTED_SKILLS = ["cw-design", "cw-build", "cw-walkthrough", "cw-prefs"];
+const EXPECTED_SKILLS = [
+  "cw-discover",
+  "cw-slices",
+  "cw-design",
+  "cw-build",
+  "cw-walkthrough",
+  "cw-prefs",
+];
 
 function readJson<T = Record<string, unknown>>(relPath: string): T {
   return JSON.parse(fs.readFileSync(path.join(REPO_ROOT, relPath), "utf8")) as T;
@@ -89,7 +96,7 @@ describe("Multi-agent plugin manifests & release version sync", () => {
     expect(codexMarketplace.plugins[0].policy.installation).toBe("AVAILABLE");
   });
 
-  it("points to a valid skills/ directory containing all 4 skills matching DSH plugin SKILLS", () => {
+  it("points to a valid skills/ directory containing all 6 skills matching DSH plugin SKILLS", () => {
     const codexSkillsDir = path.resolve(REPO_ROOT, codexPlugin.skills);
     expect(codexSkillsDir).toBe(path.join(REPO_ROOT, "skills"));
 

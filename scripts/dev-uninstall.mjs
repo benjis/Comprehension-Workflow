@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { parseArgs } from "node:util";
 
-const PHASES = ["design", "build", "walkthrough", "prefs"];
+const PHASES = ["discover", "slices", "design", "build", "walkthrough", "prefs"];
 const DEFAULT_PREFIX = "cw-dev-";
 const DEFAULT_TARGET = "agents";
 const TARGET_DIRS = {

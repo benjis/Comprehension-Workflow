@@ -280,6 +280,7 @@ describe("cw-build standalone skill assets & zero-dependency scripts", () => {
     expect(skillMd).toMatch(/Acceptance Tests/i);
     expect(skillMd).toMatch(/Unit Tests/i);
     expect(skillMd).toMatch(/git diff/i);
+    expect(skillMd).toContain("Avoid Duplicating `Architecture & Data`");
     expect(skillMd).not.toContain("Max 2 Rounds");
     expect(skillMd).not.toContain("Delivered Files & Execution Trace");
   });

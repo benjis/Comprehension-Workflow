@@ -1,6 +1,7 @@
 #!/usr/bin/env node
+import fs from "node:fs";
 import path from "node:path";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { assertCleanWorkspaceOutsideCw, assertNoGitOperationInProgress, loadStateForSlice, readGitInfo, readUtf8Strict, resolveSliceFile, verifyDesignIntegrity, writeFileAtomically, writeStateAtomically, } from "./state.mjs";
 import { validateBuildDesignMarkdown } from "./verify_build_design.mjs";
@@ -79,6 +80,17 @@ function main(argv) {
         return 1;
     }
 }
-if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
+function isMainModule() {
+    if (!process.argv[1])
+        return false;
+    const selfPath = fileURLToPath(import.meta.url);
+    try {
+        return fs.realpathSync(path.resolve(process.argv[1])) === fs.realpathSync(selfPath);
+    }
+    catch {
+        return path.resolve(process.argv[1]) === path.resolve(selfPath);
+    }
+}
+if (isMainModule()) {
     process.exitCode = main(process.argv.slice(2));
 }

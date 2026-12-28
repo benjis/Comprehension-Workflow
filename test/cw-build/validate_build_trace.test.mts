@@ -285,6 +285,79 @@ describe("validateBuildTrace (unit)", () => {
     }
   });
 
+  it("caps highFanInHotspots to Top 3 sorted by fan-in descending when more than 3 symbols qualify", () => {
+    const trace = makeValidFullTrace();
+    trace.nodes.push(
+      { id: "D2", type: "design", kind: "rule", origin: "design", summary: "Rule 2" },
+      { id: "D3", type: "design", kind: "rule", origin: "design", summary: "Rule 3" },
+      { id: "D4", type: "design", kind: "rule", origin: "design", summary: "Rule 4" },
+      { id: "C2", type: "code", kind: "symbol", anchor: "src/app.ts#fnTwo" },
+      { id: "C3", type: "code", kind: "symbol", anchor: "src/app.ts#fnThree" },
+      { id: "C4", type: "code", kind: "symbol", anchor: "src/app.ts#fnFour" },
+      { id: "C5", type: "code", kind: "symbol", anchor: "src/app.ts#fnFive" },
+    );
+    trace.edges.push(
+      { from: "R1", to: "D2", relation: "realized_by" },
+      { from: "R2", to: "D3", relation: "realized_by" },
+      { from: "R2", to: "D4", relation: "realized_by" },
+      // C1: 2 designs (D1, D2)
+      { from: "D2", to: "C1", relation: "implemented_by" },
+      // C2: 4 designs (D1, D2, D3, D4) -> #1
+      { from: "D1", to: "C2", relation: "implemented_by" },
+      { from: "D2", to: "C2", relation: "implemented_by" },
+      { from: "D3", to: "C2", relation: "implemented_by" },
+      { from: "D4", to: "C2", relation: "implemented_by" },
+      // C3: 3 designs (D1, D2, D3) -> #2
+      { from: "D1", to: "C3", relation: "implemented_by" },
+      { from: "D2", to: "C3", relation: "implemented_by" },
+      { from: "D3", to: "C3", relation: "implemented_by" },
+      // C4: 2 designs (D1, D3) with 2 reqs -> #3 (beats C1 which has 1 req)
+      { from: "D1", to: "C4", relation: "implemented_by" },
+      { from: "D3", to: "C4", relation: "implemented_by" },
+      // C5: 2 designs (D3, D4) with 1 req
+      { from: "D3", to: "C5", relation: "implemented_by" },
+      { from: "D4", to: "C5", relation: "implemented_by" },
+    );
+
+    const result = validateBuildTrace(trace);
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.audit.highFanInHotspots.map((h) => h.id)).toEqual(["C2", "C3", "C4"]);
+      const markdown = renderBuildTraceMarkdown(result);
+      expect(markdown).toContain("#### 重点审阅代码");
+      expect(markdown).toContain("`C2`");
+      expect(markdown).toContain("`C3`");
+      expect(markdown).toContain("`C4`");
+      expect(markdown).not.toContain("`C5`");
+    }
+  });
+
+  it("omits highFanInHotspots section when all symbols have identical fan-in with no standout hotspot", () => {
+    const trace = makeValidFullTrace();
+    trace.nodes.push(
+      { id: "D2", type: "design", kind: "rule", origin: "design", summary: "Rule 2" },
+      { id: "C2", type: "code", kind: "symbol", anchor: "src/app.ts#fnTwo" },
+      { id: "C3", type: "code", kind: "symbol", anchor: "src/app.ts#fnThree" },
+    );
+    trace.edges.push(
+      { from: "R1", to: "D2", relation: "realized_by" },
+      // All 3 owned symbols have identical fan-in: 2 designs / 1 req
+      { from: "D2", to: "C1", relation: "implemented_by" },
+      { from: "D1", to: "C2", relation: "implemented_by" },
+      { from: "D2", to: "C2", relation: "implemented_by" },
+      { from: "D1", to: "C3", relation: "implemented_by" },
+      { from: "D2", to: "C3", relation: "implemented_by" },
+    );
+
+    const result = validateBuildTrace(trace);
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.audit.highFanInHotspots).toEqual([]);
+      const markdown = renderBuildTraceMarkdown(result);
+      expect(markdown).not.toContain("#### 重点审阅代码");
+    }
+  });
+
   it("passes cleanly for a docs/prompt slice with zero code nodes", () => {
     const trace = {
       schemaVersion: 1,

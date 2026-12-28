@@ -23,15 +23,22 @@ afterEach(() => {
 });
 
 describe("DSH plugin wrapper (lib/index.js)", () => {
-  it("exports all 4 standalone skills with zero Ruby dependency checks", () => {
+  it("exports all 6 standalone skills with zero Ruby dependency checks", () => {
     expect(plugin.name).toBe("comprehension-workflow");
-    expect(plugin.SKILLS).toEqual(["cw-design", "cw-build", "cw-walkthrough", "cw-prefs"]);
+    expect(plugin.SKILLS).toEqual([
+      "cw-discover",
+      "cw-slices",
+      "cw-design",
+      "cw-build",
+      "cw-walkthrough",
+      "cw-prefs",
+    ]);
 
     const source = fs.readFileSync(path.resolve("lib/index.js"), "utf8");
     expect(source).not.toMatch(/ruby/i);
   });
 
-  it("mounts all 4 skills into skillsDir and cleans them up on dispose", () => {
+  it("mounts all 6 skills into skillsDir and cleans them up on dispose", () => {
     const skillsDir = fs.mkdtempSync(path.join(os.tmpdir(), "cw-dsh-test-"));
     tempDirs.push(skillsDir);
 

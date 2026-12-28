@@ -6,7 +6,7 @@
 
 AI 编码代理可以在几分钟内生成上千行代码，却可能让你花几小时去弄清它到底改了什么、为什么这么改、它偷偷做了哪些假设、以及生成的测试到底有没有测到点子上、生成的代码是如何工作的。**人类理解力的扩展速度，跟不上 AI 生成代码的速度。**
 
-可理解性应该贯穿整个开发生命周期，而不是代码写完后的事后补救。**Comprehension Workflow (CW)** 用 **4 个独立、零运行时依赖的 Skill**（`cw-design`、`cw-build`、`cw-walkthrough`、`cw-prefs`）解决这个痛点。它只专注打通**设计 → 实现 → 导读**的小闭环，外加**个人偏好（Prefs）**，不强行捆绑项目管理或重型规划框架，可以和你现有的需求与规划流程无缝配合。
+可理解性应该贯穿整个开发生命周期，而不是代码写完后的事后补救。**Comprehension Workflow (CW)** 以**设计 → 实现 → 导读**的紧凑核心内环（`cw-design`、`cw-build`、`cw-walkthrough`）与按阶段隔离的**个人偏好（`cw-prefs`）**为核心——零运行时依赖，不强行捆绑项目管理或重型规划框架，可以和你现有的需求与规划流程无缝配合。同时随包附带两个**可选（Optional）**的上游规划技能（`cw-discover`、`cw-slices`），按需用于需求澄清与垂直切片。
 
 > *这份 README 本身就践行 CW 的渐进式披露原则：默认只展开人类真正关心的高信噪比信息，其余细节按需折叠。*
 
@@ -18,8 +18,10 @@ AI 编码代理可以在几分钟内生成上千行代码，却可能让你花�
 
 ```mermaid
 flowchart LR
-    design["cw-design<br/>对齐清晰设计与<br/>关键取舍"] --> build["cw-build<br/>自治 TDD 与<br/>独立对抗审查"]
-    build --> walkthrough["cw-walkthrough<br/>代码优先原地折叠<br/>代码导读"]
+    discover["cw-discover (Optional)<br/>需求探索与纯行为 Spec"] -.-> slices["cw-slices (Optional)<br/>可理解粒度垂直切片"]
+    slices -.-> design["cw-design<br/>对齐清晰设计与<br/>关键取舍"]
+    design --> build["cw-build<br/>自治 TDD 与<br/>独立对抗审查"]
+    build --> walkthrough["cw-walkthrough<br/>信噪比分诊<br/>代码导读"]
     design -.-> prefs["cw-prefs<br/>沉淀个人工程<br/>审美与偏好"]
     build -.-> prefs
     walkthrough -.-> prefs
@@ -27,9 +29,11 @@ flowchart LR
 
 | Skill | 核心定位 | 如何运作 |
 | --- | --- | --- |
+| **`cw-discover`** *（Optional）* | **纯行为需求发现与 Spec 净化** | *把“做什么、为什么做”与过早的实现细节彻底解耦。*<br>• 通过分批追问（或净化既有 PRD/需求文档），产出简洁的纯行为规格（`.cw/specs/<spec-name>.md`）与共享领域术语表（`.cw/terminology.md`）。<br>• 将 CLI 参数、数据结构与模块边界留给下游 `cw-design`。 |
+| **`cw-slices`** *（Optional）* | **按人类理解粒度做垂直切片** | *按理解成本与风险隔离切分，而非机械按 Story 数量切分。*<br>• 将行为规格拆分为垂直可验收的 `.cw/slices/<slice-id>/slice.md`，显式声明最小阻塞边（`Blocked by`）、100% User Story 映射与 `High` / `Low` 风险提示。<br>• 可直接衔接 `cw-design`（单切片需求也可跳过直接进入 `cw-design`）。 |
 | **`cw-design`** | **把给人看和给机器看的信息彻底分开** | *开发者必须理解自己所负责代码背后的设计决策与取舍。*<br>• 传统 AI 设计稿把人读的业务取舍和 AI 读的施工指令混成一团，造成极大阅读负担；`cw-design` 将两者彻底分离。<br>• 先拦截过大切片，按因果顺序摊开核心决策（`目标与范围` → `用法` → `核心业务逻辑` → `前提与关键取舍` → `架构与数据`，含显式 `影响范围` 与清理清单），把施工期机械约束自动折叠。<br>• 批准前可随时直接在编辑器里修改。 |
 | **`cw-build`** | **放手跑 TDD、越界门禁与独立对抗审查** | *AI 生成的代码应该在设计上就易于理解，而不是靠事后解释去掩盖复杂度。*<br>• 执行双层 TDD，遇业务盲区立即停手不瞎猜，提交后运行确定性越界门禁（Blast Radius Gate）。<br>• 由全新空白上下文的只读子 Agent——或接入另一个模型做**跨模型对抗性审查**——专门审计 `git diff` 中的契约违背、测试作弊与范围蔓延（让同一个 Agent 自查只会替自己的捷径找借口）。<br>• 最终产出强调**完备性（Completeness）**的竣工图纸（`build-design.md`），让你一眼核对已批准的设计要求是否全部被测试覆盖。 |
-| **`cw-walkthrough`** | **代码优先、原地折叠、零跳跃导读（Inline Peek）** | *代码导读不应只是把代码换句话复述一遍，而应帮你建立它真实运行时的心智模型。*<br>• 直接展示入口真实源码，在调用处原地折叠关键子方法，消除跨文件跳跃疲劳。<br>• 只标注真实测试数据变形、隐性逻辑与反事实检验，以及可选的跨语言语法桥接。<br>• 全程绝对只读，不改动工作区一行代码。 |
+| **`cw-walkthrough`** | **信噪比分诊导读（Signal-to-Noise Triage）** | *在 2–3 分钟内建立可复现的心智模型，绝不让样板代码淹没注意力。*<br>• 将变更符号分为 **L0 跳过噪音**、**L1 主干业务流**（Mermaid 调用图 + 去噪内联业务伪代码）与 **L2 源码狙击**（核心源码 + 折叠 `<details>` 展开与高信噪比注释）。<br>• 全程绝对只读，不改动工作区一行代码。 |
 | **`cw-prefs`** | **按阶段隔离的个人偏好** | *每个人理解代码的方式各不相同。AI 辅助开发应该适应开发者，而不是反过来。*<br>• 按阶段（`design`、`build`、`walkthrough`）沉淀你的工程审美与阅读习惯。<br>• 不同于越堆越长的静态全局规则文件，它按阶段隔离、自动去重瘦身，且每次修改前都会展示 Diff 等待你明确确认。 |
 
 ---
@@ -82,7 +86,7 @@ claude plugin marketplace add benjis/Comprehension-Workflow
 claude plugin install cw@comprehension-workflow
 ```
 
-安装后可直接通过 `/cw:cw-design`、`/cw:cw-build`、`/cw:cw-walkthrough`、`/cw:cw-prefs` 调用。
+安装后可直接通过 `/cw:cw-design`、`/cw:cw-build`、`/cw:cw-walkthrough`、`/cw:cw-prefs` 调用核心内环（以及可选上游 `/cw:cw-discover`、`/cw:cw-slices`）。
 
 </details>
 
@@ -102,7 +106,10 @@ codex plugin add cw@comprehension-workflow
 OpenCode 原生零配置扫描 `.opencode/skills/`、`~/.config/opencode/skills/`、`.agents/skills/` 与 `.claude/skills/`：
 
 ```bash
+# 核心内环 + 个人偏好：
 npx skills add benjis/Comprehension-Workflow --skill cw-design cw-build cw-walkthrough cw-prefs
+# 可选上游规划技能：
+npx skills add benjis/Comprehension-Workflow --skill cw-discover cw-slices
 ```
 
 </details>
@@ -110,7 +117,7 @@ npx skills add benjis/Comprehension-Workflow --skill cw-design cw-build cw-walkt
 <details>
 <summary><strong>DeepSeek Harness (DSH) 插件</strong></summary>
 
-自动安装并挂载全部 4 个独立 Skill：
+自动安装并挂载全部 Skill（含核心内环与可选上游 `cw-discover` / `cw-slices`）：
 - **CLI：** `dsh plugin add dsh-comprehension-workflow`
 - **桌面端：** **Settings → Plugins → Add plugin** → `dsh-comprehension-workflow`
 
@@ -119,7 +126,7 @@ npx skills add benjis/Comprehension-Workflow --skill cw-design cw-build cw-walkt
 <details>
 <summary><strong>直接复制（离线 / 自定义宿主）</strong></summary>
 
-克隆本仓库后，将 `skills/cw-{design,build,walkthrough,prefs}` 复制到对应宿主的 Skills 目录（如 `.agents/skills/`、`.opencode/skills/`、`.claude/skills/` 或 `~/.agents/skills/`）。每个 Skill 均为自包含目录，目标项目无需执行 `npm install`。
+克隆本仓库后，将 `skills/cw-{design,build,walkthrough,prefs}`（以及按需复制 `cw-{discover,slices}`）复制到对应宿主的 Skills 目录（如 `.agents/skills/`、`.opencode/skills/`、`.claude/skills/` 或 `~/.agents/skills/`）。每个 Skill 均为自包含目录，目标项目无需执行 `npm install`。
 
 </details>
 
@@ -130,7 +137,7 @@ npx skills add benjis/Comprehension-Workflow --skill cw-design cw-build cw-walkt
 <details>
 <summary><strong>开发与本地验证</strong></summary>
 
-4 个 Skill 全部使用 TypeScript（`src/cw-*/*.mts`）编写，编译为零运行时依赖的 ESM（`skills/cw-*/scripts/*.mjs`），配合 Biome 与 Vitest 保障质量：
+4 个带门禁脚本的 Skill 全部使用 TypeScript（`src/cw-*/*.mts`）编写，编译为零运行时依赖的 ESM（`skills/cw-*/scripts/*.mjs`），配合 Biome 与 Vitest 保障质量（可选上游 `cw-discover` 与 `cw-slices` 为纯 Markdown 技能）：
 
 ```bash
 npm ci
