@@ -3,6 +3,10 @@
 - **Approved Design**: `revision 1`
 - **Source Commit**: `796046a453baf6d40b7a432e7d888cdaa1796aab`
 
+## 需人工关注
+
+0 项需人工关注 — 所有硬门禁通过，可直接 Finish。
+
 ## 结构偏差
 
 无 — 实现与已批准设计（revision 1）完全一致，无结构偏差。

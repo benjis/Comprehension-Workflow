@@ -453,6 +453,29 @@ describe("finish_build.mjs (CLI acceptance)", () => {
     expect(state.slices["rate-limiter"].status).toBe("completed");
   });
 
+  it("treats build.post_finish.hooks: [] as no-op with empty array, no warning, and exit 0", () => {
+    const { projectRoot, buildDesignPath, statePath } = setupVerifiedSlice("verified");
+    fs.writeFileSync(
+      path.join(projectRoot, ".cw", "config.yaml"),
+      ["build:", "  post_finish:", "    hooks: []"].join("\n"),
+      "utf8",
+    );
+
+    const proc = spawnSync(process.execPath, [FINISH_SCRIPT, buildDesignPath], {
+      encoding: "utf8",
+    });
+    expect(proc.status).toBe(0);
+    expect(proc.stderr).toBe("");
+
+    const out = JSON.parse(proc.stdout);
+    expect(out.status).toBe("completed");
+    expect(out.post_finish_hooks).toEqual([]);
+    expect(out.post_finish_warning).toBeUndefined();
+
+    const state = JSON.parse(fs.readFileSync(statePath, "utf8"));
+    expect(state.slices["rate-limiter"].status).toBe("completed");
+  });
+
   it("auto-finishes with --headless or CW_HEADLESS=1 when Needs Attention is zero and gaps == 0 (EN and ZH)", () => {
     const { buildDesignPath, statePath } = setupVerifiedSlice("verified");
     const procEn = spawnSync(process.execPath, [FINISH_SCRIPT, buildDesignPath, "--headless"], {
@@ -719,17 +742,25 @@ describe("cw-build standalone skill assets & zero-dependency scripts", () => {
     expect(skillMd).toMatch(/Unit Tests/i);
     expect(skillMd).toMatch(/git diff/i);
     expect(skillMd).toContain("Avoid Duplicating `Architecture & Data`");
+    expect(skillMd).not.toContain("Max 2 Rounds");
+    expect(skillMd).not.toContain("Delivered Files & Execution Trace");
+  });
+
+  it("ships SKILL.md covering exception-first build pipeline and semantic triage (cw080-01)", () => {
+    const skillMd = fs.readFileSync(path.resolve("skills/cw-build/SKILL.md"), "utf8");
     expect(skillMd).toContain("test_out_of_bounds");
     expect(skillMd).toContain("## Needs Attention` / `## 需人工关注");
     expect(skillMd).toContain("Benign");
     expect(skillMd).toContain("Needs Attention");
     expect(skillMd).toContain("0 items need attention");
     expect(skillMd).toContain("0 项需人工关注");
+  });
+
+  it("ships SKILL.md covering headless outer-loop build protocol (cw080-04)", () => {
+    const skillMd = fs.readFileSync(path.resolve("skills/cw-build/SKILL.md"), "utf8");
     expect(skillMd).toContain("Headless Mode Protocol");
     expect(skillMd).toContain("--headless");
     expect(skillMd).toContain("CW_HEADLESS");
-    expect(skillMd).not.toContain("Max 2 Rounds");
-    expect(skillMd).not.toContain("Delivered Files & Execution Trace");
   });
 
   it("has zero external runtime imports in compiled .mjs scripts", () => {
