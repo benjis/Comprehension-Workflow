@@ -1,0 +1,43 @@
+{
+  "schema_version": 1,
+  "active_slice": "cw080-01-exception-first-build-triage",
+  "slices": {
+    "cw080-01-exception-first-build-triage": {
+      "slice_id": "cw080-01-exception-first-build-triage",
+      "title": "01: 异常优先构建流水线与语义分诊",
+      "status": "completed",
+      "design": {
+        "path": ".cw/slices/cw080-01-exception-first-build-triage/design.md",
+        "sha256": "47da330f17240ec9d406b8c2e243e7e9d6dfbf8bf2699ffe265358f9ac882c8d",
+        "revision": 1,
+        "approved_at": "2026-12-29T07:53:14.993Z",
+        "human_response": "Approved"
+      },
+      "build": {
+        "base_commit": "24a84ad3bc5ed8ccad74e865fecaf92b16211e08",
+        "branch": "cw-loop/work-20261229-071357-22db23-cw080-01-exception-first-build-triage",
+        "source_commit": "70c3720c95562d7ead98fdb3ccc9ef589180fe3d",
+        "changed_files": [
+          "skills/cw-build/SKILL.md",
+          "skills/cw-build/scripts/check_blast_radius.mjs",
+          "skills/cw-build/scripts/verify_build_design.mjs",
+          "src/cw-build/check_blast_radius.mts",
+          "src/cw-build/verify_build_design.mts",
+          "test/cw-build/check_blast_radius.test.mts",
+          "test/cw-build/finish_build.test.mts",
+          "test/cw-build/verify_build_design.test.mts"
+        ],
+        "build_design_path": ".cw/slices/cw080-01-exception-first-build-triage/build-design.md",
+        "test_commands": [
+          "npm run check"
+        ],
+        "coverage": {
+          "tested": 9,
+          "gaps": 0
+        },
+        "verified_at": "2026-12-29T07:59:28.371Z",
+        "completed_at": "2026-12-29T07:59:28.524Z"
+      }
+    }
+  }
+}

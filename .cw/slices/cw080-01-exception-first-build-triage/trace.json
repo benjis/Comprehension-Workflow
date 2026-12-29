@@ -1,0 +1,279 @@
+{
+  "schemaVersion": 1,
+  "slice": "cw080-01-exception-first-build-triage",
+  "nodes": [
+    {
+      "id": "R1",
+      "type": "requirement",
+      "kind": "business",
+      "summary": "影响范围门禁对生产代码越界保持硬红灯阻断，将纯测试文件越界作为全局默认规则降级为软警告（不新增配置开关），并把软警告清单透传给独立 Verifier。"
+    },
+    {
+      "id": "R2",
+      "type": "requirement",
+      "kind": "business",
+      "summary": "构建验证顺序调整为「确定性审计前置（影响范围检查 + 追溯图校验）→ 独立只读 Verifier 语义分诊 → 异常优先报告」；硬门禁不可豁免，仅软警告与结构偏差参与 Benign / Needs Attention 分诊，无异常时明确呈现零关注项。"
+    },
+    {
+      "id": "R3",
+      "type": "requirement",
+      "kind": "business",
+      "summary": "聊天交付摘要与 build-design.md 顶部均置顶呈现「需人工关注（Needs Attention）」区块；保留 build-design.md 文件名、完整正文与未折叠的全绿验证矩阵供代码审查使用。"
+    },
+    {
+      "id": "D1",
+      "type": "design",
+      "kind": "rule",
+      "origin": "design",
+      "summary": "生产与测试越界硬软分离：未声明变更拆分为 out_of_bounds（生产/配置，exit 1）与 test_out_of_bounds（纯测试，软警告 exit 0），全局默认无开关。"
+    },
+    {
+      "id": "D2",
+      "type": "design",
+      "kind": "rule",
+      "origin": "design",
+      "summary": "确定性审计前置顺序：Builder 提交后先跑 check_blast_radius.mjs 与 validate_build_trace.mjs（基于 trace.build.tmp.json），再将结果与 git diff 交给独立只读 Verifier。"
+    },
+    {
+      "id": "D3",
+      "type": "design",
+      "kind": "rule",
+      "origin": "design",
+      "summary": "硬失败不可被分诊豁免：独立 Verifier 发现硬失败必须直接返回 FAIL，仅在 PASS 后才将 trace.build.tmp.json 原子替换至 trace.json。"
+    },
+    {
+      "id": "D4",
+      "type": "design",
+      "kind": "rule",
+      "origin": "design",
+      "summary": "软警告与偏差语义分诊：独立 Verifier 对 test_out_of_bounds、unownedCode 与 Structural Delta/buildDeltas 逐项分诊为 Benign 或 Needs Attention，无异常时明确呈现零关注项。"
+    },
+    {
+      "id": "D5",
+      "type": "design",
+      "kind": "rule",
+      "origin": "design",
+      "summary": "异常置顶且正文不折叠：聊天交付摘要与 build-design.md 顶部置顶 ## Needs Attention / ## 需人工关注 区块，保留 build-design.md 文件名、完整正文与未折叠验证矩阵。"
+    },
+    {
+      "id": "EC1",
+      "type": "design",
+      "kind": "edge_case",
+      "origin": "design",
+      "summary": "同一次提交既改了未声明生产文件又新增未声明测试文件时，同时填充 out_of_bounds 与 test_out_of_bounds，但以硬阻断优先返回 exit 1 并在 stderr 列出两类信息。"
+    },
+    {
+      "id": "EC2",
+      "type": "design",
+      "kind": "edge_case",
+      "origin": "design",
+      "summary": "路径名称模糊的文件或规范文档（如 vitest.config.ts、src/testHelper.mts、src/contest.mts、specs/openapi.yaml）保守判定为非测试文件，归入 out_of_bounds 硬阻断。"
+    },
+    {
+      "id": "EC3",
+      "type": "design",
+      "kind": "edge_case",
+      "origin": "design",
+      "summary": "绿地设计（is_greenfield: true）跳过越界检查，out_of_bounds 与 test_out_of_bounds 均为空数组并返回 exit 0。"
+    },
+    {
+      "id": "EC4",
+      "type": "design",
+      "kind": "edge_case",
+      "origin": "design",
+      "summary": "纯测试文件越界但修改无关模块断言或放宽检查时，独立 Verifier 不得归类为 Benign（测试作弊/静默回归直接 FAIL，否则列入 Needs Attention）。"
+    },
+    {
+      "id": "T1",
+      "type": "design",
+      "kind": "tradeoff",
+      "origin": "design",
+      "summary": "采用跨语言保守路径规则识别纯测试文件（专用测试目录段或标准测试文件名模式），未命中一律按生产文件硬阻断。"
+    },
+    {
+      "id": "T2",
+      "type": "design",
+      "kind": "tradeoff",
+      "origin": "design",
+      "summary": "由 Builder 在调用独立 Verifier 之前生成 trace.build.tmp.json 并先跑 validate_build_trace.mjs，再由独立 Verifier 核验映射真实性并完成分诊。"
+    },
+    {
+      "id": "T3",
+      "type": "design",
+      "kind": "tradeoff",
+      "origin": "design",
+      "summary": "check_blast_radius.mjs JSON 新增顶层 test_out_of_bounds: string[]，保留 out_of_bounds 专指生产越界且仅其非空时 exit 1。"
+    },
+    {
+      "id": "T4",
+      "type": "design",
+      "kind": "tradeoff",
+      "origin": "design",
+      "summary": "将 ## Needs Attention / ## 需人工关注 设为 verify_build_design.mjs 强制校验的第一个 ## 章节，并禁止在 ## Verification & Coverage 矩阵区使用 <details> 折叠。"
+    },
+    {
+      "id": "C1",
+      "type": "code",
+      "kind": "symbol",
+      "anchor": "src/cw-build/check_blast_radius.mts#isTestFilePath",
+      "summary": "保守判定相对路径是否属于纯测试文件（仅专用测试目录段或标准测试文件名模式命中）。"
+    },
+    {
+      "id": "C2",
+      "type": "code",
+      "kind": "symbol",
+      "anchor": "src/cw-build/check_blast_radius.mts#checkBlastRadius",
+      "summary": "将未声明变更拆分为生产硬越界 out_of_bounds 与纯测试软越界 test_out_of_bounds，绿地跳过检查。"
+    },
+    {
+      "id": "C3",
+      "type": "code",
+      "kind": "symbol",
+      "anchor": "src/cw-build/check_blast_radius.mts#main",
+      "summary": "输出完整 JSON 报告，仅在 out_of_bounds 非空时 exit 1，并在 stderr 输出生产阻断与测试软警告。"
+    },
+    {
+      "id": "C4",
+      "type": "code",
+      "kind": "symbol",
+      "anchor": "src/cw-build/verify_build_design.mts#validateNeedsAttentionSection",
+      "summary": "校验 build-design.md 首个 ## 章节为非空 ## Needs Attention / ## 需人工关注。"
+    },
+    {
+      "id": "C5",
+      "type": "code",
+      "kind": "symbol",
+      "anchor": "src/cw-build/verify_build_design.mts#validateVerificationSection",
+      "summary": "校验验证与覆盖章节在 Machine-Verified Evidence 之前不得使用 <details> 折叠验证矩阵。"
+    },
+    {
+      "id": "C6",
+      "type": "code",
+      "kind": "symbol",
+      "anchor": "skills/cw-build/SKILL.md#exception-first-triage-protocol",
+      "summary": "定义确定性审计前置顺序、硬失败不可豁免、Benign/Needs Attention 语义分诊、聊天摘要与报告置顶规范。"
+    },
+    {
+      "id": "UT1",
+      "type": "test",
+      "kind": "unit",
+      "anchor": "test/cw-build/check_blast_radius.test.mts#isTestFilePath (unit) > identifies cross-language pure test directories and standard test filename patterns",
+      "summary": "验证多语言纯测试目录与文件名模式命中。"
+    },
+    {
+      "id": "UT2",
+      "type": "test",
+      "kind": "unit",
+      "anchor": "test/cw-build/check_blast_radius.test.mts#isTestFilePath (unit) > conservatively treats ambiguous names, configs, and spec docs as non-test files",
+      "summary": "验证模糊文件名、配置文件及规范文档保守归类为非测试文件。"
+    },
+    {
+      "id": "AT1",
+      "type": "test",
+      "kind": "acceptance",
+      "anchor": "test/cw-build/check_blast_radius.test.mts#check_blast_radius.mjs (CLI acceptance) > exits 0 with soft warning on stderr and test_out_of_bounds when only undeclared test files changed",
+      "summary": "验证仅纯测试文件越界时 exit 0、stderr 软警告及 JSON 输出 test_out_of_bounds。"
+    },
+    {
+      "id": "AT2",
+      "type": "test",
+      "kind": "acceptance",
+      "anchor": "test/cw-build/check_blast_radius.test.mts#check_blast_radius.mjs (CLI acceptance) > exits 1 when both undeclared production and undeclared test files changed, reporting both lists",
+      "summary": "验证生产与测试同时越界时 exit 1 且同时输出两类清单与 stderr 信息。"
+    },
+    {
+      "id": "AT3",
+      "type": "test",
+      "kind": "acceptance",
+      "anchor": "test/cw-build/check_blast_radius.test.mts#check_blast_radius.mjs (CLI acceptance) > skips out-of-bounds blocking for greenfield designs while still listing actual changed files",
+      "summary": "验证绿地设计跳过越界检查，out_of_bounds 与 test_out_of_bounds 均为空数组。"
+    },
+    {
+      "id": "AT4",
+      "type": "test",
+      "kind": "acceptance",
+      "anchor": "test/cw-build/check_blast_radius.test.mts#check_blast_radius.mjs (CLI acceptance) > classifies git renames independently for production vs test paths",
+      "summary": "验证 Git 重命名场景下旧路径与新路径各自独立判定测试属性与越界。"
+    },
+    {
+      "id": "UT3",
+      "type": "test",
+      "kind": "unit",
+      "anchor": "test/cw-build/verify_build_design.test.mts#validateBuildDesignMarkdown (unit) > rejects missing, empty, or misplaced Needs Attention / 需人工关注 top section",
+      "summary": "验证置顶 Needs Attention / 需人工关注 缺失、为空或错位时报错。"
+    },
+    {
+      "id": "UT4",
+      "type": "test",
+      "kind": "unit",
+      "anchor": "test/cw-build/verify_build_design.test.mts#validateBuildDesignMarkdown (unit) > rejects collapsing the verification matrix with <details> before Machine-Verified Evidence",
+      "summary": "验证在验证矩阵区使用 <details> 折叠时报错拒绝。"
+    },
+    {
+      "id": "AT5",
+      "type": "test",
+      "kind": "acceptance",
+      "anchor": "test/cw-build/verify_build_design.test.mts#verify_build_design.mjs (CLI acceptance) > ignores untracked .cw/ files, derives changed_files from base_commit..HEAD, and writes verified state",
+      "summary": "验证含置顶 Needs Attention 与未折叠矩阵的 build-design.md 通过 CLI 验收校验。"
+    },
+    {
+      "id": "AT6",
+      "type": "test",
+      "kind": "acceptance",
+      "anchor": "test/cw-build/finish_build.test.mts#cw-build standalone skill assets & zero-dependency scripts > ships SKILL.md covering v0.7.1 1+1 isolation, Blast Radius gate, verifier calibration, engineering discipline, and slimmed build-design",
+      "summary": "验证 SKILL.md 包含前置确定性审计、Benign/Needs Attention 语义分诊、零关注项与置顶格式契约。"
+    }
+  ],
+  "edges": [
+    { "from": "R1", "to": "D1", "relation": "realized_by" },
+    { "from": "R1", "to": "EC1", "relation": "bounded_by" },
+    { "from": "R1", "to": "EC2", "relation": "bounded_by" },
+    { "from": "R1", "to": "EC3", "relation": "bounded_by" },
+    { "from": "R1", "to": "T1", "relation": "constrained_by" },
+    { "from": "R1", "to": "T3", "relation": "constrained_by" },
+    { "from": "R2", "to": "D2", "relation": "realized_by" },
+    { "from": "R2", "to": "D3", "relation": "realized_by" },
+    { "from": "R2", "to": "D4", "relation": "realized_by" },
+    { "from": "R2", "to": "EC4", "relation": "bounded_by" },
+    { "from": "R2", "to": "T2", "relation": "constrained_by" },
+    { "from": "R3", "to": "D5", "relation": "realized_by" },
+    { "from": "R3", "to": "T4", "relation": "constrained_by" },
+
+    { "from": "R1", "to": "AT1", "relation": "verified_by" },
+    { "from": "R1", "to": "AT2", "relation": "verified_by" },
+    { "from": "R1", "to": "AT3", "relation": "verified_by" },
+    { "from": "R1", "to": "AT4", "relation": "verified_by" },
+    { "from": "R2", "to": "AT6", "relation": "verified_by" },
+    { "from": "R3", "to": "AT5", "relation": "verified_by" },
+    { "from": "R3", "to": "AT6", "relation": "verified_by" },
+
+    { "from": "D1", "to": "C1", "relation": "implemented_by" },
+    { "from": "D1", "to": "C2", "relation": "implemented_by" },
+    { "from": "D1", "to": "C3", "relation": "implemented_by" },
+    { "from": "D2", "to": "C6", "relation": "implemented_by" },
+    { "from": "D3", "to": "C6", "relation": "implemented_by" },
+    { "from": "D4", "to": "C6", "relation": "implemented_by" },
+    { "from": "D5", "to": "C4", "relation": "implemented_by" },
+    { "from": "D5", "to": "C5", "relation": "implemented_by" },
+    { "from": "D5", "to": "C6", "relation": "implemented_by" },
+    { "from": "EC1", "to": "C2", "relation": "implemented_by" },
+    { "from": "EC1", "to": "C3", "relation": "implemented_by" },
+    { "from": "EC2", "to": "C1", "relation": "implemented_by" },
+    { "from": "EC3", "to": "C2", "relation": "implemented_by" },
+    { "from": "EC4", "to": "C6", "relation": "implemented_by" },
+
+    { "from": "D1", "to": "UT1", "relation": "verified_by" },
+    { "from": "D5", "to": "UT3", "relation": "verified_by" },
+    { "from": "D5", "to": "UT4", "relation": "verified_by" },
+    { "from": "EC1", "to": "AT2", "relation": "verified_by" },
+    { "from": "EC2", "to": "UT2", "relation": "verified_by" },
+    { "from": "EC2", "to": "AT2", "relation": "verified_by" },
+    { "from": "EC3", "to": "AT3", "relation": "verified_by" },
+    { "from": "EC4", "to": "AT6", "relation": "verified_by" },
+
+    { "from": "C1", "to": "UT1", "relation": "exercised_by" },
+    { "from": "C1", "to": "UT2", "relation": "exercised_by" },
+    { "from": "C4", "to": "UT3", "relation": "exercised_by" },
+    { "from": "C5", "to": "UT4", "relation": "exercised_by" }
+  ]
+}
