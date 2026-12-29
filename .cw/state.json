@@ -1,0 +1,38 @@
+{
+  "schema_version": 1,
+  "active_slice": "cw080-02-actionable-trace-diagnostics",
+  "slices": {
+    "cw080-02-actionable-trace-diagnostics": {
+      "slice_id": "cw080-02-actionable-trace-diagnostics",
+      "title": "02: 追溯图校验可执行报错指引",
+      "status": "completed",
+      "design": {
+        "path": ".cw/slices/cw080-02-actionable-trace-diagnostics/design.md",
+        "sha256": "21086cca261e791d810674b12787ad9b556788582d22a5d3933418d93e22a7c7",
+        "revision": 1,
+        "approved_at": "2026-12-29T07:53:19.332Z",
+        "human_response": "Approved"
+      },
+      "build": {
+        "base_commit": "24a84ad3bc5ed8ccad74e865fecaf92b16211e08",
+        "branch": "cw-loop/work-20261229-071357-22db23-cw080-02-actionable-trace-diagnostics",
+        "source_commit": "796046a453baf6d40b7a432e7d888cdaa1796aab",
+        "changed_files": [
+          "skills/cw-build/scripts/validate_build_trace.mjs",
+          "src/cw-build/validate_build_trace.mts",
+          "test/cw-build/validate_build_trace.test.mts"
+        ],
+        "build_design_path": ".cw/slices/cw080-02-actionable-trace-diagnostics/build-design.md",
+        "test_commands": [
+          "npm run check"
+        ],
+        "coverage": {
+          "tested": 8,
+          "gaps": 0
+        },
+        "verified_at": "2026-12-29T07:58:10.471Z",
+        "completed_at": "2026-12-29T07:58:10.616Z"
+      }
+    }
+  }
+}
