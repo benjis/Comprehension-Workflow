@@ -4,6 +4,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { finishBuild, loadPostFinishHooks } from "../../src/cw-build/finish_build.mts";
+import { parseCwConfigYaml } from "../../src/cw-design/resolve_config.mts";
 
 const FINISH_SCRIPT = path.resolve("skills/cw-build/scripts/finish_build.mjs");
 
@@ -202,6 +204,8 @@ describe("finish_build.mjs (CLI acceptance)", () => {
     expect(out1.status).toBe("completed");
     expect(typeof out1.completed_at).toBe("string");
     expect(out1.exported_doc).toBeUndefined();
+    expect(out1.post_finish_hooks).toEqual([]);
+    expect(first.stderr).toBe("");
     expect(fs.existsSync(path.join(projectRoot, "docs", "designs", "rate-limiter.md"))).toBe(false);
 
     const repeat = spawnSync(process.execPath, [FINISH_SCRIPT, buildDesignPath], {
@@ -244,6 +248,287 @@ describe("finish_build.mjs (CLI acceptance)", () => {
     });
     expect(proc.status).toBe(1);
     expect(proc.stderr).toMatch(/verified/i);
+  });
+
+  it("blocks completion when test_commands is missing, empty, whitespace-only, or contains non-strings without mutating state.json", () => {
+    const invalidCases: Array<{ label: string; mutate: (state: Record<string, unknown>) => void }> =
+      [
+        {
+          label: "missing build",
+          mutate: (state) => {
+            const slice = (state.slices as Record<string, Record<string, unknown>>)["rate-limiter"];
+            slice.build = undefined;
+          },
+        },
+        {
+          label: "missing test_commands",
+          mutate: (state) => {
+            const slice = (state.slices as Record<string, Record<string, unknown>>)["rate-limiter"];
+            const build = slice.build as Record<string, unknown>;
+            build.test_commands = undefined;
+          },
+        },
+        {
+          label: "empty array",
+          mutate: (state) => {
+            const slice = (state.slices as Record<string, Record<string, unknown>>)["rate-limiter"];
+            (slice.build as Record<string, unknown>).test_commands = [];
+          },
+        },
+        {
+          label: "whitespace-only command",
+          mutate: (state) => {
+            const slice = (state.slices as Record<string, Record<string, unknown>>)["rate-limiter"];
+            (slice.build as Record<string, unknown>).test_commands = ["   "];
+          },
+        },
+        {
+          label: "non-string element",
+          mutate: (state) => {
+            const slice = (state.slices as Record<string, Record<string, unknown>>)["rate-limiter"];
+            (slice.build as Record<string, unknown>).test_commands = ["npm test", 123];
+          },
+        },
+      ];
+
+    for (const testCase of invalidCases) {
+      const { buildDesignPath, statePath } = setupVerifiedSlice("verified");
+      const rawBefore = JSON.parse(fs.readFileSync(statePath, "utf8")) as Record<string, unknown>;
+      testCase.mutate(rawBefore);
+      const serializedBefore = `${JSON.stringify(rawBefore, null, 2)}\n`;
+      fs.writeFileSync(statePath, serializedBefore, "utf8");
+
+      const proc = spawnSync(process.execPath, [FINISH_SCRIPT, buildDesignPath], {
+        encoding: "utf8",
+      });
+      expect(proc.status, testCase.label).toBe(1);
+      if (testCase.label !== "missing build") {
+        expect(proc.stderr, testCase.label).toContain("test_commands");
+        expect(proc.stderr, testCase.label).toContain("verify_build_design.mjs");
+      }
+      expect(fs.readFileSync(statePath, "utf8"), testCase.label).toBe(serializedBefore);
+    }
+  });
+
+  it("persists completed status first, then runs post_finish hooks in order with CW_* env vars", () => {
+    const { projectRoot, buildDesignPath, statePath, commit } = setupVerifiedSlice("verified");
+    const hookLogPath = path.join(projectRoot, ".cw", "hook-order.log");
+    const configPath = path.join(projectRoot, ".cw", "config.yaml");
+
+    fs.writeFileSync(
+      configPath,
+      [
+        "build:",
+        "  post_finish:",
+        "    hooks:",
+        `      - "node -e \\"const fs=require('fs'); const s=JSON.parse(fs.readFileSync('.cw/state.json','utf8')); fs.appendFileSync('.cw/hook-order.log', '1:' + s.slices[process.env.CW_SLICE_ID].status + ':' + process.env.CW_SLICE_ID + ':' + process.env.CW_SOURCE_COMMIT + ':' + process.env.CW_BUILD_DESIGN_PATH + ':' + (process.env.CW_PROJECT_ROOT === process.cwd()) + '\\\\n');\\""`,
+        `      - "node -e \\"require('fs').appendFileSync('.cw/hook-order.log', '2:second\\\\n');\\""`,
+      ].join("\n"),
+      "utf8",
+    );
+
+    const proc = spawnSync(process.execPath, [FINISH_SCRIPT, buildDesignPath], {
+      encoding: "utf8",
+    });
+    expect(proc.status).toBe(0);
+    expect(proc.stderr).toBe("");
+
+    const out = JSON.parse(proc.stdout);
+    expect(out.status).toBe("completed");
+    expect(out.post_finish_hooks).toHaveLength(2);
+    expect(out.post_finish_hooks[0]).toMatchObject({ ok: true, exit_code: 0 });
+    expect(out.post_finish_hooks[1]).toMatchObject({ ok: true, exit_code: 0 });
+
+    const logLines = fs.readFileSync(hookLogPath, "utf8").trim().split("\n");
+    expect(logLines).toEqual([
+      `1:completed:rate-limiter:${commit}:.cw/slices/rate-limiter/build-design.md:true`,
+      "2:second",
+    ]);
+
+    const state = JSON.parse(fs.readFileSync(statePath, "utf8"));
+    expect(state.slices["rate-limiter"].status).toBe("completed");
+  });
+
+  it("keeps completed status and continues remaining hooks when a hook fails (exit 0 + stderr warning)", () => {
+    const { projectRoot, buildDesignPath, statePath } = setupVerifiedSlice("verified");
+    const markerPath = path.join(projectRoot, ".cw", "second-ran.txt");
+
+    fs.writeFileSync(
+      path.join(projectRoot, ".cw", "config.yaml"),
+      [
+        "build:",
+        "  post_finish:",
+        "    hooks:",
+        '      - "node -e \\"console.error(\'hook boom\'); process.exit(42);\\""',
+        "      - \"node -e \\\"require('fs').writeFileSync('.cw/second-ran.txt', 'ok');\\\"\"",
+      ].join("\n"),
+      "utf8",
+    );
+
+    const proc = spawnSync(process.execPath, [FINISH_SCRIPT, buildDesignPath], {
+      encoding: "utf8",
+    });
+    expect(proc.status).toBe(0);
+    expect(proc.stderr).toContain("[cw-build:finish] WARNING: post-finish hook #1 failed");
+    expect(proc.stderr).toContain("42");
+
+    const out = JSON.parse(proc.stdout);
+    expect(out.status).toBe("completed");
+    expect(out.post_finish_hooks).toHaveLength(2);
+    expect(out.post_finish_hooks[0]).toMatchObject({
+      ok: false,
+      exit_code: 42,
+    });
+    expect(out.post_finish_hooks[0].error).toContain("hook boom");
+    expect(out.post_finish_hooks[1]).toMatchObject({
+      ok: true,
+      exit_code: 0,
+    });
+    expect(fs.readFileSync(markerPath, "utf8")).toBe("ok");
+
+    const state = JSON.parse(fs.readFileSync(statePath, "utf8"));
+    expect(state.slices["rate-limiter"].status).toBe("completed");
+  });
+
+  it("allows re-running finish_build.mjs on a completed slice when HEAD only advanced with .cw/ or exported doc commits, but blocks code drift", () => {
+    const { projectRoot, buildDesignPath } = setupVerifiedSlice("verified");
+    fs.writeFileSync(
+      path.join(projectRoot, ".cw", "config.yaml"),
+      [
+        "build:",
+        "  post_finish:",
+        "    hooks:",
+        '      - "git add .cw/ && git commit -m \\"chore(cw): finish $CW_SLICE_ID\\" || true"',
+      ].join("\n"),
+      "utf8",
+    );
+
+    const first = spawnSync(process.execPath, [FINISH_SCRIPT, buildDesignPath], {
+      encoding: "utf8",
+    });
+    expect(first.status).toBe(0);
+    const out1 = JSON.parse(first.stdout);
+
+    const rerunAfterCwCommit = spawnSync(process.execPath, [FINISH_SCRIPT, buildDesignPath], {
+      encoding: "utf8",
+    });
+    expect(rerunAfterCwCommit.status).toBe(0);
+    const out2 = JSON.parse(rerunAfterCwCommit.stdout);
+    expect(out2.completed_at).toBe(out1.completed_at);
+    expect(out2.post_finish_hooks).toHaveLength(1);
+
+    // Code drift on completed slice must still be blocked
+    fs.writeFileSync(path.join(projectRoot, "index.ts"), "export const v = 99;\n", "utf8");
+    execFileSync("git", ["add", "index.ts"], { cwd: projectRoot, stdio: "ignore" });
+    execFileSync("git", ["commit", "-m", "code drift"], { cwd: projectRoot, stdio: "ignore" });
+
+    const drifted = spawnSync(process.execPath, [FINISH_SCRIPT, buildDesignPath], {
+      encoding: "utf8",
+    });
+    expect(drifted.status).toBe(1);
+    expect(drifted.stderr).toMatch(/source_commit|HEAD/i);
+  });
+
+  it("warns without rolling back completed status when .cw/config.yaml has invalid UTF-8", () => {
+    const { projectRoot, buildDesignPath, statePath } = setupVerifiedSlice("verified");
+    fs.writeFileSync(path.join(projectRoot, ".cw", "config.yaml"), Buffer.from([0xff, 0xfe, 0xfd]));
+
+    const proc = spawnSync(process.execPath, [FINISH_SCRIPT, buildDesignPath], {
+      encoding: "utf8",
+    });
+    expect(proc.status).toBe(0);
+    expect(proc.stderr).toContain("[cw-build:finish] WARNING:");
+
+    const out = JSON.parse(proc.stdout);
+    expect(out.status).toBe("completed");
+    expect(out.post_finish_hooks).toEqual([]);
+    expect(typeof out.post_finish_warning).toBe("string");
+    expect(out.post_finish_warning.length).toBeGreaterThan(0);
+
+    const state = JSON.parse(fs.readFileSync(statePath, "utf8"));
+    expect(state.slices["rate-limiter"].status).toBe("completed");
+  });
+});
+
+describe("finishBuild & loadPostFinishHooks (unit)", () => {
+  it("throws and leaves state.json untouched when finishBuild sees missing or blank test_commands", () => {
+    const { buildDesignPath, statePath } = setupVerifiedSlice("verified");
+    const state = JSON.parse(fs.readFileSync(statePath, "utf8"));
+    state.slices["rate-limiter"].build.test_commands = ["   "];
+    const serialized = `${JSON.stringify(state, null, 2)}\n`;
+    fs.writeFileSync(statePath, serialized, "utf8");
+
+    expect(() => finishBuild({ buildDesignPath })).toThrow(/test_commands/);
+    expect(fs.readFileSync(statePath, "utf8")).toBe(serialized);
+  });
+
+  it("records timeout non-blockingly and still executes subsequent hooks", () => {
+    const { projectRoot, buildDesignPath, statePath } = setupVerifiedSlice("verified");
+    const markerPath = path.join(projectRoot, ".cw", "after-timeout.txt");
+    fs.writeFileSync(
+      path.join(projectRoot, ".cw", "config.yaml"),
+      [
+        "build:",
+        "  post_finish:",
+        "    hooks:",
+        '      - "node -e \\"setTimeout(() => {}, 5000)\\""',
+        "      - \"node -e \\\"require('fs').writeFileSync('.cw/after-timeout.txt', 'done')\\\"\"",
+      ].join("\n"),
+      "utf8",
+    );
+
+    const result = finishBuild({
+      buildDesignPath,
+      hookTimeoutMs: 150,
+    });
+
+    expect(result.status).toBe("completed");
+    expect(result.post_finish_hooks).toHaveLength(2);
+    expect(result.post_finish_hooks[0].ok).toBe(false);
+    expect(result.post_finish_hooks[0].exit_code).toBeNull();
+    expect(result.post_finish_hooks[0].error).toMatch(/timeout|ETIMEDOUT/i);
+    expect(result.post_finish_hooks[1]).toMatchObject({ ok: true, exit_code: 0 });
+    expect(fs.readFileSync(markerPath, "utf8")).toBe("done");
+
+    const state = JSON.parse(fs.readFileSync(statePath, "utf8"));
+    expect(state.slices["rate-limiter"].status).toBe("completed");
+  });
+
+  it("matches cw-design parseCwConfigYaml output identically across complex YAML hook cases", () => {
+    const yamlSamples = [
+      `
+build:
+  post_finish:
+    hooks:
+      - "codegraph index" # comment
+      - 'git add .cw/ && git commit -m "chore(cw): finish $CW_SLICE_ID"'
+      - "echo \\"quoted: #1\\" && echo 'a\\\\b'"
+      - "   "
+    other_list:
+      - "should-not-leak"
+`,
+      `
+build:
+  post_finish:
+    hooks: ["codegraph index", 'echo "x, y # z"', ""] # inline
+`,
+      `
+build:
+  post_finish:
+    hooks: []
+`,
+    ];
+
+    for (const sample of yamlSamples) {
+      const projectRoot = fs.mkdtempSync(path.join(os.tmpdir(), "cw-hook-parity-"));
+      tempDirs.push(projectRoot);
+      fs.mkdirSync(path.join(projectRoot, ".cw"), { recursive: true });
+      fs.writeFileSync(path.join(projectRoot, ".cw", "config.yaml"), sample, "utf8");
+
+      const fromBuild = loadPostFinishHooks(projectRoot);
+      const fromDesign = parseCwConfigYaml(sample).build.post_finish.hooks;
+      expect(fromBuild).toEqual(fromDesign);
+    }
   });
 });
 

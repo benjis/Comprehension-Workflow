@@ -110,6 +110,8 @@ Immediately after `validate_draft.mjs` exits `0` on the draft—and **before** p
      build:
        verifier:
          command: ""   # Reserved for heterogeneous build verifier; empty -> host read-only sub-agent
+       post_finish:
+         hooks: []     # Optional ordered shell commands run after finish_build.mjs locks completed (non-blocking)
      ```
 2. **Assemble Clean-Context Review Input**:
    - Load the prompt template at [assets/adversarial-reviewer.md](assets/adversarial-reviewer.md).

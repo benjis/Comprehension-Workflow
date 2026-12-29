@@ -13,6 +13,9 @@ export interface CwConfig {
     verifier: {
       command: string;
     };
+    post_finish: {
+      hooks: string[];
+    };
   };
 }
 
@@ -32,6 +35,9 @@ export function defaultCwConfig(): CwConfig {
       verifier: {
         command: "",
       },
+      post_finish: {
+        hooks: [],
+      },
     },
   };
 }
@@ -39,24 +45,48 @@ export function defaultCwConfig(): CwConfig {
 function stripInlineComment(raw: string): string {
   let inSingle = false;
   let inDouble = false;
-  for (let i = 0; i < raw.length; i += 1) {
-    const ch = raw[i];
-    if (ch === "'" && !inDouble) {
+  for (let index = 0; index < raw.length; index += 1) {
+    const character = raw[index];
+    if (character === "'" && !inDouble) {
+      if (inSingle && index + 1 < raw.length && raw[index + 1] === "'") {
+        index += 1;
+        continue;
+      }
       inSingle = !inSingle;
       continue;
     }
-    if (ch === '"' && !inSingle) {
-      if (i > 0 && raw[i - 1] === "\\") continue;
+    if (character === "\\" && inDouble) {
+      index += 1;
+      continue;
+    }
+    if (character === '"' && !inSingle) {
       inDouble = !inDouble;
       continue;
     }
-    if (ch === "#" && !inSingle && !inDouble) {
-      if (i === 0 || /\s/.test(raw[i - 1])) {
-        return raw.slice(0, i).trim();
+    if (character === "#" && !inSingle && !inDouble) {
+      if (index === 0 || /\s/.test(raw[index - 1])) {
+        return raw.slice(0, index).trim();
       }
     }
   }
   return raw.trim();
+}
+
+function unescapeDoubleQuoted(inner: string): string {
+  let output = "";
+  for (let index = 0; index < inner.length; index += 1) {
+    const character = inner[index];
+    if (character === "\\" && index + 1 < inner.length) {
+      const nextCharacter = inner[index + 1];
+      if (nextCharacter === '"' || nextCharacter === "\\") {
+        output += nextCharacter;
+        index += 1;
+        continue;
+      }
+    }
+    output += character;
+  }
+  return output.trim();
 }
 
 function parseScalarValue(rawValue: string): string {
@@ -65,7 +95,7 @@ function parseScalarValue(rawValue: string): string {
     return "";
   }
   if (cleaned.length >= 2 && cleaned.startsWith('"') && cleaned.endsWith('"')) {
-    return cleaned.slice(1, -1).replace(/\\"/g, '"').replace(/\\\\/g, "\\").trim();
+    return unescapeDoubleQuoted(cleaned.slice(1, -1));
   }
   if (cleaned.length >= 2 && cleaned.startsWith("'") && cleaned.endsWith("'")) {
     return cleaned.slice(1, -1).replace(/''/g, "'").trim();
@@ -73,10 +103,64 @@ function parseScalarValue(rawValue: string): string {
   return cleaned;
 }
 
+function parseInlineArray(cleanedValue: string): string[] {
+  const inner = cleanedValue.slice(1, -1).trim();
+  if (inner.length === 0) {
+    return [];
+  }
+
+  const rawItems: string[] = [];
+  let current = "";
+  let inSingle = false;
+  let inDouble = false;
+
+  for (let index = 0; index < inner.length; index += 1) {
+    const character = inner[index];
+    if (character === "'" && !inDouble) {
+      if (inSingle && index + 1 < inner.length && inner[index + 1] === "'") {
+        current += "''";
+        index += 1;
+        continue;
+      }
+      inSingle = !inSingle;
+      current += character;
+      continue;
+    }
+    if (character === "\\" && inDouble && index + 1 < inner.length) {
+      current += character + inner[index + 1];
+      index += 1;
+      continue;
+    }
+    if (character === '"' && !inSingle) {
+      inDouble = !inDouble;
+      current += character;
+      continue;
+    }
+    if (character === "," && !inSingle && !inDouble) {
+      rawItems.push(current);
+      current = "";
+      continue;
+    }
+    current += character;
+  }
+  rawItems.push(current);
+
+  const hooks: string[] = [];
+  for (const rawItem of rawItems) {
+    const parsedItem = parseScalarValue(rawItem);
+    if (parsedItem.length > 0) {
+      hooks.push(parsedItem);
+    }
+  }
+  return hooks;
+}
+
 export function parseCwConfigYaml(content: string): CwConfig {
   const config = defaultCwConfig();
   const stack: Array<{ indent: number; key: string }> = [];
   const lines = content.replace(/^\uFEFF/, "").split(/\r?\n/);
+  let isInsideHooksList = false;
+  let hooksKeyIndent = 0;
 
   for (const rawLine of lines) {
     const trimmed = rawLine.trim();
@@ -85,7 +169,25 @@ export function parseCwConfigYaml(content: string): CwConfig {
     }
 
     const indentMatch = rawLine.match(/^(\s*)/);
-    const indent = indentMatch ? indentMatch[1].replace(/\t/g, "  ").length : 0;
+    let indent = 0;
+    if (indentMatch !== null) {
+      indent = indentMatch[1].replace(/\t/g, "  ").length;
+    }
+
+    if (isInsideHooksList) {
+      const listItemMatch = trimmed.match(/^-\s+(.*)$/);
+      if (listItemMatch !== null && indent >= hooksKeyIndent) {
+        const parsedHook = parseScalarValue(listItemMatch[1]);
+        if (parsedHook.length > 0) {
+          config.build.post_finish.hooks.push(parsedHook);
+        }
+        continue;
+      }
+      if (trimmed === "-" && indent >= hooksKeyIndent) {
+        continue;
+      }
+      isInsideHooksList = false;
+    }
 
     const kvMatch = trimmed.match(/^([A-Za-z0-9_-]+)\s*:(.*)$/);
     if (!kvMatch) {
@@ -101,6 +203,19 @@ export function parseCwConfigYaml(content: string): CwConfig {
 
     const fullPath = [...stack.map((entry) => entry.key), key].join(".");
     const cleanedRest = stripInlineComment(rest);
+
+    if (fullPath === "build.post_finish.hooks") {
+      if (cleanedRest === "") {
+        isInsideHooksList = true;
+        hooksKeyIndent = indent;
+        stack.push({ indent, key });
+        continue;
+      }
+      if (cleanedRest.startsWith("[") && cleanedRest.endsWith("]")) {
+        config.build.post_finish.hooks = parseInlineArray(cleanedRest);
+        continue;
+      }
+    }
 
     if (cleanedRest === "") {
       stack.push({ indent, key });

@@ -5,7 +5,10 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { assertCleanWorkspaceOutsideCw } from "../../src/cw-build/state.mts";
-import { validateBuildDesignMarkdown } from "../../src/cw-build/verify_build_design.mts";
+import {
+  validateBuildDesignMarkdown,
+  verifyBuildDesign,
+} from "../../src/cw-build/verify_build_design.mts";
 
 const VERIFY_SCRIPT = path.resolve("skills/cw-build/scripts/verify_build_design.mjs");
 
@@ -444,6 +447,24 @@ describe("validateBuildDesignMarkdown (unit)", () => {
     expect(result.ok).toBe(false);
     expect(result.issues.some((i) => /<details>|collapse|折叠/i.test(i.message))).toBe(true);
   });
+
+  it("rejects empty or whitespace-only testCommands and trims valid commands in verifyBuildDesign", () => {
+    const { buildDesignPath } = setupRepoWithCommit();
+    expect(() =>
+      verifyBuildDesign({ buildDesignPath, testCommands: [], tested: 1, gaps: 0 }),
+    ).toThrow(/non-empty/);
+    expect(() =>
+      verifyBuildDesign({ buildDesignPath, testCommands: ["  "], tested: 1, gaps: 0 }),
+    ).toThrow(/non-empty/);
+
+    const slice = verifyBuildDesign({
+      buildDesignPath,
+      testCommands: ["  npm run check  "],
+      tested: 1,
+      gaps: 0,
+    });
+    expect(slice.build?.test_commands).toEqual(["npm run check"]);
+  });
 });
 
 describe("verify_build_design.mjs (CLI acceptance)", () => {
@@ -521,12 +542,47 @@ describe("verify_build_design.mjs (CLI acceptance)", () => {
     expect(() => assertCleanWorkspaceOutsideCw(projectRoot)).not.toThrow();
   });
 
-  it("rejects missing --test or invalid --tested/--gaps values", () => {
-    const { buildDesignPath } = setupRepoWithCommit();
+  it("rejects missing, empty, or whitespace-only --test values and trims valid commands", () => {
+    const { buildDesignPath, statePath } = setupRepoWithCommit();
     expect(
       spawnSync(process.execPath, [VERIFY_SCRIPT, buildDesignPath, "--tested", "1", "--gaps", "0"])
         .status,
     ).toBe(1);
+
+    const emptyTest = spawnSync(
+      process.execPath,
+      [VERIFY_SCRIPT, buildDesignPath, "--test", "", "--tested", "1", "--gaps", "0"],
+      { encoding: "utf8" },
+    );
+    expect(emptyTest.status).toBe(1);
+    expect(emptyTest.stderr).toMatch(/non-empty|--test/i);
+
+    const blankTest = spawnSync(
+      process.execPath,
+      [VERIFY_SCRIPT, buildDesignPath, "--test", "   ", "--tested", "1", "--gaps", "0"],
+      { encoding: "utf8" },
+    );
+    expect(blankTest.status).toBe(1);
+    expect(blankTest.stderr).toMatch(/non-empty|--test/i);
+
+    const mixedBlankTest = spawnSync(
+      process.execPath,
+      [
+        VERIFY_SCRIPT,
+        buildDesignPath,
+        "--test",
+        "npm test",
+        "--test",
+        "   ",
+        "--tested",
+        "1",
+        "--gaps",
+        "0",
+      ],
+      { encoding: "utf8" },
+    );
+    expect(mixedBlankTest.status).toBe(1);
+
     expect(
       spawnSync(process.execPath, [
         VERIFY_SCRIPT,
@@ -539,5 +595,23 @@ describe("verify_build_design.mjs (CLI acceptance)", () => {
         "0",
       ]).status,
     ).toBe(1);
+
+    const trimmedProc = spawnSync(
+      process.execPath,
+      [
+        VERIFY_SCRIPT,
+        buildDesignPath,
+        "--test",
+        "  npm run test:ts  ",
+        "--tested",
+        "1",
+        "--gaps",
+        "0",
+      ],
+      { encoding: "utf8" },
+    );
+    expect(trimmedProc.status).toBe(0);
+    const savedState = JSON.parse(fs.readFileSync(statePath, "utf8"));
+    expect(savedState.slices["rate-limiter"].build.test_commands).toEqual(["npm run test:ts"]);
   });
 });

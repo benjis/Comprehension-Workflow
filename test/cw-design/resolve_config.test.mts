@@ -37,11 +37,14 @@ describe("cw-design .cw/config.yaml resolution", () => {
         verifier: {
           command: "",
         },
+        post_finish: {
+          hooks: [],
+        },
       },
     });
   });
 
-  it("falls back to empty commands when .cw/config.yaml has empty or commented values", () => {
+  it("falls back to empty commands and empty post_finish.hooks when .cw/config.yaml has empty or commented values", () => {
     const parsed = parseCwConfigYaml(`
 # Project-level CW runner config
 design:
@@ -50,10 +53,45 @@ design:
 build:
   verifier:
     command: ''   # Reserved
+  post_finish:
+    hooks: []
 `);
 
     expect(parsed.design.adversarial_review.command).toBe("");
     expect(parsed.build.verifier.command).toBe("");
+    expect(parsed.build.post_finish.hooks).toEqual([]);
+  });
+
+  it("parses build.post_finish.hooks block sequences, inline arrays, quotes, and sibling key isolation", () => {
+    const blockParsed = parseCwConfigYaml(`
+build:
+  verifier:
+    command: ""
+  post_finish:
+    hooks:
+      - "codegraph index" # trailing comment
+      - 'git add .cw/ && git commit -m "chore(cw): finish $CW_SLICE_ID"'
+      - "echo \\"quoted: #1\\" && echo 'a\\\\b'"
+      - ""
+    other_list:
+      - "must-not-be-included"
+  extra_key:
+    hooks:
+      - "also-ignored"
+`);
+
+    expect(blockParsed.build.post_finish.hooks).toEqual([
+      "codegraph index",
+      'git add .cw/ && git commit -m "chore(cw): finish $CW_SLICE_ID"',
+      "echo \"quoted: #1\" && echo 'a\\b'",
+    ]);
+
+    const inlineParsed = parseCwConfigYaml(`
+build:
+  post_finish:
+    hooks: ["codegraph index", 'echo "a, b # c"', "   "] # inline comment
+`);
+    expect(inlineParsed.build.post_finish.hooks).toEqual(["codegraph index", 'echo "a, b # c"']);
   });
 
   it("parses configured design.adversarial_review.command and reserved build.verifier.command", () => {

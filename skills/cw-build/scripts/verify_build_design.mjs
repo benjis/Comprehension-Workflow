@@ -78,6 +78,7 @@ export function verifyBuildDesign(options) {
     const changedFiles = options.changedFiles && options.changedFiles.length > 0
         ? options.changedFiles
         : deriveChangedFiles(resolved.projectRoot, baseCommit, git.head);
+    const trimmedTestCommands = options.testCommands.map((command) => command.trim());
     slice.status = "verified";
     slice.build = {
         ...existingBuild,
@@ -86,7 +87,7 @@ export function verifyBuildDesign(options) {
         source_commit: git.head,
         changed_files: changedFiles,
         build_design_path: resolved.relativePath,
-        test_commands: options.testCommands,
+        test_commands: trimmedTestCommands,
         coverage: { tested: options.tested, gaps: options.gaps },
         verified_at: new Date().toISOString(),
     };
@@ -96,8 +97,13 @@ export function verifyBuildDesign(options) {
     return slice;
 }
 function validateVerifyOptions(options) {
-    if (!options.testCommands || options.testCommands.length === 0) {
-        throw new Error("Supply at least one --test <command> argument.");
+    if (!Array.isArray(options.testCommands) || options.testCommands.length === 0) {
+        throw new Error("Supply at least one non-empty --test <command> argument.");
+    }
+    for (const command of options.testCommands) {
+        if (typeof command !== "string" || command.trim().length === 0) {
+            throw new Error("Every --test <command> argument must be a non-empty string.");
+        }
     }
     if (!Number.isInteger(options.tested) || options.tested < 0) {
         throw new Error("--tested must be a non-negative integer.");

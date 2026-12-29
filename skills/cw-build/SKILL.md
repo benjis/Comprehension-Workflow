@@ -144,5 +144,7 @@ Present an **exception-first** review summary in chat:
   ```sh
   node "/path/to/cw-build/scripts/finish_build.mjs" .cw/slices/<slice-id>/build-design.md
   ```
-  Pass `--export-doc` **only** if the developer explicitly asks to export `docs/designs/<slice-id>.md`.
+  - Pass `--export-doc` **only** if the developer explicitly asks to export `docs/designs/<slice-id>.md`.
+  - **Mandatory `test_commands` Gate**: `finish_build.mjs` refuses to mark a slice `completed` (exit `1`) unless `.cw/state.json` records at least one non-empty runnable test command (global default, no skip flag).
+  - **Non-Blocking Post-Finish Hooks**: Immediately after persisting `status: "completed"`, `finish_build.mjs` reads `.cw/config.yaml` (`build.post_finish.hooks`) and executes each configured command in order from the project root (with `CW_SLICE_ID`, `CW_PROJECT_ROOT`, `CW_SOURCE_COMMIT`, `CW_BUILD_DESIGN_PATH` and a 60s per-hook timeout). Hook failures or timeouts emit a clear `stderr` warning and are reported in `post_finish_hooks` JSON output without rolling back `completed` or blocking exit `0`.
 - *Gentle passive preference hook*: Do not interrupt normal handoffs; only if the developer gave an explicit reusable build/readability correction during this review, add one brief line at the end asking whether to remember it via `cw-prefs`.
