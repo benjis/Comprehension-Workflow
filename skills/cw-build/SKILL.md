@@ -148,3 +148,18 @@ Present an **exception-first** review summary in chat:
   - **Mandatory `test_commands` Gate**: `finish_build.mjs` refuses to mark a slice `completed` (exit `1`) unless `.cw/state.json` records at least one non-empty runnable test command (global default, no skip flag).
   - **Non-Blocking Post-Finish Hooks**: Immediately after persisting `status: "completed"`, `finish_build.mjs` reads `.cw/config.yaml` (`build.post_finish.hooks`) and executes each configured command in order from the project root (with `CW_SLICE_ID`, `CW_PROJECT_ROOT`, `CW_SOURCE_COMMIT`, `CW_BUILD_DESIGN_PATH` and a 60s per-hook timeout). Hook failures or timeouts emit a clear `stderr` warning and are reported in `post_finish_hooks` JSON output without rolling back `completed` or blocking exit `0`.
 - *Gentle passive preference hook*: Do not interrupt normal handoffs; only if the developer gave an explicit reusable build/readability correction during this review, add one brief line at the end asking whether to remember it via `cw-prefs`.
+
+## 6. Headless Mode Protocol (Outer-Loop Integration)
+
+When an outer-loop orchestrator (such as `cw-loop`) explicitly activates headless mode in the prompt (e.g., `HEADLESS`, `HEADLESS MODE`, or `HEADLESS OVERRIDE`) and/or sets `CW_HEADLESS=1` (or `true`) in the environment, follow this deterministic safety protocol after `verify_build_design.mjs` succeeds (interactive mode in Section 5 remains unchanged):
+
+1. **Zero-Attention Auto-Finish**:
+   - Only when all hard gates pass, `coverage.gaps == 0`, and the Independent Verifier explicitly declares `0 items need attention` / `0 项需人工关注` in `## Needs Attention` / `## 需人工关注` (with no non-benign alerts or unresolved items), automatically execute:
+     ```sh
+     node "/path/to/cw-build/scripts/finish_build.mjs" .cw/slices/<slice-id>/build-design.md --headless
+     ```
+   - This persists `status: "completed"`, runs non-blocking `build.post_finish.hooks`, outputs the completion summary, and **exits immediately**.
+2. **Non-Zero Attention Block & Escalation**:
+   - Whenever any `Needs Attention` item exists or `coverage.gaps > 0`, **refuse to auto-finish** and leave `.cw/state.json` at `status: "verified"`.
+   - As a deterministic safety net, `finish_build.mjs` also rejects completion (`exit 1`, leaving `.cw/state.json` untouched) whenever `--headless` or `CW_HEADLESS=1` / `CW_HEADLESS=true` is active and `Needs Attention` is non-zero or `coverage.gaps != 0`.
+   - Pin all `Needs Attention` items at the very top of the final reply alongside the clickable link to `.cw/slices/<slice-id>/build-design.md`, then **exit immediately** so the outer loop escalates to human decision.

@@ -80,7 +80,7 @@ Use the template at [assets/design-draft.md](assets/design-draft.md) and keep al
 - **Architecture & Data**:
   - Present the **Core Domain & Collaboration Skeleton** first (public/core signatures only — no method bodies or private helpers; each method has a 1-line responsibility plus separate `Input:` and `Output:` lines with concrete domain-realistic values, never `<input>`/`<object>`/`<value>`; every newly introduced data class/struct/record such as a `dataclass`, `struct`, or type MUST include a 1-line `Responsibility` comment explaining which stage's data it represents). Strictly obey **Single-Caller Ban** and **No Speculative Knobs**. When a slice primarily updates declarative files (Prompts, templates, configs) with minimal code edits, show only the actually modified code signatures—never invent classes or functions to pad the section.
   - **Mermaid diagrams**: Forbidden for purely linear call chains (e.g., `A -> B -> C`). Draw a Mermaid diagram after the skeleton only when there are branches, loops, state machines, or complex multi-party interactions; quote labels with `#` or `()` and avoid reserved node IDs (`end`, `class`, `click`, `style`, `subgraph`).
-  - Include **Blast Radius / 影响范围** grouped by `🟢 Added` / `🟡 Modified` / `🔴 Deleted` (Chinese: `🟢 新增` / `🟡 修改` / `🔴 删除`) for 1:1 visual symmetry with `build-design.md` (omit any group that has no files with no empty lines; for isolated greenfield modules, still support `None — greenfield ...` / `无 — ...`).
+  - Include **Blast Radius / 影响范围** grouped by `🟢 Added` / `🟡 Modified` / `🔴 Deleted` (Chinese: `🟢 新增` / `🟡 修改` / `🔴 删除`) for 1:1 visual symmetry with `build-design.md` (omit any group that has no files with no empty lines; for isolated greenfield modules, still support `None — greenfield ...` / `无 — ...`). Every non-group file entry MUST be an unordered bullet starting with a backtick-wrapped repo-relative POSIX path (e.g., ``- `src/module/file.ts` — reason``), enforced deterministically by `validate_draft.mjs` (no bare paths, no numbered lists, no fenced code blocks, and no mixing greenfield escape hatches with file entries).
   - Fold mechanical schemas and file layouts into `Agent Guardrails: Mechanical Details & File Layouts (Not Required for Human Review)`.
 
 ## 3. Deterministic Gate Loop
@@ -153,3 +153,17 @@ node "/path/to/cw-design/scripts/approve_design.mjs" .cw/slices/<slice-id>/desig
     - If the developer only replied `Approved`: stop immediately and tell them `"Design is locked. Next step: run /cw-build."` (or in Chinese: `"设计已锁定，下一步请执行 /cw-build。"`).
     - If the developer also asked to start implementing in the same message: you **must** explicitly load and follow `skills/cw-build/SKILL.md` first—never skip the skill and code directly.
 - *Gentle passive preference hook*: Do not interrupt normal handoffs; only if the developer gave an explicit reusable style/structure correction during this review, add one brief line at the end asking whether to remember it via `cw-prefs`.
+
+## 6. Headless Mode Protocol (Outer-Loop Integration)
+
+When an outer-loop orchestrator (such as `cw-loop`) explicitly activates headless mode in the prompt (e.g., `HEADLESS`, `HEADLESS MODE`, or `HEADLESS OVERRIDE`), follow this bounded protocol instead of pausing for terminal input (interactive mode in Section 5 remains unchanged):
+
+1. **Draft & Validate**: Draft `.cw/slices/<slice-id>/design.md` and run `validate_draft.mjs` until `exit 0` (including strict Blast Radius backtick-wrapped repo-relative POSIX path validation).
+2. **Single-Shot Adversarial Review & Triage**: Execute Section 4 once and produce the Adversarial Review Triage Table.
+3. **Single-Round Blocker Digestion (At Most 1 Round)**:
+   - If the triage table contains one or more `🔴 Blocker` findings explicitly recommended as `Accept`, revise `.cw/slices/<slice-id>/design.md` in place to resolve ONLY those accepted `🔴 Blocker` items and re-run `validate_draft.mjs` until `exit 0`.
+   - Perform at most **1** automatic logic revision round (if the edit introduces Markdown or Blast Radius formatting errors, fix formatting until `validate_draft.mjs` exits `0` within the same round). Never re-run the adversarial reviewer, and never auto-digest `🟡 Tradeoff` or `Reject` items.
+   - If all findings are `🟡 Tradeoff` or `Reject` (zero accepted `🔴 Blocker` items), perform **0** revision rounds and leave `design.md` untouched.
+4. **Never Auto-Approve — Clean Exit**:
+   - Output a concise summary with the clickable `design.md` link and the remaining `🟡 Tradeoff` / triage items for outer-loop human review, then **exit immediately**.
+   - Never wait for interactive terminal confirmation, never write `trace.json`, and never call `validate_design_trace.mjs` or `approve_design.mjs`.

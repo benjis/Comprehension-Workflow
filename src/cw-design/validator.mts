@@ -63,6 +63,46 @@ const RESERVED_MERMAID_IDS = new Set(["end", "class", "click", "style", "subgrap
 const ABSTRACT_PLACEHOLDER_RE = /<(?:input|object|value)>/;
 const TEMPLATE_PLACEHOLDER_RE = /\{\{[^{}\n]+\}\}/;
 const ESCAPE_HATCH_RE = /^(?:None|无)\s*[—–-]\s*\S+/;
+const BLAST_RADIUS_GROUP_HEADING_RE =
+  /^[-*+]\s+(?:(?:🟢|🟡|🔴)\s*)?\*\*[^*]+\*\*(?:\s*[（(][^）)]*[）)])?\s*$/u;
+const KNOWN_ROOT_EXTENSIONLESS_FILES = new Set([
+  "Dockerfile",
+  "Makefile",
+  "LICENSE",
+  "Procfile",
+  "Gemfile",
+  "Rakefile",
+  "Justfile",
+  "Brewfile",
+  "Vagrantfile",
+  "CODEOWNERS",
+  "README",
+  "CHANGELOG",
+  "NOTICE",
+]);
+
+export function validateBlastRadiusPathToken(rawPath: string): string | null {
+  if (
+    rawPath.length === 0 ||
+    /\s/.test(rawPath) ||
+    rawPath.includes("\\") ||
+    rawPath.startsWith("/") ||
+    /^[A-Za-z]:/.test(rawPath) ||
+    rawPath.startsWith("./") ||
+    rawPath.split("/").includes("..")
+  ) {
+    return 'must be a repo-relative POSIX path without leading "./", "/", "..", backslashes, or spaces.';
+  }
+
+  const hasPathSeparator = rawPath.includes("/");
+  const hasFileExtension = /\.[A-Za-z0-9]+$/.test(rawPath);
+  const isKnownRootFile = KNOWN_ROOT_EXTENSIONLESS_FILES.has(rawPath);
+  if (!hasPathSeparator && !hasFileExtension && !isKnownRootFile) {
+    return 'must include a path separator "/", a file extension, or a known root filename (e.g., Makefile, Dockerfile).';
+  }
+
+  return null;
+}
 
 export function extractTitle(content: string): string | null {
   for (const rawLine of content.split(/\r?\n/)) {
@@ -235,6 +275,11 @@ function validateSectionsAndSubsections(
       }
 
       const subEndLine = nextHeadingLine(headings, subMatch.line, 3, sectionEndLine);
+      if (sub.en === "Blast Radius") {
+        validateBlastRadiusSection(lines, subMatch.line, subEndLine, issues);
+        continue;
+      }
+
       if (!hasSubstantiveSubsectionBody(lines, subMatch.line, subEndLine)) {
         issues.push({
           line: subMatch.line,
@@ -242,6 +287,115 @@ function validateSectionsAndSubsections(
         });
       }
     }
+  }
+}
+
+function validateBlastRadiusSection(
+  lines: string[],
+  startLine: number,
+  endLine: number,
+  issues: ValidationIssue[],
+): void {
+  const escapeHatchLines: number[] = [];
+  const nonEscapeContentLines: number[] = [];
+  let validPathCount = 0;
+  let hasLineIssue = false;
+  let fenceMarker: string | null = null;
+
+  for (let lineNo = startLine + 1; lineNo < endLine; lineNo += 1) {
+    const rawLine = lines[lineNo - 1];
+    const trimmed = rawLine.trim();
+
+    if (fenceMarker !== null) {
+      const closeRe = new RegExp(`^\\s*${fenceMarker}{3,}\\s*$`);
+      if (closeRe.test(rawLine)) {
+        fenceMarker = null;
+      }
+      continue;
+    }
+
+    if (trimmed.startsWith("<details")) {
+      break;
+    }
+    if (trimmed.length === 0 || trimmed.startsWith(">") || /^<!--.*-->$/.test(trimmed)) {
+      continue;
+    }
+
+    const fenceMatch = /^\s*(`{3,}|~{3,})/.exec(rawLine);
+    if (fenceMatch !== null) {
+      fenceMarker = fenceMatch[1][0];
+      nonEscapeContentLines.push(lineNo);
+      hasLineIssue = true;
+      issues.push({
+        line: lineNo,
+        message:
+          "Blast Radius must not contain fenced code blocks; list repo-relative paths as bullet items.",
+      });
+      continue;
+    }
+
+    if (ESCAPE_HATCH_RE.test(trimmed)) {
+      escapeHatchLines.push(lineNo);
+      continue;
+    }
+
+    if (BLAST_RADIUS_GROUP_HEADING_RE.test(trimmed)) {
+      nonEscapeContentLines.push(lineNo);
+      continue;
+    }
+
+    nonEscapeContentLines.push(lineNo);
+
+    if (!/^\s*[-*+]\s+/.test(rawLine)) {
+      hasLineIssue = true;
+      issues.push({
+        line: lineNo,
+        message:
+          "Blast Radius entry must be an unordered bullet starting with a backtick-wrapped repo-relative POSIX path (e.g., - `src/module/file.ts` — reason).",
+      });
+      continue;
+    }
+
+    const pathMatch = /^\s*[-*+]\s+`([^`\r\n]+)`/.exec(rawLine);
+    if (!pathMatch) {
+      hasLineIssue = true;
+      issues.push({
+        line: lineNo,
+        message:
+          "Blast Radius entry must start with a backtick-wrapped repo-relative POSIX path (e.g., - `src/module/file.ts` — reason).",
+      });
+      continue;
+    }
+
+    const rawPath = pathMatch[1];
+    const pathError = validateBlastRadiusPathToken(rawPath);
+    if (pathError !== null) {
+      hasLineIssue = true;
+      issues.push({
+        line: lineNo,
+        message: `Invalid Blast Radius path "${rawPath}" — ${pathError}`,
+      });
+      continue;
+    }
+
+    validPathCount += 1;
+  }
+
+  if (escapeHatchLines.length > 0 && nonEscapeContentLines.length > 0) {
+    issues.push({
+      line: nonEscapeContentLines[0],
+      message:
+        'Blast Radius cannot mix a greenfield escape hatch ("None — ..." / "无 — ...") with file path entries or group headings.',
+    });
+    return;
+  }
+
+  if (escapeHatchLines.length === 0 && validPathCount === 0 && !hasLineIssue) {
+    issues.push({
+      line: startLine,
+      message:
+        'Subsection "### Blast Radius" (or "### 影响范围") must include at least one valid backtick-wrapped repo-relative path entry or an explicit "None — ..." / "无 — ..." escape hatch.',
+    });
   }
 }
 

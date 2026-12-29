@@ -8,6 +8,11 @@ import { assertCleanWorkspaceOutsideCw, assertNoGitOperationInProgress, loadStat
 import { validateBuildDesignMarkdown } from "./verify_build_design.mjs";
 const DEFAULT_HOOK_TIMEOUT_MS = 60_000;
 const MAX_HOOK_ERROR_LENGTH = 300;
+const NEEDS_ATTENTION_HEADING_RE = /^##\s+(?:Needs Attention|需人工关注)(?:\s*[（(].*[)）])?\s*$/;
+const ZERO_ATTENTION_RE = /^0\s*(?:items?\s+need\s+attention|项需人工关注)(?:\b|[—–\-\s，,。.!！]|$)/i;
+const NON_ZERO_ATTENTION_RE = /[1-9]\d*\s*(?:items?\s+need\s+attention|项需人工关注)/i;
+const BENIGN_SUMMARY_RE = /\bBenign\b|良性|确定性审计软信号|soft\s+signal|0\s*项|0\s*items?/i;
+const BENIGN_TAG_RE = /\bBenign\b|良性/i;
 export function finishBuild(options) {
     const resolved = resolveSliceFile(options.buildDesignPath, "build-design.md");
     const { state, slice } = loadStateForSlice(resolved.statePath, resolved.sliceId);
@@ -30,6 +35,18 @@ export function finishBuild(options) {
     if (!validation.ok) {
         const firstIssue = validation.issues[0];
         throw new Error(`build-design.md validation failed (${validation.issues.length} issue(s)) — e.g., Line ${firstIssue.line}: ${firstIssue.message}\n  - Fix ${resolved.relativePath} and re-run verify_build_design.mjs.`);
+    }
+    const isHeadless = options.headless === true || isHeadlessEnvEnabled(process.env.CW_HEADLESS);
+    if (isHeadless) {
+        const coverageGaps = slice.build?.coverage?.gaps;
+        if (typeof coverageGaps !== "number" || coverageGaps !== 0) {
+            const gapLabel = typeof coverageGaps === "number" ? String(coverageGaps) : "missing";
+            throw new Error(`Headless auto-finish blocked for slice "${resolved.sliceId}": coverage.gaps is ${gapLabel} (expected 0). Keep status "${slice.status}" and escalate to human decision.`);
+        }
+        const attention = inspectNeedsAttentionSection(text);
+        if (!attention.isZero) {
+            throw new Error(`Headless auto-finish blocked for slice "${resolved.sliceId}": Needs Attention is not zero. Keep status "${slice.status}" and escalate to human decision:\n    - ${attention.summary}`);
+        }
     }
     const existingCompletedAt = slice.build?.completed_at;
     let completedAt = new Date().toISOString();
@@ -82,6 +99,88 @@ export function finishBuild(options) {
     };
     result.post_finish_hooks = runPostFinishHooks(hooks, resolved.projectRoot, hookEnvironment, hookTimeoutMs);
     return result;
+}
+export function inspectNeedsAttentionSection(buildDesignMarkdown) {
+    const lines = buildDesignMarkdown.split(/\r?\n/);
+    const contentLines = [];
+    let fenceMarker = null;
+    let insideSection = false;
+    for (const rawLine of lines) {
+        if (fenceMarker !== null) {
+            const closeRe = new RegExp(`^\\s*${fenceMarker}{3,}\\s*$`);
+            if (closeRe.test(rawLine)) {
+                fenceMarker = null;
+            }
+            continue;
+        }
+        const fenceMatch = /^\s*(`{3,}|~{3,})/.exec(rawLine);
+        if (fenceMatch !== null) {
+            fenceMarker = fenceMatch[1][0];
+            continue;
+        }
+        const trimmed = rawLine.trim();
+        if (!insideSection) {
+            if (NEEDS_ATTENTION_HEADING_RE.test(trimmed)) {
+                insideSection = true;
+            }
+            continue;
+        }
+        if (/^##\s+/.test(trimmed)) {
+            break;
+        }
+        if (trimmed.length === 0 || trimmed.startsWith(">")) {
+            continue;
+        }
+        contentLines.push(trimmed);
+    }
+    if (contentLines.length === 0) {
+        return {
+            isZero: false,
+            summary: "Missing or empty Needs Attention section.",
+        };
+    }
+    const firstLine = contentLines[0];
+    const normalizedFirstLine = firstLine
+        .replace(/^[-*+]\s+/, "")
+        .replace(/^(?:✅|🟢)\s*/u, "")
+        .replace(/\*{1,2}/g, "")
+        .trim();
+    if (!ZERO_ATTENTION_RE.test(normalizedFirstLine)) {
+        return {
+            isZero: false,
+            summary: contentLines.slice(0, 3).join(" | "),
+        };
+    }
+    for (let index = 1; index < contentLines.length; index += 1) {
+        const line = contentLines[index];
+        if (/(?:⚠️|🔴|❌)/u.test(line) || NON_ZERO_ATTENTION_RE.test(line)) {
+            return { isZero: false, summary: line };
+        }
+        if (/^\|.+\|$/.test(line)) {
+            if (/^\|[\s|:-]+\|$/.test(line)) {
+                continue;
+            }
+            const nextLine = contentLines[index + 1];
+            if (typeof nextLine === "string" && /^\|[\s|:-]+\|$/.test(nextLine)) {
+                continue;
+            }
+            if (!BENIGN_TAG_RE.test(line)) {
+                return { isZero: false, summary: line };
+            }
+            continue;
+        }
+        if (!BENIGN_SUMMARY_RE.test(line)) {
+            return { isZero: false, summary: line };
+        }
+    }
+    return { isZero: true, summary: firstLine };
+}
+function isHeadlessEnvEnabled(value) {
+    if (typeof value !== "string") {
+        return false;
+    }
+    const normalized = value.trim().toLowerCase();
+    return normalized === "1" || normalized === "true";
 }
 export function loadPostFinishHooks(projectRoot) {
     const configPath = path.join(projectRoot, ".cw", "config.yaml");
@@ -388,14 +487,16 @@ function main(argv) {
             allowPositionals: true,
             options: {
                 "export-doc": { type: "boolean", default: false },
+                headless: { type: "boolean", default: false },
             },
         });
         if (parsed.positionals.length !== 1) {
-            throw new Error("Usage: node finish_build.mjs <build_design_path> [--export-doc]");
+            throw new Error("Usage: node finish_build.mjs <build_design_path> [--export-doc] [--headless]");
         }
         const result = finishBuild({
             buildDesignPath: parsed.positionals[0],
             exportDoc: parsed.values["export-doc"],
+            headless: parsed.values.headless,
         });
         process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
         return 0;

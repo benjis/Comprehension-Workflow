@@ -133,6 +133,22 @@ describe("parseBlastRadiusSection (unit)", () => {
     expect(parsed.isGreenfield).toBe(false);
     expect(parsed.declared).toEqual(["src/existing.mts"]);
   });
+
+  it("extracts common root extensionless filenames such as Dockerfile, Makefile, and LICENSE", () => {
+    const markdown = `## Architecture & Data
+
+### Blast Radius
+
+- 🟡 **Modified**
+  - \`Dockerfile\` — update runtime base image.
+  - \`Makefile\` — add check target.
+  - \`LICENSE\` — update year.
+  - \`src/existing.mts\` — mentions \`notAFileToken\` in description.
+`;
+    const parsed = parseBlastRadiusSection(markdown);
+    expect(parsed.isGreenfield).toBe(false);
+    expect(parsed.declared).toEqual(["Dockerfile", "Makefile", "LICENSE", "src/existing.mts"]);
+  });
 });
 
 describe("isTestFilePath (unit)", () => {

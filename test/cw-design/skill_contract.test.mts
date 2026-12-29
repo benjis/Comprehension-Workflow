@@ -52,4 +52,23 @@ describe("cw-design & dumb-it-down skill contracts", () => {
     expect(skill).toContain("dumb-it-down");
     expect(skill).toMatch(/strictly read-only/i);
   });
+
+  it("defines Headless Mode Protocol in cw-design SKILL.md and backtick-wrapped Blast Radius paths in design-draft.md", () => {
+    const skill = readText("skills/cw-design/SKILL.md");
+    const template = readText("skills/cw-design/assets/design-draft.md");
+
+    // Blast Radius path format requirement in SKILL.md & template
+    expect(skill).toMatch(/backtick-wrapped repo-relative POSIX path/i);
+    expect(template).toMatch(/-\s+`\{\{[^}]+\}\}`/);
+
+    // Headless Mode Protocol anchors
+    expect(skill).toContain("Headless Mode Protocol");
+    expect(skill).toContain("HEADLESS");
+    expect(skill).toContain("HEADLESS OVERRIDE");
+    expect(skill).toMatch(/at most \*\*1\*\*|at most 1|maximum 1/i);
+    expect(skill).toContain("🔴 Blocker");
+    expect(skill).toContain("🟡 Tradeoff");
+    expect(skill).toMatch(/never.*approve_design\.mjs|do not.*approve_design\.mjs/i);
+    expect(skill).toMatch(/never.*trace\.json|do not.*trace\.json/i);
+  });
 });

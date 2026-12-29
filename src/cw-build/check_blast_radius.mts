@@ -35,6 +35,21 @@ const BLAST_RADIUS_HEADING_RE = /^###\s+(?:Blast Radius|影响范围)(?:\s*[（(
 const GREENFIELD_ESCAPE_RE = /^(?:None|无)\s*[—–-]\s*\S+/;
 const BACKTICK_SPAN_RE = /`([^`\r\n]+)`/g;
 const CW_INTERNAL_PREFIX = ".cw/";
+const KNOWN_ROOT_EXTENSIONLESS_FILES = new Set([
+  "Dockerfile",
+  "Makefile",
+  "LICENSE",
+  "Procfile",
+  "Gemfile",
+  "Rakefile",
+  "Justfile",
+  "Brewfile",
+  "Vagrantfile",
+  "CODEOWNERS",
+  "README",
+  "CHANGELOG",
+  "NOTICE",
+]);
 // WHY: Exclude spec/ and specs/ directories so specification docs (e.g., specs/openapi.yaml) are never downgraded to soft test warnings.
 const TEST_DIRECTORY_SEGMENT_RE = /(?:^|\/)(?:test|tests|__tests__)\//i;
 const TEST_FILENAME_PATTERNS: RegExp[] = [
@@ -207,7 +222,8 @@ function normalizeDeclaredPath(rawValue: string): string | null {
   }
   const hasPathSeparator = rawValue.includes("/");
   const hasFileExtension = /\.[A-Za-z0-9]+$/.test(rawValue);
-  if (!hasPathSeparator && !hasFileExtension) {
+  const isKnownRootFile = KNOWN_ROOT_EXTENSIONLESS_FILES.has(rawValue);
+  if (!hasPathSeparator && !hasFileExtension && !isKnownRootFile) {
     return null;
   }
 

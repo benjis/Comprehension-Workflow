@@ -94,11 +94,11 @@
 ### Blast Radius
 
 - 🟢 **Added** *(omit if none)*
-  - {{new_file_or_module_to_create}}
+  - `{{new_file_or_module_to_create}}` — {{brief_reason}}
 - 🟡 **Modified** *(omit if none)*
-  - {{existing_repo_file_module_config_or_external_service_touched_or_called}}
+  - `{{existing_repo_file_module_config_or_external_service_touched_or_called}}` — {{brief_reason}}
 - 🔴 **Deleted** *(omit if none)*
-  - {{superseded_file_dead_helper_or_redundant_branch_to_remove}}
+  - `{{superseded_file_dead_helper_or_redundant_branch_to_remove}}` — {{brief_reason}}
 
 > For a completely isolated greenfield module, replace the list with: `None — greenfield module with no edits to existing files.` (or in Chinese: `无 — 全新独立模块，不修改现有仓库文件。`)
 

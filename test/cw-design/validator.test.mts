@@ -3,7 +3,11 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { extractTitle, validateDraft } from "../../src/cw-design/validator.mts";
+import {
+  extractTitle,
+  validateBlastRadiusPathToken,
+  validateDraft,
+} from "../../src/cw-design/validator.mts";
 
 const VALIDATE_SCRIPT = path.resolve("skills/cw-design/scripts/validate_draft.mjs");
 
@@ -365,6 +369,135 @@ describe("validateDraft (unit)", () => {
     const result = validateDraft(withInline, "design.md");
     expect(result.ok).toBe(true);
   });
+
+  it("validates individual Blast Radius path tokens for repo-relative POSIX paths and root extensionless files", () => {
+    const validPaths = [
+      "src/cw-design/validator.mts",
+      "package.json",
+      "Dockerfile",
+      "Makefile",
+      "LICENSE",
+      "src/cw-design/",
+      "test/cw-design/*.test.mts",
+      ".cw/state.json",
+    ];
+    for (const candidate of validPaths) {
+      expect(validateBlastRadiusPathToken(candidate), candidate).toBeNull();
+    }
+
+    const invalidPaths = [
+      "",
+      "   ",
+      "src/a.ts, src/b.ts",
+      "src/my file.ts",
+      "/etc/hosts",
+      "C:/foo.ts",
+      "./src/foo.ts",
+      "src\\foo.ts",
+      "../foo.ts",
+      "src/../foo.ts",
+      "validator",
+    ];
+    for (const candidate of invalidPaths) {
+      expect(validateBlastRadiusPathToken(candidate), candidate).not.toBeNull();
+    }
+  });
+
+  it("accepts valid Blast Radius entries including root files, globs, dir prefixes, and trailing inline code", () => {
+    const richBlast = VALID_EN_DRAFT.replace(
+      /- \*\*Touch \/ Modify\*\*[\s\S]*$/,
+      [
+        "- 🟢 **Added**",
+        "  - `Dockerfile` — container build definition.",
+        "  - `Makefile` — task automation.",
+        "  - `LICENSE` — license text.",
+        "  - `package.json` — scripts.",
+        "- 🟡 **Modified**",
+        "  - `src/cw-design/` — validator directory.",
+        "  - `test/cw-design/*.test.mts` — invokes `validateDraft`.",
+        "",
+      ].join("\n"),
+    );
+    expect(validateDraft(richBlast, "design.md")).toEqual({ ok: true, issues: [] });
+  });
+
+  it("rejects malformed Blast Radius entries (bare paths, numbered lists, code blocks, invalid paths, empty groups, and mixed escape hatch)", () => {
+    const badEntries: Array<{ label: string; body: string; pattern: RegExp }> = [
+      {
+        label: "unbackticked bare path",
+        body: "- 🟡 **Modified**\n  - src/foo.ts — missing backticks.",
+        pattern: /backtick-wrapped/i,
+      },
+      {
+        label: "bare path without bullet",
+        body: "`src/foo.ts` — missing dash.",
+        pattern: /unordered bullet|backtick-wrapped/i,
+      },
+      {
+        label: "numbered list",
+        body: "1. `src/foo.ts` — numbered item.",
+        pattern: /unordered bullet|backtick-wrapped/i,
+      },
+      {
+        label: "fenced code block inside Blast Radius",
+        body: "```text\nsrc/foo.ts\n```",
+        pattern: /code block/i,
+      },
+      {
+        label: "plain description without path",
+        body: "- 修改核心校验逻辑",
+        pattern: /backtick-wrapped/i,
+      },
+      {
+        label: "spaces or multiple paths inside single backtick",
+        body: "- `src/a.ts, src/b.ts` — two paths.",
+        pattern: /Invalid Blast Radius path/i,
+      },
+      {
+        label: "parent traversal path",
+        body: "- `../outside.ts` — traversal.",
+        pattern: /Invalid Blast Radius path/i,
+      },
+      {
+        label: "leading dot-slash path",
+        body: "- `./src/foo.ts` — dot slash.",
+        pattern: /Invalid Blast Radius path/i,
+      },
+      {
+        label: "windows backslash path",
+        body: "- `src\\foo.ts` — backslash.",
+        pattern: /Invalid Blast Radius path/i,
+      },
+      {
+        label: "bare word without slash or extension",
+        body: "- `validator` — not a path.",
+        pattern: /Invalid Blast Radius path/i,
+      },
+      {
+        label: "group heading only with no path items",
+        body: "- 🟡 **修改**",
+        pattern: /Blast Radius|影响范围/i,
+      },
+      {
+        label: "mixed greenfield escape hatch and file paths",
+        body: "None — greenfield module.\n\n- 🟡 **Modified**\n  - `src/foo.ts` — conflicting entry.",
+        pattern: /mix|greenfield|escape hatch/i,
+      },
+    ];
+
+    for (const testCase of badEntries) {
+      const draft = VALID_EN_DRAFT.replace(
+        /- \*\*Touch \/ Modify\*\*[\s\S]*$/,
+        `${testCase.body}\n`,
+      );
+      const result = validateDraft(draft, "design.md");
+      expect(result.ok, testCase.label).toBe(false);
+      expect(
+        result.issues.some((issue) => testCase.pattern.test(issue.message)),
+        `${testCase.label}: ${JSON.stringify(result.issues)}`,
+      ).toBe(true);
+    }
+  });
 });
 
 describe("validate_draft.mjs (CLI acceptance)", () => {
@@ -442,6 +575,24 @@ describe("validate_draft.mjs (CLI acceptance)", () => {
     });
     expect(proc.status).toBe(1);
     expect(proc.stderr).toMatch(/UTF-8/i);
+  });
+
+  it("rejects malformed Blast Radius paths via CLI with line numbers and exits 1", () => {
+    const dir = makeTempDir();
+    const draftPath = path.join(dir, "design.md");
+    const badBlastDraft = VALID_EN_DRAFT.replace(
+      /- \*\*Touch \/ Modify\*\*[\s\S]*$/,
+      "- 🟡 **Modified**\n  - src/gateway/middleware.ts — missing backticks.\n  - `../outside.ts` — traversal.\n",
+    );
+    fs.writeFileSync(draftPath, badBlastDraft, "utf8");
+
+    const proc = spawnSync(process.execPath, [VALIDATE_SCRIPT, draftPath], {
+      encoding: "utf8",
+    });
+    expect(proc.status).toBe(1);
+    expect(proc.stderr).toContain("FAILED (2 issues)");
+    expect(proc.stderr).toContain("backtick-wrapped repo-relative POSIX path");
+    expect(proc.stderr).toContain('Invalid Blast Radius path "../outside.ts"');
   });
 
   it("has zero external runtime imports in compiled .mjs scripts", () => {

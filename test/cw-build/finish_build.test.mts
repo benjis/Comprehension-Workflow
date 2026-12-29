@@ -4,7 +4,11 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { finishBuild, loadPostFinishHooks } from "../../src/cw-build/finish_build.mts";
+import {
+  finishBuild,
+  inspectNeedsAttentionSection,
+  loadPostFinishHooks,
+} from "../../src/cw-build/finish_build.mts";
 import { parseCwConfigYaml } from "../../src/cw-design/resolve_config.mts";
 
 const FINISH_SCRIPT = path.resolve("skills/cw-build/scripts/finish_build.mjs");
@@ -448,6 +452,103 @@ describe("finish_build.mjs (CLI acceptance)", () => {
     const state = JSON.parse(fs.readFileSync(statePath, "utf8"));
     expect(state.slices["rate-limiter"].status).toBe("completed");
   });
+
+  it("auto-finishes with --headless or CW_HEADLESS=1 when Needs Attention is zero and gaps == 0 (EN and ZH)", () => {
+    const { buildDesignPath, statePath } = setupVerifiedSlice("verified");
+    const procEn = spawnSync(process.execPath, [FINISH_SCRIPT, buildDesignPath, "--headless"], {
+      encoding: "utf8",
+    });
+    expect(procEn.status).toBe(0);
+    expect(JSON.parse(procEn.stdout).status).toBe("completed");
+    expect(JSON.parse(fs.readFileSync(statePath, "utf8")).slices["rate-limiter"].status).toBe(
+      "completed",
+    );
+
+    const zhSetup = setupVerifiedSlice("verified");
+    const zhBuildDesign = buildDesignFor(zhSetup.commit).replace(
+      "## Needs Attention\n\n0 items need attention — all hard gates passed and ready to Finish.",
+      "## 需人工关注\n\n✅ 0 项需人工关注 — 所有硬门禁通过，可直接 Finish。\n\n- Benign: `test/extra.test.mts` 补充边界单测。",
+    );
+    fs.writeFileSync(zhSetup.buildDesignPath, zhBuildDesign, "utf8");
+
+    const procZh = spawnSync(process.execPath, [FINISH_SCRIPT, zhSetup.buildDesignPath], {
+      encoding: "utf8",
+      env: { ...process.env, CW_HEADLESS: "1" },
+    });
+    expect(procZh.status).toBe(0);
+    expect(JSON.parse(procZh.stdout).status).toBe("completed");
+  });
+
+  it("blocks completion in --headless or CW_HEADLESS=1/true when Needs Attention is non-zero or gaps > 0 without mutating state.json", () => {
+    // Case 1: non-zero Needs Attention with --headless
+    const nonZero = setupVerifiedSlice("verified");
+    fs.writeFileSync(
+      nonZero.buildDesignPath,
+      buildDesignFor(nonZero.commit).replace(
+        "0 items need attention — all hard gates passed and ready to Finish.",
+        "1 item needs attention:\n\n- `test/other_module.test.mts` modified assertions outside declared scope.",
+      ),
+      "utf8",
+    );
+    const stateBeforeNonZero = fs.readFileSync(nonZero.statePath, "utf8");
+
+    const procFlag = spawnSync(
+      process.execPath,
+      [FINISH_SCRIPT, nonZero.buildDesignPath, "--headless"],
+      { encoding: "utf8" },
+    );
+    expect(procFlag.status).toBe(1);
+    expect(procFlag.stderr).toContain("Headless auto-finish blocked");
+    expect(procFlag.stderr).toContain('Keep status "verified"');
+    expect(fs.readFileSync(nonZero.statePath, "utf8")).toBe(stateBeforeNonZero);
+
+    // Case 2: CW_HEADLESS=1 without --headless flag still blocks
+    const procEnv = spawnSync(process.execPath, [FINISH_SCRIPT, nonZero.buildDesignPath], {
+      encoding: "utf8",
+      env: { ...process.env, CW_HEADLESS: "1" },
+    });
+    expect(procEnv.status).toBe(1);
+    expect(procEnv.stderr).toContain("Headless auto-finish blocked");
+    expect(fs.readFileSync(nonZero.statePath, "utf8")).toBe(stateBeforeNonZero);
+
+    // Case 3: coverage.gaps > 0 with CW_HEADLESS=true
+    const withGap = setupVerifiedSlice("verified");
+    const gapState = JSON.parse(fs.readFileSync(withGap.statePath, "utf8"));
+    gapState.slices["rate-limiter"].build.coverage = { tested: 1, gaps: 1 };
+    const serializedGapState = `${JSON.stringify(gapState, null, 2)}\n`;
+    fs.writeFileSync(withGap.statePath, serializedGapState, "utf8");
+
+    const procGap = spawnSync(process.execPath, [FINISH_SCRIPT, withGap.buildDesignPath], {
+      encoding: "utf8",
+      env: { ...process.env, CW_HEADLESS: "true" },
+    });
+    expect(procGap.status).toBe(1);
+    expect(procGap.stderr).toContain("coverage.gaps");
+    expect(fs.readFileSync(withGap.statePath, "utf8")).toBe(serializedGapState);
+  });
+
+  it("allows interactive finish without --headless or CW_HEADLESS even when Needs Attention items exist", () => {
+    const { buildDesignPath, statePath, commit } = setupVerifiedSlice("verified");
+    fs.writeFileSync(
+      buildDesignPath,
+      buildDesignFor(commit).replace(
+        "0 items need attention — all hard gates passed and ready to Finish.",
+        "1 item needs attention:\n\n- Reviewer approved structural delta.",
+      ),
+      "utf8",
+    );
+
+    const envWithoutHeadless = { ...process.env, CW_HEADLESS: undefined };
+    const proc = spawnSync(process.execPath, [FINISH_SCRIPT, buildDesignPath], {
+      encoding: "utf8",
+      env: envWithoutHeadless,
+    });
+    expect(proc.status).toBe(0);
+    expect(JSON.parse(proc.stdout).status).toBe("completed");
+    expect(JSON.parse(fs.readFileSync(statePath, "utf8")).slices["rate-limiter"].status).toBe(
+      "completed",
+    );
+  });
 });
 
 describe("finishBuild & loadPostFinishHooks (unit)", () => {
@@ -530,6 +631,54 @@ build:
       expect(fromBuild).toEqual(fromDesign);
     }
   });
+
+  it("conservatively inspects Needs Attention sections for zero vs non-zero attention items", () => {
+    const cleanEn = "## Needs Attention\n\n0 items need attention — all hard gates passed.\n";
+    expect(inspectNeedsAttentionSection(cleanEn).isZero).toBe(true);
+
+    const cleanZhWithBenignTable = [
+      "## 需人工关注",
+      "",
+      "🟢 **0 项需人工关注** — 所有硬门禁通过。",
+      "",
+      "| 来源 | 判定 | 说明 |",
+      "| --- | --- | --- |",
+      "| `test/extra.test.mts` | 良性 (Benign) | 补充边界用例 |",
+    ].join("\n");
+    expect(inspectNeedsAttentionSection(cleanZhWithBenignTable).isZero).toBe(true);
+
+    const mixedWithWarning = [
+      "## 需人工关注",
+      "",
+      "0 项需人工关注 — 所有硬门禁通过。",
+      "",
+      "- ⚠️ 未声明的测试修改影响了另一个模块。",
+    ].join("\n");
+    expect(inspectNeedsAttentionSection(mixedWithWarning).isZero).toBe(false);
+
+    const mixedWithNonBenignBullet = [
+      "## Needs Attention",
+      "",
+      "0 items need attention — all hard gates passed.",
+      "",
+      "- `src/other.ts` has an unresolved behavioral change.",
+    ].join("\n");
+    expect(inspectNeedsAttentionSection(mixedWithNonBenignBullet).isZero).toBe(false);
+
+    const mixedWithNonBenignTable = [
+      "## Needs Attention",
+      "",
+      "0 items need attention — all hard gates passed.",
+      "",
+      "| Source | Verdict | Note |",
+      "| --- | --- | --- |",
+      "| `test/other.test.mts` | Needs Attention | Changed shared fixture |",
+    ].join("\n");
+    expect(inspectNeedsAttentionSection(mixedWithNonBenignTable).isZero).toBe(false);
+
+    const ambiguousText = "## Needs Attention\n\nLooks mostly fine.\n";
+    expect(inspectNeedsAttentionSection(ambiguousText).isZero).toBe(false);
+  });
 });
 
 describe("cw-build standalone skill assets & zero-dependency scripts", () => {
@@ -576,6 +725,9 @@ describe("cw-build standalone skill assets & zero-dependency scripts", () => {
     expect(skillMd).toContain("Needs Attention");
     expect(skillMd).toContain("0 items need attention");
     expect(skillMd).toContain("0 项需人工关注");
+    expect(skillMd).toContain("Headless Mode Protocol");
+    expect(skillMd).toContain("--headless");
+    expect(skillMd).toContain("CW_HEADLESS");
     expect(skillMd).not.toContain("Max 2 Rounds");
     expect(skillMd).not.toContain("Delivered Files & Execution Trace");
   });
