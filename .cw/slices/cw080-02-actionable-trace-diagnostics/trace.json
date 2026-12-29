@@ -1,0 +1,259 @@
+{
+  "schemaVersion": 1,
+  "slice": "cw080-02-actionable-trace-diagnostics",
+  "nodes": [
+    {
+      "id": "R1",
+      "type": "requirement",
+      "kind": "business",
+      "summary": "追溯图存在边方向错误、拓扑违例或缺失关联时，校验报错必须明确指出具体问题节点/边以及可直接执行的修复方式"
+    },
+    {
+      "id": "R2",
+      "type": "requirement",
+      "kind": "business",
+      "summary": "合法的追溯图校验行为、返回结构、Markdown 渲染输出与退出码必须保持不变"
+    },
+    {
+      "id": "D1",
+      "type": "design",
+      "kind": "rule",
+      "origin": "design",
+      "summary": "拓扑错误三阶自动诊断：按反转端点、同向换关系、反转且换关系顺序诊断，否则列完整允许拓扑与常见端点误用修复提示"
+    },
+    {
+      "id": "D2",
+      "type": "design",
+      "kind": "rule",
+      "origin": "design",
+      "summary": "覆盖缺口给出可直接写入的边模板与候选测试节点 ID（无候选时提示先新增对应 kind 的 test 节点）"
+    },
+    {
+      "id": "D3",
+      "type": "design",
+      "kind": "rule",
+      "origin": "design",
+      "summary": "未知关系、悬空引用、非法锚点及 --design-trace 需求篡改报错均附具体修复动作"
+    },
+    {
+      "id": "D4",
+      "type": "design",
+      "kind": "rule",
+      "origin": "design",
+      "summary": "合法追溯图判定结果、stats、audit、--markdown 输出与退出码零回归，失败维持 { ok: false, errors: string[] } 与原有定位关键词"
+    },
+    {
+      "id": "EC1",
+      "type": "design",
+      "kind": "edge_case",
+      "origin": "design",
+      "summary": "边方向写反且关系同时写错时一步到位给出反转并换关系的边修复建议"
+    },
+    {
+      "id": "EC2",
+      "type": "design",
+      "kind": "edge_case",
+      "origin": "design",
+      "summary": "覆盖缺口候选测试节点超过 5 个时最多展示前 5 个并追加 ... (+N more)"
+    },
+    {
+      "id": "EC3",
+      "type": "design",
+      "kind": "edge_case",
+      "origin": "design",
+      "summary": "节点因自身 schema 错误被跳过导致后续边悬空引用时，提示检查节点是否已定义或因上方节点错误被跳过"
+    },
+    {
+      "id": "EC4",
+      "type": "design",
+      "kind": "edge_case",
+      "origin": "design",
+      "summary": "追溯图存在 unownedCode 但无硬错误时继续返回 ok: true 并如实报告，不升级为硬错误"
+    },
+    {
+      "id": "T1",
+      "type": "design",
+      "kind": "tradeoff",
+      "origin": "design",
+      "summary": "修复指引直接嵌入现有 errors: string[] 每条消息尾部（Fix: ...），不新增结构化 hints 字段"
+    },
+    {
+      "id": "C1",
+      "type": "code",
+      "kind": "symbol",
+      "anchor": "src/cw-build/validate_build_trace.mts#formatTopologyViolationError"
+    },
+    {
+      "id": "C2",
+      "type": "code",
+      "kind": "symbol",
+      "anchor": "src/cw-build/validate_build_trace.mts#formatUnknownRelationError"
+    },
+    {
+      "id": "C3",
+      "type": "code",
+      "kind": "symbol",
+      "anchor": "src/cw-build/validate_build_trace.mts#parseAndValidateEdges"
+    },
+    {
+      "id": "C4",
+      "type": "code",
+      "kind": "symbol",
+      "anchor": "src/cw-build/validate_build_trace.mts#validateCodeNode"
+    },
+    {
+      "id": "C5",
+      "type": "code",
+      "kind": "symbol",
+      "anchor": "src/cw-build/validate_build_trace.mts#validateTestNode"
+    },
+    {
+      "id": "C6",
+      "type": "code",
+      "kind": "symbol",
+      "anchor": "src/cw-build/validate_build_trace.mts#validateRequirementImmutability"
+    },
+    {
+      "id": "C7",
+      "type": "code",
+      "kind": "symbol",
+      "anchor": "src/cw-build/validate_build_trace.mts#computeAuditMetrics"
+    },
+    {
+      "id": "C8",
+      "type": "code",
+      "kind": "symbol",
+      "anchor": "src/cw-build/validate_build_trace.mts#formatCandidateTestHint"
+    },
+    {
+      "id": "C9",
+      "type": "code",
+      "kind": "symbol",
+      "anchor": "src/cw-build/validate_build_trace.mts#validateBuildTrace"
+    },
+    {
+      "id": "AT1",
+      "type": "test",
+      "kind": "acceptance",
+      "anchor": "test/cw-build/validate_build_trace.test.mts#outputs actionable Fix guidance in CLI JSON errors for reversed edges, wrong relations, and coverage gaps"
+    },
+    {
+      "id": "AT2",
+      "type": "test",
+      "kind": "acceptance",
+      "anchor": "test/cw-build/validate_build_trace.test.mts#exits 0 with JSON output on valid trace + --design-trace, and exits 0 with Markdown on --markdown"
+    },
+    {
+      "id": "AT3",
+      "type": "test",
+      "kind": "acceptance",
+      "anchor": "test/cw-build/validate_build_trace.test.mts#exits 1 with structured JSON errors on hard gate failure or missing CLI argument"
+    },
+    {
+      "id": "UT1",
+      "type": "test",
+      "kind": "unit",
+      "anchor": "test/cw-build/validate_build_trace.test.mts#diagnoses reversed edge direction across all 6 relations with copy-pasteable Fix JSON"
+    },
+    {
+      "id": "UT2",
+      "type": "test",
+      "kind": "unit",
+      "anchor": "test/cw-build/validate_build_trace.test.mts#diagnoses wrong relation in same direction and recommends the exact valid relation"
+    },
+    {
+      "id": "UT3",
+      "type": "test",
+      "kind": "unit",
+      "anchor": "test/cw-build/validate_build_trace.test.mts#diagnoses combined reversed direction + wrong relation in one step"
+    },
+    {
+      "id": "UT4",
+      "type": "test",
+      "kind": "unit",
+      "anchor": "test/cw-build/validate_build_trace.test.mts#gives targeted endpoint mismatch hints for requirement->unit, rule->acceptance, tradeoff->code, and generic mismatches"
+    },
+    {
+      "id": "UT5",
+      "type": "test",
+      "kind": "unit",
+      "anchor": "test/cw-build/validate_build_trace.test.mts#recommends a valid relation or lists all 6 relations for unknown relation names"
+    },
+    {
+      "id": "UT6",
+      "type": "test",
+      "kind": "unit",
+      "anchor": "test/cw-build/validate_build_trace.test.mts#includes actionable edge templates and candidate test lists (with >5 truncation and empty-test hint) for coverage gaps"
+    },
+    {
+      "id": "UT7",
+      "type": "test",
+      "kind": "unit",
+      "anchor": "test/cw-build/validate_build_trace.test.mts#includes actionable Fix hints for invalid anchors, dangling edges from skipped nodes, and --design-trace tampering"
+    },
+    {
+      "id": "UT8",
+      "type": "test",
+      "kind": "unit",
+      "anchor": "test/cw-build/validate_build_trace.test.mts#reports Unowned Code warnings, High Fan-In Hotspots, and Build Delta Summary together while returning ok: true"
+    },
+    {
+      "id": "UT9",
+      "type": "test",
+      "kind": "unit",
+      "anchor": "test/cw-build/validate_build_trace.test.mts#accepts a valid full trace graph including indirect R* -> EC* -> AT* acceptance coverage and untested T*"
+    }
+  ],
+  "edges": [
+    { "from": "R1", "to": "D1", "relation": "realized_by" },
+    { "from": "R1", "to": "D2", "relation": "realized_by" },
+    { "from": "R1", "to": "D3", "relation": "realized_by" },
+    { "from": "R2", "to": "D4", "relation": "realized_by" },
+    { "from": "R1", "to": "EC1", "relation": "bounded_by" },
+    { "from": "R1", "to": "EC2", "relation": "bounded_by" },
+    { "from": "R1", "to": "EC3", "relation": "bounded_by" },
+    { "from": "R2", "to": "EC4", "relation": "bounded_by" },
+    { "from": "R1", "to": "T1", "relation": "constrained_by" },
+    { "from": "R2", "to": "T1", "relation": "constrained_by" },
+    { "from": "D1", "to": "C1", "relation": "implemented_by" },
+    { "from": "EC1", "to": "C1", "relation": "implemented_by" },
+    { "from": "D2", "to": "C7", "relation": "implemented_by" },
+    { "from": "D2", "to": "C8", "relation": "implemented_by" },
+    { "from": "EC2", "to": "C8", "relation": "implemented_by" },
+    { "from": "D3", "to": "C2", "relation": "implemented_by" },
+    { "from": "D3", "to": "C3", "relation": "implemented_by" },
+    { "from": "EC3", "to": "C3", "relation": "implemented_by" },
+    { "from": "D3", "to": "C4", "relation": "implemented_by" },
+    { "from": "D3", "to": "C5", "relation": "implemented_by" },
+    { "from": "D3", "to": "C6", "relation": "implemented_by" },
+    { "from": "D4", "to": "C9", "relation": "implemented_by" },
+    { "from": "EC4", "to": "C7", "relation": "implemented_by" },
+    { "from": "R1", "to": "AT1", "relation": "verified_by" },
+    { "from": "R2", "to": "AT2", "relation": "verified_by" },
+    { "from": "R2", "to": "AT3", "relation": "verified_by" },
+    { "from": "D1", "to": "UT1", "relation": "verified_by" },
+    { "from": "D1", "to": "UT2", "relation": "verified_by" },
+    { "from": "D1", "to": "UT4", "relation": "verified_by" },
+    { "from": "D2", "to": "UT6", "relation": "verified_by" },
+    { "from": "D3", "to": "UT5", "relation": "verified_by" },
+    { "from": "D3", "to": "UT7", "relation": "verified_by" },
+    { "from": "D4", "to": "UT9", "relation": "verified_by" },
+    { "from": "EC1", "to": "UT3", "relation": "verified_by" },
+    { "from": "EC2", "to": "UT6", "relation": "verified_by" },
+    { "from": "EC3", "to": "UT7", "relation": "verified_by" },
+    { "from": "EC4", "to": "UT8", "relation": "verified_by" },
+    { "from": "C1", "to": "UT1", "relation": "exercised_by" },
+    { "from": "C1", "to": "UT2", "relation": "exercised_by" },
+    { "from": "C1", "to": "UT3", "relation": "exercised_by" },
+    { "from": "C1", "to": "UT4", "relation": "exercised_by" },
+    { "from": "C2", "to": "UT5", "relation": "exercised_by" },
+    { "from": "C3", "to": "UT7", "relation": "exercised_by" },
+    { "from": "C4", "to": "UT7", "relation": "exercised_by" },
+    { "from": "C5", "to": "UT7", "relation": "exercised_by" },
+    { "from": "C6", "to": "UT7", "relation": "exercised_by" },
+    { "from": "C7", "to": "UT6", "relation": "exercised_by" },
+    { "from": "C7", "to": "UT8", "relation": "exercised_by" },
+    { "from": "C8", "to": "UT6", "relation": "exercised_by" },
+    { "from": "C9", "to": "UT9", "relation": "exercised_by" }
+  ]
+}
