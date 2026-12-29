@@ -427,6 +427,397 @@ describe("validateBuildTrace (unit)", () => {
       expect(result.errors.some((msg) => /Duplicate edge/i.test(msg))).toBe(true);
     }
   });
+
+  it("diagnoses reversed edge direction across all 6 relations with copy-pasteable Fix JSON", () => {
+    const trace = makeValidFullTrace();
+    trace.edges = [
+      { from: "D1", to: "R1", relation: "realized_by" },
+      { from: "EC1", to: "R2", relation: "bounded_by" },
+      { from: "T1", to: "R1", relation: "constrained_by" },
+      { from: "C1", to: "D1", relation: "implemented_by" },
+      { from: "AT1", to: "R1", relation: "verified_by" },
+      { from: "UT1", to: "C1", relation: "exercised_by" },
+    ];
+
+    const result = validateBuildTrace(trace);
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      const expectedFixes = [
+        'reverse edge direction to { "from": "R1", "to": "D1", "relation": "realized_by" }',
+        'reverse edge direction to { "from": "R2", "to": "EC1", "relation": "bounded_by" }',
+        'reverse edge direction to { "from": "R1", "to": "T1", "relation": "constrained_by" }',
+        'reverse edge direction to { "from": "D1", "to": "C1", "relation": "implemented_by" }',
+        'reverse edge direction to { "from": "R1", "to": "AT1", "relation": "verified_by" }',
+        'reverse edge direction to { "from": "C1", "to": "UT1", "relation": "exercised_by" }',
+      ];
+      for (const expectedFix of expectedFixes) {
+        expect(
+          result.errors.some(
+            (msg) => msg.includes("violates topology") && msg.includes(expectedFix),
+          ),
+        ).toBe(true);
+      }
+    }
+  });
+
+  it("diagnoses wrong relation in same direction and recommends the exact valid relation", () => {
+    const trace = makeValidFullTrace();
+    trace.edges.push(
+      { from: "R1", to: "EC1", relation: "realized_by" },
+      { from: "R1", to: "T1", relation: "realized_by" },
+      { from: "C1", to: "UT1", relation: "verified_by" },
+      { from: "D1", to: "UT1", relation: "exercised_by" },
+    );
+
+    const result = validateBuildTrace(trace);
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(
+        result.errors.some((msg) =>
+          msg.includes(
+            'Fix: change relation to "bounded_by" ({ "from": "R1", "to": "EC1", "relation": "bounded_by" })',
+          ),
+        ),
+      ).toBe(true);
+      expect(
+        result.errors.some((msg) =>
+          msg.includes(
+            'Fix: change relation to "constrained_by" ({ "from": "R1", "to": "T1", "relation": "constrained_by" })',
+          ),
+        ),
+      ).toBe(true);
+      expect(
+        result.errors.some((msg) =>
+          msg.includes(
+            'Fix: change relation to "exercised_by" ({ "from": "C1", "to": "UT1", "relation": "exercised_by" })',
+          ),
+        ),
+      ).toBe(true);
+      expect(
+        result.errors.some((msg) =>
+          msg.includes(
+            'Fix: change relation to "verified_by" ({ "from": "D1", "to": "UT1", "relation": "verified_by" })',
+          ),
+        ),
+      ).toBe(true);
+    }
+  });
+
+  it("diagnoses combined reversed direction + wrong relation in one step", () => {
+    const trace = makeValidFullTrace();
+    trace.edges.push(
+      { from: "EC1", to: "R1", relation: "realized_by" },
+      { from: "UT1", to: "C1", relation: "verified_by" },
+    );
+
+    const result = validateBuildTrace(trace);
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(
+        result.errors.some((msg) =>
+          msg.includes(
+            'Fix: reverse edge direction and change relation to "bounded_by" ({ "from": "R1", "to": "EC1", "relation": "bounded_by" })',
+          ),
+        ),
+      ).toBe(true);
+      expect(
+        result.errors.some((msg) =>
+          msg.includes(
+            'Fix: reverse edge direction and change relation to "exercised_by" ({ "from": "C1", "to": "UT1", "relation": "exercised_by" })',
+          ),
+        ),
+      ).toBe(true);
+    }
+  });
+
+  it("gives targeted endpoint mismatch hints for requirement->unit, rule->acceptance, tradeoff->code, and generic mismatches", () => {
+    const trace = makeValidFullTrace();
+    trace.edges.push(
+      { from: "R1", to: "UT1", relation: "verified_by" },
+      { from: "D1", to: "AT1", relation: "verified_by" },
+      { from: "T1", to: "C1", relation: "implemented_by" },
+      { from: "AT1", to: "UT1", relation: "realized_by" },
+    );
+
+    const result = validateBuildTrace(trace);
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(
+        result.errors.some(
+          (msg) =>
+            msg.includes("R1 --verified_by--> UT1") &&
+            msg.includes('Allowed for "verified_by":') &&
+            msg.includes("acceptance") &&
+            msg.includes("Fix:"),
+        ),
+      ).toBe(true);
+      expect(
+        result.errors.some(
+          (msg) =>
+            msg.includes("D1 --verified_by--> AT1") &&
+            msg.includes("unit") &&
+            msg.includes("pbt") &&
+            msg.includes("Fix:"),
+        ),
+      ).toBe(true);
+      expect(
+        result.errors.some(
+          (msg) =>
+            msg.includes("T1 --implemented_by--> C1") &&
+            msg.includes("tradeoff") &&
+            msg.includes("constrained_by") &&
+            msg.includes("Fix:"),
+        ),
+      ).toBe(true);
+      expect(
+        result.errors.some(
+          (msg) =>
+            msg.includes("AT1 --realized_by--> UT1") &&
+            msg.includes('Allowed for "realized_by":') &&
+            msg.includes("Fix:"),
+        ),
+      ).toBe(true);
+    }
+  });
+
+  it("recommends a valid relation or lists all 6 relations for unknown relation names", () => {
+    const trace = makeValidFullTrace();
+    trace.edges.push(
+      { from: "R1", to: "EC1", relation: "covers" },
+      { from: "AT1", to: "UT1", relation: "depends_on" },
+    );
+
+    const result = validateBuildTrace(trace);
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(
+        result.errors.some(
+          (msg) =>
+            msg.includes('unknown relation "covers"') &&
+            msg.includes("Fix:") &&
+            msg.includes('"bounded_by"'),
+        ),
+      ).toBe(true);
+      expect(
+        result.errors.some(
+          (msg) =>
+            msg.includes('unknown relation "depends_on"') &&
+            msg.includes("Fix:") &&
+            msg.includes("realized_by") &&
+            msg.includes("exercised_by"),
+        ),
+      ).toBe(true);
+    }
+  });
+
+  it("includes actionable edge templates and candidate test lists (with >5 truncation and empty-test hint) for coverage gaps", () => {
+    // 1. With available tests
+    const withCandidates = makeValidFullTrace();
+    withCandidates.edges = withCandidates.edges.filter(
+      (edge) =>
+        !(edge.from === "R1" && edge.to === "AT1") && !(edge.from === "EC1" && edge.to === "AT2"),
+    );
+    const resCandidates = validateBuildTrace(withCandidates);
+    expect(resCandidates.ok).toBe(false);
+    if (!resCandidates.ok) {
+      expect(
+        resCandidates.errors.some(
+          (msg) =>
+            msg.includes('Acceptance coverage gap: Requirement "R1"') &&
+            msg.includes('Fix: add { "from": "R1", "to": "<AT_ID>", "relation": "verified_by" }') &&
+            msg.includes("Available acceptance tests: AT1, AT2."),
+        ),
+      ).toBe(true);
+      expect(
+        resCandidates.errors.some(
+          (msg) =>
+            msg.includes('Edge case coverage gap: Design edge_case "EC1"') &&
+            msg.includes(
+              'Fix: add a direct edge { "from": "EC1", "to": "<TEST_ID>", "relation": "verified_by" }',
+            ) &&
+            msg.includes("Available tests: AT1, AT2, UT1."),
+        ),
+      ).toBe(true);
+    }
+
+    // 2. With zero test nodes
+    const noTests = {
+      schemaVersion: 1,
+      slice: "no-tests-slice",
+      nodes: [
+        { id: "R1", type: "requirement", kind: "business", summary: "Req 1" },
+        { id: "EC1", type: "design", kind: "edge_case", origin: "design", summary: "Edge 1" },
+      ],
+      edges: [{ from: "R1", to: "EC1", relation: "bounded_by" }],
+    };
+    const resNoTests = validateBuildTrace(noTests);
+    expect(resNoTests.ok).toBe(false);
+    if (!resNoTests.ok) {
+      expect(
+        resNoTests.errors.some(
+          (msg) =>
+            msg.includes('Acceptance coverage gap: Requirement "R1"') &&
+            msg.includes("No acceptance test nodes exist yet"),
+        ),
+      ).toBe(true);
+      expect(
+        resNoTests.errors.some(
+          (msg) =>
+            msg.includes('Edge case coverage gap: Design edge_case "EC1"') &&
+            msg.includes("No test nodes exist yet"),
+        ),
+      ).toBe(true);
+    }
+
+    // 3. With > 5 candidate tests (truncation)
+    const manyTests = makeValidFullTrace();
+    manyTests.nodes.push(
+      { id: "AT3", type: "test", kind: "acceptance", anchor: "test/a.test.ts#t3" },
+      { id: "AT4", type: "test", kind: "acceptance", anchor: "test/a.test.ts#t4" },
+      { id: "AT5", type: "test", kind: "acceptance", anchor: "test/a.test.ts#t5" },
+      { id: "AT6", type: "test", kind: "acceptance", anchor: "test/a.test.ts#t6" },
+      { id: "AT7", type: "test", kind: "acceptance", anchor: "test/a.test.ts#t7" },
+    );
+    manyTests.edges = manyTests.edges.filter(
+      (edge) =>
+        !(edge.from === "R1" && edge.to === "AT1") && !(edge.from === "EC1" && edge.to === "AT2"),
+    );
+    const resMany = validateBuildTrace(manyTests);
+    expect(resMany.ok).toBe(false);
+    if (!resMany.ok) {
+      expect(
+        resMany.errors.some(
+          (msg) =>
+            msg.includes('Acceptance coverage gap: Requirement "R1"') &&
+            msg.includes("Available acceptance tests: AT1, AT2, AT3, AT4, AT5 ... (+2 more)."),
+        ),
+      ).toBe(true);
+      expect(
+        resMany.errors.some(
+          (msg) =>
+            msg.includes('Edge case coverage gap: Design edge_case "EC1"') &&
+            msg.includes("Available tests: AT1, AT2, UT1, AT3, AT4 ... (+3 more)."),
+        ),
+      ).toBe(true);
+    }
+  });
+
+  it("includes actionable Fix hints for invalid anchors, dangling edges from skipped nodes, and --design-trace tampering", () => {
+    const baseline = makeDesignBaseline();
+
+    // Invalid anchor + skipped node causing dangling edge
+    const badAnchorAndSkipped = {
+      schemaVersion: 1,
+      slice: "proration-refund",
+      nodes: [
+        {
+          id: "R1",
+          type: "requirement",
+          kind: "business",
+          summary: "Refund unused subscription days",
+        },
+        { id: "C1", type: "code", kind: "symbol", anchor: "no-hash-here" },
+        { id: "AT1", type: "test", kind: "acceptance", anchor: "test/a.test.ts#" },
+      ],
+      edges: [
+        { from: "R1", to: "AT1", relation: "verified_by" },
+        { from: "C1", to: "AT1", relation: "exercised_by" },
+      ],
+    };
+    const resAnchor = validateBuildTrace(badAnchorAndSkipped);
+    expect(resAnchor.ok).toBe(false);
+    if (!resAnchor.ok) {
+      expect(
+        resAnchor.errors.some(
+          (msg) =>
+            msg.includes('Node "C1"') &&
+            msg.includes('"no-hash-here"') &&
+            msg.includes("Fix:") &&
+            msg.includes("#"),
+        ),
+      ).toBe(true);
+      expect(
+        resAnchor.errors.some(
+          (msg) =>
+            msg.includes('Node "AT1"') &&
+            msg.includes('"test/a.test.ts#"') &&
+            msg.includes("Fix:") &&
+            msg.includes("#"),
+        ),
+      ).toBe(true);
+      expect(
+        resAnchor.errors.some(
+          (msg) =>
+            msg.includes('dangling "from" reference "C1"') &&
+            msg.includes("Fix:") &&
+            msg.includes("skipped"),
+        ),
+      ).toBe(true);
+    }
+
+    // Deleted requirement
+    const deletedReq = makeValidFullTrace();
+    deletedReq.nodes = deletedReq.nodes.filter((n) => n.id !== "R2");
+    deletedReq.edges = deletedReq.edges.filter((e) => e.from !== "R2" && e.to !== "R2");
+    const resDeleted = validateBuildTrace(deletedReq, { designTrace: baseline });
+    expect(resDeleted.ok).toBe(false);
+    if (!resDeleted.ok) {
+      expect(
+        resDeleted.errors.some(
+          (msg) =>
+            msg.includes('Requirement "R2"') &&
+            msg.includes("deleted") &&
+            msg.includes("Fix:") &&
+            msg.includes("restore"),
+        ),
+      ).toBe(true);
+    }
+
+    // Modified requirement
+    const modifiedReq = makeValidFullTrace();
+    modifiedReq.nodes[0] = {
+      id: "R1",
+      type: "requirement",
+      kind: "business",
+      summary: "Changed text",
+    };
+    const resModified = validateBuildTrace(modifiedReq, { designTrace: baseline });
+    expect(resModified.ok).toBe(false);
+    if (!resModified.ok) {
+      expect(
+        resModified.errors.some(
+          (msg) =>
+            msg.includes('Requirement "R1"') &&
+            msg.includes("modified") &&
+            msg.includes("Fix:") &&
+            msg.includes("Refund unused subscription days"),
+        ),
+      ).toBe(true);
+    }
+
+    // Added requirement
+    const addedReq = makeValidFullTrace();
+    addedReq.nodes.push({
+      id: "R3",
+      type: "requirement",
+      kind: "business",
+      summary: "New requirement",
+    });
+    addedReq.edges.push({ from: "R3", to: "AT1", relation: "verified_by" });
+    const resAdded = validateBuildTrace(addedReq, { designTrace: baseline });
+    expect(resAdded.ok).toBe(false);
+    if (!resAdded.ok) {
+      expect(
+        resAdded.errors.some(
+          (msg) =>
+            msg.includes('Requirement "R3"') &&
+            msg.includes("added") &&
+            msg.includes("Fix:") &&
+            msg.includes("build-delta"),
+        ),
+      ).toBe(true);
+    }
+  });
 });
 
 describe("validate_build_trace.mjs (CLI acceptance)", () => {
@@ -477,5 +868,47 @@ describe("validate_build_trace.mjs (CLI acceptance)", () => {
     const noArgProc = spawnSync(process.execPath, [CLI_PATH], { encoding: "utf8" });
     expect(noArgProc.status).toBe(1);
     expect(JSON.parse(noArgProc.stdout).ok).toBe(false);
+  });
+
+  it("outputs actionable Fix guidance in CLI JSON errors for reversed edges, wrong relations, and coverage gaps", () => {
+    const dir = createTempDir();
+    const badPath = path.join(dir, "bad-topology.json");
+    const trace = makeValidFullTrace();
+    trace.edges = trace.edges.filter((edge) => !(edge.from === "R1" && edge.to === "AT1"));
+    trace.edges.push(
+      { from: "AT1", to: "R1", relation: "verified_by" },
+      { from: "C1", to: "UT1", relation: "verified_by" },
+    );
+    fs.writeFileSync(badPath, JSON.stringify(trace, null, 2), "utf8");
+
+    const proc = spawnSync(process.execPath, [CLI_PATH, badPath], { encoding: "utf8" });
+    expect(proc.status).toBe(1);
+    const parsed = JSON.parse(proc.stdout);
+    expect(parsed.ok).toBe(false);
+    expect(
+      parsed.errors.some(
+        (msg: string) =>
+          msg.includes("AT1 --verified_by--> R1") &&
+          msg.includes(
+            'Fix: reverse edge direction to { "from": "R1", "to": "AT1", "relation": "verified_by" }',
+          ),
+      ),
+    ).toBe(true);
+    expect(
+      parsed.errors.some(
+        (msg: string) =>
+          msg.includes("C1 --verified_by--> UT1") &&
+          msg.includes(
+            'Fix: change relation to "exercised_by" ({ "from": "C1", "to": "UT1", "relation": "exercised_by" })',
+          ),
+      ),
+    ).toBe(true);
+    expect(
+      parsed.errors.some(
+        (msg: string) =>
+          msg.includes('Acceptance coverage gap: Requirement "R1"') &&
+          msg.includes("Available acceptance tests: AT1, AT2."),
+      ),
+    ).toBe(true);
   });
 });

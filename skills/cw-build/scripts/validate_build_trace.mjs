@@ -6,17 +6,27 @@ import { parseArgs } from "node:util";
 const SUPPORTED_SCHEMA_VERSION = 1;
 const HIGH_FAN_IN_THRESHOLD = 2;
 const MAX_HIGH_FAN_IN_HOTSPOTS = 3;
+const MAX_SUGGESTED_IDS = 5;
 const DESIGN_KINDS = new Set(["rule", "edge_case", "tradeoff"]);
 const DESIGN_ORIGINS = new Set(["design", "build-delta"]);
 const TEST_KINDS = new Set(["acceptance", "unit", "pbt"]);
-const ALL_RELATIONS = new Set([
+const ALL_RELATION_LIST = [
     "realized_by",
     "bounded_by",
     "constrained_by",
     "implemented_by",
     "verified_by",
     "exercised_by",
-]);
+];
+const ALL_RELATIONS = new Set(ALL_RELATION_LIST);
+const RELATION_TOPOLOGY_SUMMARY = {
+    realized_by: "requirement (business) -> design (rule)",
+    bounded_by: "requirement (business) -> design (edge_case)",
+    constrained_by: "requirement (business) -> design (tradeoff)",
+    implemented_by: "design (rule | edge_case) -> code (symbol)",
+    verified_by: "requirement (business) -> test (acceptance), design (edge_case) -> test, or design (rule) -> test (unit | pbt)",
+    exercised_by: "code (symbol) -> test (unit | pbt)",
+};
 const ACCEPTANCE_TRAVERSAL_RELATIONS = new Set([
     "realized_by",
     "bounded_by",
@@ -246,7 +256,7 @@ function validateCodeNode(raw, id, label, hasUniqueId, nodeMap, stats, errors) {
     }
     const anchor = extractValidAnchor(raw.anchor);
     if (anchor === null) {
-        errors.push(`${label} has invalid or missing "anchor" (expected "file#symbol" with non-empty file and symbol).`);
+        errors.push(`${label} has invalid or missing "anchor" (got ${JSON.stringify(raw.anchor)}; expected "file#symbol" with non-empty file and symbol). Fix: set "anchor" to "<relative/file/path>#<symbolName>", e.g. "src/module.ts#exportedFunction".`);
         isNodeValid = false;
     }
     const summary = validateOptionalSummary(raw.summary, label, errors);
@@ -272,7 +282,7 @@ function validateTestNode(raw, id, label, hasUniqueId, nodeMap, stats, errors) {
     }
     const anchor = extractValidAnchor(raw.anchor);
     if (anchor === null) {
-        errors.push(`${label} has invalid or missing "anchor" (expected "file#testName" with non-empty file and test name).`);
+        errors.push(`${label} has invalid or missing "anchor" (got ${JSON.stringify(raw.anchor)}; expected "file#testName" with non-empty file and test name). Fix: set "anchor" to "<relative/test/path>#<testCaseName>", e.g. "test/module.test.ts#handles happy path".`);
         isNodeValid = false;
     }
     const summary = validateOptionalSummary(raw.summary, label, errors);
@@ -308,13 +318,14 @@ function parseAndValidateEdges(rawEdges, nodeMap, errors) {
         const fromNode = nodeMap.get(from);
         const toNode = nodeMap.get(to);
         if (fromNode === undefined) {
-            errors.push(`edges[${index}] has dangling "from" reference "${from}".`);
+            errors.push(`edges[${index}] has dangling "from" reference "${from}". Fix: define node "${from}" in "nodes" (or check if "${from}" was skipped due to a node error above), or fix the "from" id.`);
         }
         if (toNode === undefined) {
-            errors.push(`edges[${index}] has dangling "to" reference "${to}".`);
+            errors.push(`edges[${index}] has dangling "to" reference "${to}". Fix: define node "${to}" in "nodes" (or check if "${to}" was skipped due to a node error above), or fix the "to" id.`);
         }
         if (ALL_RELATIONS.has(relation) === false) {
-            errors.push(`edges[${index}] has unknown relation "${relation}".`);
+            const unknownError = formatUnknownRelationError(index, from, to, relation, fromNode, toNode);
+            errors.push(unknownError);
             continue;
         }
         if (fromNode === undefined || toNode === undefined) {
@@ -323,7 +334,8 @@ function parseAndValidateEdges(rawEdges, nodeMap, errors) {
         const typedRelation = relation;
         const isTopologyValid = isEdgeTopologyAllowed(fromNode, toNode, typedRelation);
         if (isTopologyValid === false) {
-            errors.push(`edges[${index}] (${from} --${typedRelation}--> ${to}) violates topology for ${fromNode.type} (${fromNode.kind}) -> ${toNode.type} (${toNode.kind}).`);
+            const topologyError = formatTopologyViolationError(index, fromNode, toNode, typedRelation);
+            errors.push(topologyError);
             continue;
         }
         const edgeKey = `${from}\0${to}\0${typedRelation}`;
@@ -369,6 +381,75 @@ function isEdgeTopologyAllowed(fromNode, toNode, relation) {
     }
     return false;
 }
+function formatEdgeJson(from, to, relation) {
+    return `{ "from": "${from}", "to": "${to}", "relation": "${relation}" }`;
+}
+function findAllowedRelations(fromNode, toNode) {
+    const allowed = [];
+    for (const candidateRelation of ALL_RELATION_LIST) {
+        if (isEdgeTopologyAllowed(fromNode, toNode, candidateRelation) === true) {
+            allowed.push(candidateRelation);
+        }
+    }
+    return allowed;
+}
+function formatUnknownRelationError(index, from, to, relation, fromNode, toNode) {
+    const validList = ALL_RELATION_LIST.join(", ");
+    if (fromNode !== undefined && toNode !== undefined) {
+        const forwardMatches = findAllowedRelations(fromNode, toNode);
+        if (forwardMatches.length > 0) {
+            const recommended = forwardMatches[0];
+            const edgeJson = formatEdgeJson(from, to, recommended);
+            return `edges[${index}] has unknown relation "${relation}". Fix: use "${recommended}" (${edgeJson}). Valid relations: ${validList}.`;
+        }
+        const reversedMatches = findAllowedRelations(toNode, fromNode);
+        if (reversedMatches.length > 0) {
+            const recommended = reversedMatches[0];
+            const edgeJson = formatEdgeJson(to, from, recommended);
+            return `edges[${index}] has unknown relation "${relation}". Fix: reverse edge direction and use "${recommended}" (${edgeJson}). Valid relations: ${validList}.`;
+        }
+    }
+    return `edges[${index}] has unknown relation "${relation}". Fix: use one of the valid relations: ${validList}.`;
+}
+function formatTopologyViolationError(index, fromNode, toNode, relation) {
+    const allowedSummary = RELATION_TOPOLOGY_SUMMARY[relation];
+    const prefix = `edges[${index}] (${fromNode.id} --${relation}--> ${toNode.id}) violates topology for ${fromNode.type} (${fromNode.kind}) -> ${toNode.type} (${toNode.kind}). Allowed for "${relation}": ${allowedSummary}.`;
+    if (isEdgeTopologyAllowed(toNode, fromNode, relation) === true) {
+        const reversedJson = formatEdgeJson(toNode.id, fromNode.id, relation);
+        return `${prefix} Fix: reverse edge direction to ${reversedJson}.`;
+    }
+    const sameDirectionRelations = findAllowedRelations(fromNode, toNode);
+    if (sameDirectionRelations.length > 0) {
+        const recommended = sameDirectionRelations[0];
+        const fixedJson = formatEdgeJson(fromNode.id, toNode.id, recommended);
+        return `${prefix} Fix: change relation to "${recommended}" (${fixedJson}).`;
+    }
+    const reversedRelations = findAllowedRelations(toNode, fromNode);
+    if (reversedRelations.length > 0) {
+        const recommended = reversedRelations[0];
+        const fixedJson = formatEdgeJson(toNode.id, fromNode.id, recommended);
+        return `${prefix} Fix: reverse edge direction and change relation to "${recommended}" (${fixedJson}).`;
+    }
+    if (fromNode.type === "requirement" &&
+        relation === "verified_by" &&
+        toNode.type === "test" &&
+        toNode.kind !== "acceptance") {
+        return `${prefix} Fix: requirement verified_by edges require a test with kind "acceptance" — change "${toNode.id}" kind to "acceptance" or link "${fromNode.id}" to an acceptance test.`;
+    }
+    if (fromNode.type === "design" &&
+        fromNode.kind === "rule" &&
+        relation === "verified_by" &&
+        toNode.type === "test" &&
+        toNode.kind === "acceptance") {
+        return `${prefix} Fix: design (rule) verified_by edges only allow "unit" or "pbt" tests — link "${fromNode.id}" to a unit/pbt test, or link the parent requirement to "${toNode.id}".`;
+    }
+    if (fromNode.type === "design" &&
+        fromNode.kind === "tradeoff" &&
+        (relation === "implemented_by" || relation === "verified_by")) {
+        return `${prefix} Fix: design (tradeoff) nodes cannot have outgoing "${relation}" edges (only incoming "constrained_by" from a requirement) — remove this edge or change "${fromNode.id}" kind to "rule" or "edge_case".`;
+    }
+    return `${prefix} Fix: remove this edge, or adjust the "type"/"kind" of "${fromNode.id}" and "${toNode.id}" to match the allowed topology above.`;
+}
 function validateRequirementImmutability(designTrace, currentSlice, currentNodes, errors) {
     if (isPlainObject(designTrace) === false) {
         errors.push("--design-trace root must be a JSON object.");
@@ -406,11 +487,11 @@ function validateRequirementImmutability(designTrace, currentSlice, currentNodes
     for (const [reqId, baselineReq] of baselineRequirements.entries()) {
         const currentNode = currentNodes.get(reqId);
         if (currentNode === undefined || currentNode.type !== "requirement") {
-            errors.push(`Requirement "${reqId}" from --design-trace was deleted or changed type.`);
+            errors.push(`Requirement "${reqId}" from --design-trace was deleted or changed type. Fix: restore the exact requirement node "${reqId}" (type "requirement", kind ${JSON.stringify(baselineReq.kind)}, summary ${JSON.stringify(baselineReq.summary)}) from the locked design trace.`);
             continue;
         }
         if (currentNode.kind !== baselineReq.kind || currentNode.summary !== baselineReq.summary) {
-            errors.push(`Requirement "${reqId}" was modified compared to --design-trace.`);
+            errors.push(`Requirement "${reqId}" was modified compared to --design-trace. Fix: restore "${reqId}" to its locked baseline (kind ${JSON.stringify(baselineReq.kind)}, summary ${JSON.stringify(baselineReq.summary)}) — requirements are immutable after design lock.`);
         }
     }
     for (const currentNode of currentNodes.values()) {
@@ -418,7 +499,7 @@ function validateRequirementImmutability(designTrace, currentSlice, currentNodes
             continue;
         }
         if (baselineRequirements.has(currentNode.id) === false) {
-            errors.push(`Requirement "${currentNode.id}" was added after design lock (not present in --design-trace).`);
+            errors.push(`Requirement "${currentNode.id}" was added after design lock (not present in --design-trace). Fix: remove requirement "${currentNode.id}", or represent a build-phase adjustment as a "design" node with origin "build-delta".`);
         }
     }
 }
@@ -450,6 +531,16 @@ function computeAuditMetrics(nodeMap, validEdges, errors) {
             reqSet.add(edge.from);
         }
     }
+    const acceptanceTestIds = [];
+    const allTestIds = [];
+    for (const node of nodeMap.values()) {
+        if (node.type === "test") {
+            allTestIds.push(node.id);
+            if (node.kind === "acceptance") {
+                acceptanceTestIds.push(node.id);
+            }
+        }
+    }
     const acceptanceGaps = [];
     const edgeCaseGaps = [];
     const unownedCode = [];
@@ -461,7 +552,8 @@ function computeAuditMetrics(nodeMap, validEdges, errors) {
             const hasAcceptance = canReachAcceptanceTest(node.id, nodeMap, outgoingByNode);
             if (hasAcceptance === false) {
                 acceptanceGaps.push(node.id);
-                errors.push(`Acceptance coverage gap: Requirement "${node.id}" has no direct or indirect path to any acceptance test.`);
+                const candidateHint = formatCandidateTestHint(acceptanceTestIds, "Available acceptance tests", 'No acceptance test nodes exist yet — add a node with type "test" and kind "acceptance" first.');
+                errors.push(`Acceptance coverage gap: Requirement "${node.id}" has no direct or indirect path to any acceptance test. Fix: add { "from": "${node.id}", "to": "<AT_ID>", "relation": "verified_by" } (or link an edge_case via bounded_by -> verified_by). ${candidateHint}`);
             }
         }
         else if (node.type === "design") {
@@ -476,7 +568,8 @@ function computeAuditMetrics(nodeMap, validEdges, errors) {
                 const hasDirectTest = hasDirectVerifiedByTest(node.id, nodeMap, outgoingByNode);
                 if (hasDirectTest === false) {
                     edgeCaseGaps.push(node.id);
-                    errors.push(`Edge case coverage gap: Design edge_case "${node.id}" has no verified_by edge to any test.`);
+                    const candidateHint = formatCandidateTestHint(allTestIds, "Available tests", 'No test nodes exist yet — add a node with type "test" first.');
+                    errors.push(`Edge case coverage gap: Design edge_case "${node.id}" has no verified_by edge to any test. Fix: add a direct edge { "from": "${node.id}", "to": "<TEST_ID>", "relation": "verified_by" } (indirect coverage via code does not count). ${candidateHint}`);
                 }
             }
         }
@@ -588,6 +681,17 @@ function hasDirectVerifiedByTest(designId, nodeMap, outgoingByNode) {
         }
     }
     return false;
+}
+function formatCandidateTestHint(candidateIds, label, emptyHint) {
+    if (candidateIds.length === 0) {
+        return emptyHint;
+    }
+    if (candidateIds.length <= MAX_SUGGESTED_IDS) {
+        return `${label}: ${candidateIds.join(", ")}.`;
+    }
+    const shownIds = candidateIds.slice(0, MAX_SUGGESTED_IDS).join(", ");
+    const remainingCount = candidateIds.length - MAX_SUGGESTED_IDS;
+    return `${label}: ${shownIds} ... (+${remainingCount} more).`;
 }
 function isPlainObject(value) {
     return typeof value === "object" && value !== null && Array.isArray(value) === false;
