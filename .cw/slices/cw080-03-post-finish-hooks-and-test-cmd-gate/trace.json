@@ -1,0 +1,284 @@
+{
+  "schemaVersion": 1,
+  "slice": "cw080-03-post-finish-hooks-and-test-cmd-gate",
+  "nodes": [
+    {
+      "id": "R1",
+      "type": "requirement",
+      "kind": "business",
+      "summary": "切片锁定完成前，强制校验 .cw/state.json 中该切片已记录非空、可重跑的测试命令清单；若缺失或为空，门禁拒绝完成并给出明确修复指引（默认全局规则，不新增开关）"
+    },
+    {
+      "id": "R2",
+      "type": "requirement",
+      "kind": "business",
+      "summary": "切片锁定完成后，自动读取项目级 .cw/config.yaml 中配置的收尾钩子并按声明顺序执行（如刷新本地代码索引、自动提交 .cw/ 产物），不将特定工具硬编码进 CW 核心脚本"
+    },
+    {
+      "id": "R3",
+      "type": "requirement",
+      "kind": "business",
+      "summary": "收尾钩子执行失败或超时时，输出明确告警与失败原因供后续补跑，切片本身仍保持 completed 状态且 finish_build.mjs 以退出码 0 结束，不卡死主流程或外循环"
+    },
+    {
+      "id": "D1",
+      "type": "design",
+      "kind": "rule",
+      "origin": "design",
+      "summary": "测试命令强制门禁：finish_build.mjs 写入 completed 前校验 slice.build.test_commands 为非空字符串数组且每条 trim 后非空，不满足时退出码 1 且不修改 .cw/state.json（默认全局规则，无跳过开关）"
+    },
+    {
+      "id": "D2",
+      "type": "design",
+      "kind": "rule",
+      "origin": "design",
+      "summary": "先落盘后执行钩子：finish_build.mjs 先原子写入 status: completed（及可选 --export-doc），再读取 .cw/config.yaml 中的 build.post_finish.hooks 并按声明顺序在项目根目录逐条执行"
+    },
+    {
+      "id": "D3",
+      "type": "design",
+      "kind": "rule",
+      "origin": "design",
+      "summary": "钩子失败非阻断：任一收尾钩子返回非零退出码、启动失败或超时时，不回滚 completed 状态也不中断后续钩子，向 stderr 输出告警并在 stdout JSON 的 post_finish_hooks 记录明细，进程退出码保持 0"
+    },
+    {
+      "id": "D4",
+      "type": "design",
+      "kind": "rule",
+      "origin": "design",
+      "summary": "统一验证入口清洁：verify_build_design.mjs 接收 --test 参数时同步拦截空字符串或纯空白命令并对有效命令 trim 后落盘"
+    },
+    {
+      "id": "EC1",
+      "type": "design",
+      "kind": "edge_case",
+      "origin": "design",
+      "summary": "对已处于 completed 状态的切片重复执行 finish_build.mjs 时，保持原 completed_at 不变，校验测试命令并按序重跑钩子；若 HEAD 相对 source_commit 前进且新增变更全部位于 .cw/ 或 docs/designs/<slice-id>.md 则放行，否则按代码漂移阻断"
+    },
+    {
+      "id": "EC2",
+      "type": "design",
+      "kind": "edge_case",
+      "origin": "design",
+      "summary": ".cw/config.yaml 不存在或 build.post_finish.hooks 未配置/为空时，正常完成切片并跳过钩子执行，不输出告警，stdout 返回 post_finish_hooks: []"
+    },
+    {
+      "id": "EC3",
+      "type": "design",
+      "kind": "edge_case",
+      "origin": "design",
+      "summary": "第一条钩子失败但第二条钩子可正常执行时，记录第一条失败并输出 stderr 告警后继续执行第二条，两条结果均完整出现在 post_finish_hooks 中且进程以 0 退出"
+    },
+    {
+      "id": "T1",
+      "type": "design",
+      "kind": "tradeoff",
+      "origin": "design",
+      "summary": "收尾钩子默认幂等，重复调用 finish_build.mjs 时允许重新触发，不新增 hooks_ran 跳过标记"
+    },
+    {
+      "id": "T2",
+      "type": "design",
+      "kind": "tradeoff",
+      "origin": "design",
+      "summary": "单条收尾钩子内置 60 秒默认执行超时，防止外部索引器或脚本挂死导致外循环阻塞，不新增冗余超时配置开关"
+    },
+    {
+      "id": "T3",
+      "type": "design",
+      "kind": "tradeoff",
+      "origin": "design",
+      "summary": "复用现有 .cw/config.yaml 新增 build.post_finish.hooks 字符串列表作为项目级钩子配置契约"
+    },
+    {
+      "id": "T4",
+      "type": "design",
+      "kind": "tradeoff",
+      "origin": "design",
+      "summary": "finish_build.mjs 在 stdout 纯净 JSON 根对象新增固定字段 post_finish_hooks 与可选 post_finish_warning，告警输出至 stderr 且退出码保持 0"
+    },
+    {
+      "id": "T5",
+      "type": "design",
+      "kind": "tradeoff",
+      "origin": "design",
+      "summary": "在 src/cw-build/finish_build.mts 与 src/cw-design/resolve_config.mts 各自保持零依赖 .cw/config.yaml 解析函数，不引入跨 skill 运行时 import，通过共享测试用例保障行为一致"
+    },
+    {
+      "id": "C1",
+      "type": "code",
+      "kind": "symbol",
+      "anchor": "src/cw-build/finish_build.mts#finishBuild"
+    },
+    {
+      "id": "C2",
+      "type": "code",
+      "kind": "symbol",
+      "anchor": "src/cw-build/finish_build.mts#assertValidTestCommands"
+    },
+    {
+      "id": "C3",
+      "type": "code",
+      "kind": "symbol",
+      "anchor": "src/cw-build/finish_build.mts#assertHeadMatchesVerifiedCommit"
+    },
+    {
+      "id": "C4",
+      "type": "code",
+      "kind": "symbol",
+      "anchor": "src/cw-build/finish_build.mts#isOnlyCwOrExportedDocDrift"
+    },
+    {
+      "id": "C5",
+      "type": "code",
+      "kind": "symbol",
+      "anchor": "src/cw-build/finish_build.mts#loadPostFinishHooks"
+    },
+    {
+      "id": "C6",
+      "type": "code",
+      "kind": "symbol",
+      "anchor": "src/cw-build/finish_build.mts#runPostFinishHooks"
+    },
+    {
+      "id": "C7",
+      "type": "code",
+      "kind": "symbol",
+      "anchor": "src/cw-build/finish_build.mts#describeHookFailure"
+    },
+    {
+      "id": "C8",
+      "type": "code",
+      "kind": "symbol",
+      "anchor": "src/cw-build/verify_build_design.mts#validateVerifyOptions"
+    },
+    {
+      "id": "C9",
+      "type": "code",
+      "kind": "symbol",
+      "anchor": "src/cw-design/resolve_config.mts#parseCwConfigYaml"
+    },
+    {
+      "id": "AT1",
+      "type": "test",
+      "kind": "acceptance",
+      "anchor": "test/cw-build/finish_build.test.mts#blocks completion when test_commands is missing, empty, whitespace-only, or contains non-strings without mutating state.json"
+    },
+    {
+      "id": "AT2",
+      "type": "test",
+      "kind": "acceptance",
+      "anchor": "test/cw-build/finish_build.test.mts#persists completed status first, then runs post_finish hooks in order with CW_* env vars"
+    },
+    {
+      "id": "AT3",
+      "type": "test",
+      "kind": "acceptance",
+      "anchor": "test/cw-build/finish_build.test.mts#keeps completed status and continues remaining hooks when a hook fails (exit 0 + stderr warning)"
+    },
+    {
+      "id": "AT4",
+      "type": "test",
+      "kind": "acceptance",
+      "anchor": "test/cw-build/finish_build.test.mts#allows re-running finish_build.mjs on a completed slice when HEAD only advanced with .cw/ or exported doc commits, but blocks code drift"
+    },
+    {
+      "id": "AT5",
+      "type": "test",
+      "kind": "acceptance",
+      "anchor": "test/cw-build/finish_build.test.mts#locks completed status, exports docs/designs/<id>.md only with --export-doc, and is idempotent"
+    },
+    {
+      "id": "AT6",
+      "type": "test",
+      "kind": "acceptance",
+      "anchor": "test/cw-build/finish_build.test.mts#warns without rolling back completed status when .cw/config.yaml has invalid UTF-8"
+    },
+    {
+      "id": "AT7",
+      "type": "test",
+      "kind": "acceptance",
+      "anchor": "test/cw-build/verify_build_design.test.mts#rejects missing, empty, or whitespace-only --test values and trims valid commands"
+    },
+    {
+      "id": "UT1",
+      "type": "test",
+      "kind": "unit",
+      "anchor": "test/cw-build/finish_build.test.mts#records timeout non-blockingly and still executes subsequent hooks"
+    },
+    {
+      "id": "UT2",
+      "type": "test",
+      "kind": "unit",
+      "anchor": "test/cw-build/finish_build.test.mts#matches cw-design parseCwConfigYaml output identically across complex YAML hook cases"
+    },
+    {
+      "id": "UT3",
+      "type": "test",
+      "kind": "unit",
+      "anchor": "test/cw-design/resolve_config.test.mts#parses build.post_finish.hooks block sequences, inline arrays, quotes, and sibling key isolation"
+    },
+    {
+      "id": "UT4",
+      "type": "test",
+      "kind": "unit",
+      "anchor": "test/cw-build/finish_build.test.mts#throws and leaves state.json untouched when finishBuild sees missing or blank test_commands"
+    },
+    {
+      "id": "UT5",
+      "type": "test",
+      "kind": "unit",
+      "anchor": "test/cw-build/verify_build_design.test.mts#rejects empty or whitespace-only testCommands and trims valid commands in verifyBuildDesign"
+    }
+  ],
+  "edges": [
+    { "from": "R1", "to": "D1", "relation": "realized_by" },
+    { "from": "R1", "to": "D4", "relation": "realized_by" },
+    { "from": "R2", "to": "D2", "relation": "realized_by" },
+    { "from": "R3", "to": "D3", "relation": "realized_by" },
+    { "from": "R2", "to": "EC1", "relation": "bounded_by" },
+    { "from": "R2", "to": "EC2", "relation": "bounded_by" },
+    { "from": "R3", "to": "EC3", "relation": "bounded_by" },
+    { "from": "R2", "to": "T1", "relation": "constrained_by" },
+    { "from": "R3", "to": "T2", "relation": "constrained_by" },
+    { "from": "R2", "to": "T3", "relation": "constrained_by" },
+    { "from": "R3", "to": "T4", "relation": "constrained_by" },
+    { "from": "R2", "to": "T5", "relation": "constrained_by" },
+    { "from": "D1", "to": "C2", "relation": "implemented_by" },
+    { "from": "D2", "to": "C1", "relation": "implemented_by" },
+    { "from": "D2", "to": "C5", "relation": "implemented_by" },
+    { "from": "D2", "to": "C6", "relation": "implemented_by" },
+    { "from": "D2", "to": "C9", "relation": "implemented_by" },
+    { "from": "D3", "to": "C6", "relation": "implemented_by" },
+    { "from": "D3", "to": "C7", "relation": "implemented_by" },
+    { "from": "D4", "to": "C8", "relation": "implemented_by" },
+    { "from": "EC1", "to": "C3", "relation": "implemented_by" },
+    { "from": "EC1", "to": "C4", "relation": "implemented_by" },
+    { "from": "EC2", "to": "C5", "relation": "implemented_by" },
+    { "from": "EC3", "to": "C6", "relation": "implemented_by" },
+    { "from": "R1", "to": "AT1", "relation": "verified_by" },
+    { "from": "R1", "to": "AT7", "relation": "verified_by" },
+    { "from": "R2", "to": "AT2", "relation": "verified_by" },
+    { "from": "R2", "to": "AT4", "relation": "verified_by" },
+    { "from": "R2", "to": "AT5", "relation": "verified_by" },
+    { "from": "R3", "to": "AT3", "relation": "verified_by" },
+    { "from": "R3", "to": "AT6", "relation": "verified_by" },
+    { "from": "D1", "to": "UT4", "relation": "verified_by" },
+    { "from": "D2", "to": "UT2", "relation": "verified_by" },
+    { "from": "D2", "to": "UT3", "relation": "verified_by" },
+    { "from": "D3", "to": "UT1", "relation": "verified_by" },
+    { "from": "D4", "to": "UT5", "relation": "verified_by" },
+    { "from": "EC1", "to": "AT4", "relation": "verified_by" },
+    { "from": "EC2", "to": "AT5", "relation": "verified_by" },
+    { "from": "EC3", "to": "AT3", "relation": "verified_by" },
+    { "from": "C1", "to": "UT1", "relation": "exercised_by" },
+    { "from": "C1", "to": "UT4", "relation": "exercised_by" },
+    { "from": "C2", "to": "UT4", "relation": "exercised_by" },
+    { "from": "C5", "to": "UT2", "relation": "exercised_by" },
+    { "from": "C6", "to": "UT1", "relation": "exercised_by" },
+    { "from": "C7", "to": "UT1", "relation": "exercised_by" },
+    { "from": "C8", "to": "UT5", "relation": "exercised_by" },
+    { "from": "C9", "to": "UT2", "relation": "exercised_by" },
+    { "from": "C9", "to": "UT3", "relation": "exercised_by" }
+  ]
+}

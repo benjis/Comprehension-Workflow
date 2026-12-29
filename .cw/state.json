@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
-  "active_slice": "cw080-02-actionable-trace-diagnostics",
+  "active_slice": "cw080-03-post-finish-hooks-and-test-cmd-gate",
   "slices": {
     "cw080-02-actionable-trace-diagnostics": {
       "slice_id": "cw080-02-actionable-trace-diagnostics",
-      "title": "02: \u8ffd\u6eaf\u56fe\u6821\u9a8c\u53ef\u6267\u884c\u62a5\u9519\u6307\u5f15",
+      "title": "02: 追溯图校验可执行报错指引",
       "status": "completed",
       "design": {
         "path": ".cw/slices/cw080-02-actionable-trace-diagnostics/design.md",
@@ -36,7 +36,7 @@
     },
     "cw080-01-exception-first-build-triage": {
       "slice_id": "cw080-01-exception-first-build-triage",
-      "title": "01: \u5f02\u5e38\u4f18\u5148\u6784\u5efa\u6d41\u6c34\u7ebf\u4e0e\u8bed\u4e49\u5206\u8bca",
+      "title": "01: 异常优先构建流水线与语义分诊",
       "status": "completed",
       "design": {
         "path": ".cw/slices/cw080-01-exception-first-build-triage/design.md",
@@ -69,6 +69,46 @@
         },
         "verified_at": "2026-12-29T07:59:28.371Z",
         "completed_at": "2026-12-29T07:59:28.524Z"
+      }
+    },
+    "cw080-03-post-finish-hooks-and-test-cmd-gate": {
+      "slice_id": "cw080-03-post-finish-hooks-and-test-cmd-gate",
+      "title": "收尾确定性钩子与测试命令落盘门禁",
+      "status": "completed",
+      "design": {
+        "path": ".cw/slices/cw080-03-post-finish-hooks-and-test-cmd-gate/design.md",
+        "sha256": "9a4d24b4cf721fe4fb8494c8a6be21286377a8063be9c8a992179439ec1bfdf0",
+        "revision": 1,
+        "approved_at": "2026-12-29T08:00:40.102Z",
+        "human_response": "Approved"
+      },
+      "build": {
+        "base_commit": "c0a672f2b474f1264fbbf154a40dfa57e8cb88ca",
+        "branch": "cw-loop/work-20261229-071357-22db23-cw080-03-post-finish-hooks-and-test-cmd-gate",
+        "source_commit": "e60dcd153979fe646122e7464fe08ea8ecfa0719",
+        "changed_files": [
+          "skills/cw-build/SKILL.md",
+          "skills/cw-build/scripts/finish_build.mjs",
+          "skills/cw-build/scripts/verify_build_design.mjs",
+          "skills/cw-design/SKILL.md",
+          "skills/cw-design/scripts/resolve_config.mjs",
+          "src/cw-build/finish_build.mts",
+          "src/cw-build/verify_build_design.mts",
+          "src/cw-design/resolve_config.mts",
+          "test/cw-build/finish_build.test.mts",
+          "test/cw-build/verify_build_design.test.mts",
+          "test/cw-design/resolve_config.test.mts"
+        ],
+        "build_design_path": ".cw/slices/cw080-03-post-finish-hooks-and-test-cmd-gate/build-design.md",
+        "test_commands": [
+          "npm run check"
+        ],
+        "coverage": {
+          "tested": 12,
+          "gaps": 0
+        },
+        "verified_at": "2026-12-29T08:07:57.770Z",
+        "completed_at": "2026-12-29T08:07:57.919Z"
       }
     }
   }
