@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { parseBlastRadiusSection } from "../../src/cw-build/check_blast_radius.mts";
+import { isTestFilePath, parseBlastRadiusSection } from "../../src/cw-build/check_blast_radius.mts";
 
 const CHECK_BLAST_SCRIPT = path.resolve("skills/cw-build/scripts/check_blast_radius.mjs");
 
@@ -135,6 +135,31 @@ describe("parseBlastRadiusSection (unit)", () => {
   });
 });
 
+describe("isTestFilePath (unit)", () => {
+  it("identifies cross-language pure test directories and standard test filename patterns", () => {
+    expect(isTestFilePath("test/cw-build/check_blast_radius.test.mts")).toBe(true);
+    expect(isTestFilePath("tests/unit/auth.py")).toBe(true);
+    expect(isTestFilePath("src/__tests__/helper.ts")).toBe(true);
+    expect(isTestFilePath("src/foo.test.mts")).toBe(true);
+    expect(isTestFilePath("src/bar.spec.tsx")).toBe(true);
+    expect(isTestFilePath("pkg/auth_test.go")).toBe(true);
+    expect(isTestFilePath("spec/user_spec.rb")).toBe(true);
+    expect(isTestFilePath("scripts/test_cli.sh")).toBe(true);
+    expect(isTestFilePath("./test/nested/case.ts")).toBe(true);
+    expect(isTestFilePath("src\\__tests__\\win.ts")).toBe(true);
+  });
+
+  it("conservatively treats ambiguous names, configs, and spec docs as non-test files", () => {
+    expect(isTestFilePath("src/contest.mts")).toBe(false);
+    expect(isTestFilePath("src/latest.ts")).toBe(false);
+    expect(isTestFilePath("vitest.config.ts")).toBe(false);
+    expect(isTestFilePath("src/testHelper.mts")).toBe(false);
+    expect(isTestFilePath("specs/openapi.yaml")).toBe(false);
+    expect(isTestFilePath("docs/spec/api.md")).toBe(false);
+    expect(isTestFilePath("package.json")).toBe(false);
+  });
+});
+
 describe("check_blast_radius.mjs (CLI acceptance)", () => {
   it("exits 0 with pure JSON on stdout when all modified, added, and deleted files match Blast Radius (exact, wildcard, dir prefix)", () => {
     const design = `# Demo
@@ -181,6 +206,7 @@ describe("check_blast_radius.mjs (CLI acceptance)", () => {
     expect(report.added).toEqual(["docs/note.md", "src/new/helper.mts"]);
     expect(report.deleted).toEqual(["src/legacy.mts"]);
     expect(report.out_of_bounds).toEqual([]);
+    expect(report.test_out_of_bounds).toEqual([]);
   });
 
   it("exits 1 with pure JSON on stdout and human warning on stderr when out-of-bounds files exist", () => {
@@ -219,6 +245,89 @@ describe("check_blast_radius.mjs (CLI acceptance)", () => {
     expect(report.is_greenfield).toBe(false);
     expect(report.modified).toEqual(["package.json", "src/existing.mts"]);
     expect(report.out_of_bounds).toEqual(["package.json"]);
+    expect(report.test_out_of_bounds).toEqual([]);
+  });
+
+  it("exits 0 with soft warning on stderr and test_out_of_bounds when only undeclared test files changed", () => {
+    const design = `# Demo
+
+## Architecture & Data
+
+### Blast Radius
+
+- **Touch / Modify**
+  - \`src/existing.mts\` — update export.
+`;
+    const { projectRoot, designPath } = setupRepoWithDesign(design);
+
+    fs.writeFileSync(
+      path.join(projectRoot, "src", "existing.mts"),
+      "export const a = 2;\n",
+      "utf8",
+    );
+    fs.mkdirSync(path.join(projectRoot, "test"), { recursive: true });
+    fs.writeFileSync(
+      path.join(projectRoot, "test", "existing_edge.test.mts"),
+      "export const t = 1;\n",
+      "utf8",
+    );
+    runGit(projectRoot, ["add", "-A"]);
+    runGit(projectRoot, ["commit", "-m", "add undeclared test"]);
+
+    const proc = spawnSync(process.execPath, [CHECK_BLAST_SCRIPT, designPath], {
+      encoding: "utf8",
+    });
+    expect(proc.status).toBe(0);
+    expect(proc.stderr).toContain("[cw-build:blast-radius] TEST OUT OF BOUNDS (soft warning");
+    expect(proc.stderr).toContain("test/existing_edge.test.mts");
+    expect(proc.stderr).not.toContain("] OUT OF BOUNDS");
+
+    const report = JSON.parse(proc.stdout);
+    expect(report.out_of_bounds).toEqual([]);
+    expect(report.test_out_of_bounds).toEqual(["test/existing_edge.test.mts"]);
+  });
+
+  it("exits 1 when both undeclared production and undeclared test files changed, reporting both lists", () => {
+    const design = `# Demo
+
+## Architecture & Data
+
+### Blast Radius
+
+- **Touch / Modify**
+  - \`src/existing.mts\` — update export.
+`;
+    const { projectRoot, designPath } = setupRepoWithDesign(design);
+
+    fs.writeFileSync(
+      path.join(projectRoot, "package.json"),
+      '{"name":"demo","version":"2.0.0"}\n',
+      "utf8",
+    );
+    fs.mkdirSync(path.join(projectRoot, "test"), { recursive: true });
+    fs.writeFileSync(
+      path.join(projectRoot, "test", "extra.test.mts"),
+      "export const t = 1;\n",
+      "utf8",
+    );
+    fs.mkdirSync(path.join(projectRoot, "specs"), { recursive: true });
+    fs.writeFileSync(path.join(projectRoot, "specs", "openapi.yaml"), "openapi: 3.1.0\n", "utf8");
+    runGit(projectRoot, ["add", "-A"]);
+    runGit(projectRoot, ["commit", "-m", "mixed out of bounds"]);
+
+    const proc = spawnSync(process.execPath, [CHECK_BLAST_SCRIPT, designPath], {
+      encoding: "utf8",
+    });
+    expect(proc.status).toBe(1);
+    expect(proc.stderr).toContain("[cw-build:blast-radius] OUT OF BOUNDS");
+    expect(proc.stderr).toContain("package.json");
+    expect(proc.stderr).toContain("specs/openapi.yaml");
+    expect(proc.stderr).toContain("[cw-build:blast-radius] TEST OUT OF BOUNDS (soft warning");
+    expect(proc.stderr).toContain("test/extra.test.mts");
+
+    const report = JSON.parse(proc.stdout);
+    expect(report.out_of_bounds).toEqual(["package.json", "specs/openapi.yaml"]);
+    expect(report.test_out_of_bounds).toEqual(["test/extra.test.mts"]);
   });
 
   it("skips out-of-bounds blocking for greenfield designs while still listing actual changed files", () => {
@@ -250,6 +359,36 @@ None — greenfield module with no edits to existing files.
     expect(report.is_greenfield).toBe(true);
     expect(report.added).toEqual(["src/brand_new.mts"]);
     expect(report.out_of_bounds).toEqual([]);
+    expect(report.test_out_of_bounds).toEqual([]);
+  });
+
+  it("classifies git renames independently for production vs test paths", () => {
+    const design = `# Demo
+
+## Architecture & Data
+
+### Blast Radius
+
+- **Touch / Modify**
+  - \`src/existing.mts\` — keep.
+- **Prune / Retire**
+  - \`src/legacy.mts\` — retired name.
+`;
+    const { projectRoot, designPath } = setupRepoWithDesign(design);
+
+    fs.mkdirSync(path.join(projectRoot, "test"), { recursive: true });
+    runGit(projectRoot, ["mv", "src/legacy.mts", "test/legacy.test.mts"]);
+    runGit(projectRoot, ["commit", "-m", "rename legacy to test"]);
+
+    const proc = spawnSync(process.execPath, [CHECK_BLAST_SCRIPT, designPath], {
+      encoding: "utf8",
+    });
+    expect(proc.status).toBe(0);
+    const report = JSON.parse(proc.stdout);
+    expect(report.deleted).toEqual(["src/legacy.mts"]);
+    expect(report.added).toEqual(["test/legacy.test.mts"]);
+    expect(report.out_of_bounds).toEqual([]);
+    expect(report.test_out_of_bounds).toEqual(["test/legacy.test.mts"]);
   });
 
   it("classifies git renames into deleted old path and added new path and checks both against Blast Radius", () => {

@@ -61,6 +61,7 @@ export function checkQuota(apiKey: string, nowMs: number): QuotaResult;
 function makeBuildDesign(commit: string, revision = 1, useChinese = false): string {
   const headings = useChinese
     ? {
+        attention: "## 需人工关注",
         delta: "## 结构偏差",
         verification: "## 验证与覆盖",
         delivered: "## 交付文件",
@@ -71,6 +72,7 @@ function makeBuildDesign(commit: string, revision = 1, useChinese = false): stri
         arch: "## 架构与数据",
       }
     : {
+        attention: "## Needs Attention",
         delta: "## Structural Delta",
         verification: "## Verification & Coverage",
         delivered: "## Delivered Files",
@@ -81,10 +83,18 @@ function makeBuildDesign(commit: string, revision = 1, useChinese = false): stri
         arch: "## Architecture & Data",
       };
 
+  const attentionBody = useChinese
+    ? "0 项需人工关注 — 所有硬门禁通过，可直接 Finish。"
+    : "0 items need attention — all hard gates passed and ready to Finish.";
+
   return `# Token Bucket Rate Limiter — Build Design
 
 - **Approved Design**: \`revision ${revision}\`
 - **Source Commit**: \`${commit}\`
+
+${headings.attention}
+
+${attentionBody}
 
 ${headings.delta}
 
@@ -376,6 +386,63 @@ describe("validateBuildDesignMarkdown (unit)", () => {
       expectedCommit: sampleSha,
     });
     expect(result.ok).toBe(true);
+  });
+
+  it("rejects missing, empty, or misplaced Needs Attention / 需人工关注 top section", () => {
+    const missingAttention = makeBuildDesign(sampleSha, 1).replace(
+      /## Needs Attention[\s\S]*?(?=## Structural Delta)/,
+      "",
+    );
+    const resMissing = validateBuildDesignMarkdown(missingAttention, {
+      expectedRevision: 1,
+      expectedCommit: sampleSha,
+    });
+    expect(resMissing.ok).toBe(false);
+    expect(resMissing.issues.some((i) => /Needs Attention/.test(i.message))).toBe(true);
+
+    const emptyAttention = makeBuildDesign(sampleSha, 1, true).replace(
+      "0 项需人工关注 — 所有硬门禁通过，可直接 Finish。",
+      "   ",
+    );
+    const resEmpty = validateBuildDesignMarkdown(emptyAttention, {
+      expectedRevision: 1,
+      expectedCommit: sampleSha,
+    });
+    expect(resEmpty.ok).toBe(false);
+    expect(resEmpty.issues.some((i) => /Needs Attention|需人工关注/.test(i.message))).toBe(true);
+
+    const misplacedAttention = makeBuildDesign(sampleSha, 1)
+      .replace(/## Needs Attention[\s\S]*?(?=## Structural Delta)/, "")
+      .replace(
+        "## Verification & Coverage",
+        "## Needs Attention\n\n0 items need attention.\n\n## Verification & Coverage",
+      );
+    const resMisplaced = validateBuildDesignMarkdown(misplacedAttention, {
+      expectedRevision: 1,
+      expectedCommit: sampleSha,
+    });
+    expect(resMisplaced.ok).toBe(false);
+    expect(resMisplaced.issues.some((i) => /Needs Attention/.test(i.message) && i.line > 1)).toBe(
+      true,
+    );
+  });
+
+  it("rejects collapsing the verification matrix with <details> before Machine-Verified Evidence", () => {
+    const collapsedMatrix = makeBuildDesign(sampleSha, 1)
+      .replace(
+        "### Core Rules",
+        "<details>\n<summary>Verification Matrix</summary>\n\n### Core Rules",
+      )
+      .replace(
+        "<details>\n<summary>Machine-Verified Evidence",
+        "</details>\n\n<details>\n<summary>Machine-Verified Evidence",
+      );
+    const result = validateBuildDesignMarkdown(collapsedMatrix, {
+      expectedRevision: 1,
+      expectedCommit: sampleSha,
+    });
+    expect(result.ok).toBe(false);
+    expect(result.issues.some((i) => /<details>|collapse|折叠/i.test(i.message))).toBe(true);
   });
 });
 

@@ -57,6 +57,10 @@ function buildDesignFor(commit: string): string {
 - **Approved Design**: \`revision 1\`
 - **Source Commit**: \`${commit}\`
 
+## Needs Attention
+
+0 items need attention — all hard gates passed and ready to Finish.
+
 ## Structural Delta
 
 None — implementation matches Approved Design (revision 1) with no structural delta.
@@ -281,6 +285,12 @@ describe("cw-build standalone skill assets & zero-dependency scripts", () => {
     expect(skillMd).toMatch(/Unit Tests/i);
     expect(skillMd).toMatch(/git diff/i);
     expect(skillMd).toContain("Avoid Duplicating `Architecture & Data`");
+    expect(skillMd).toContain("test_out_of_bounds");
+    expect(skillMd).toContain("## Needs Attention` / `## 需人工关注");
+    expect(skillMd).toContain("Benign");
+    expect(skillMd).toContain("Needs Attention");
+    expect(skillMd).toContain("0 items need attention");
+    expect(skillMd).toContain("0 项需人工关注");
     expect(skillMd).not.toContain("Max 2 Rounds");
     expect(skillMd).not.toContain("Delivered Files & Execution Trace");
   });

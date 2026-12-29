@@ -9,6 +9,33 @@ const BLAST_RADIUS_HEADING_RE = /^###\s+(?:Blast Radius|影响范围)(?:\s*[（(
 const GREENFIELD_ESCAPE_RE = /^(?:None|无)\s*[—–-]\s*\S+/;
 const BACKTICK_SPAN_RE = /`([^`\r\n]+)`/g;
 const CW_INTERNAL_PREFIX = ".cw/";
+// WHY: Exclude spec/ and specs/ directories so specification docs (e.g., specs/openapi.yaml) are never downgraded to soft test warnings.
+const TEST_DIRECTORY_SEGMENT_RE = /(?:^|\/)(?:test|tests|__tests__)\//i;
+const TEST_FILENAME_PATTERNS = [
+    /\.(?:test|spec)\.[^./]+$/i,
+    /(?:_test|_spec)\.[^./]+$/i,
+    /^test_[^/]+\.[^./]+$/i,
+];
+export function isTestFilePath(filePath) {
+    let normalizedPath = filePath.replace(/\\/g, "/");
+    if (normalizedPath.startsWith("./")) {
+        normalizedPath = normalizedPath.slice(2);
+    }
+    if (TEST_DIRECTORY_SEGMENT_RE.test(normalizedPath)) {
+        return true;
+    }
+    const lastSlashIndex = normalizedPath.lastIndexOf("/");
+    let fileName = normalizedPath;
+    if (lastSlashIndex >= 0) {
+        fileName = normalizedPath.slice(lastSlashIndex + 1);
+    }
+    for (const pattern of TEST_FILENAME_PATTERNS) {
+        if (pattern.test(fileName)) {
+            return true;
+        }
+    }
+    return false;
+}
 export function checkBlastRadius(options) {
     const resolved = resolveSliceFile(options.draftPath, "design.md");
     const { slice } = loadStateForSlice(resolved.statePath, resolved.sliceId);
@@ -21,6 +48,7 @@ export function checkBlastRadius(options) {
     const parsed = parseBlastRadiusSection(text);
     const diffChanges = readGitNameStatus(resolved.projectRoot, baseCommit, git.head);
     const outOfBounds = [];
+    const testOutOfBounds = [];
     if (!parsed.isGreenfield) {
         const allChangedPaths = collectUniqueSortedPaths([
             ...diffChanges.modified,
@@ -29,7 +57,13 @@ export function checkBlastRadius(options) {
         ]);
         for (const filePath of allChangedPaths) {
             const isCovered = isPathCoveredByBlastRadius(filePath, parsed.declared);
-            if (!isCovered) {
+            if (isCovered) {
+                continue;
+            }
+            if (isTestFilePath(filePath)) {
+                testOutOfBounds.push(filePath);
+            }
+            else {
                 outOfBounds.push(filePath);
             }
         }
@@ -41,6 +75,7 @@ export function checkBlastRadius(options) {
         added: diffChanges.added,
         deleted: diffChanges.deleted,
         out_of_bounds: outOfBounds,
+        test_out_of_bounds: testOutOfBounds,
     };
 }
 export function parseBlastRadiusSection(designMarkdown) {
@@ -244,11 +279,29 @@ function main(argv) {
         }
         const report = checkBlastRadius({ draftPath: parsed.positionals[0] });
         process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
-        if (report.out_of_bounds.length > 0) {
+        const hasProductionOutOfBounds = report.out_of_bounds.length > 0;
+        const hasTestOutOfBounds = report.test_out_of_bounds.length > 0;
+        if (hasProductionOutOfBounds) {
             const count = report.out_of_bounds.length;
-            const noun = count === 1 ? "file" : "files";
+            let noun = "files";
+            if (count === 1) {
+                noun = "file";
+            }
             const fileLines = report.out_of_bounds.map((filePath) => `  - ${filePath}`).join("\n");
             process.stderr.write(`[cw-build:blast-radius] OUT OF BOUNDS (${count} ${noun}):\n${fileLines}\nRevert unrelated edits or justify each file in Structural Delta.\n`);
+        }
+        if (hasTestOutOfBounds) {
+            const testCount = report.test_out_of_bounds.length;
+            let testNoun = "files";
+            if (testCount === 1) {
+                testNoun = "file";
+            }
+            const testFileLines = report.test_out_of_bounds
+                .map((filePath) => `  - ${filePath}`)
+                .join("\n");
+            process.stderr.write(`[cw-build:blast-radius] TEST OUT OF BOUNDS (soft warning, ${testCount} ${testNoun}):\n${testFileLines}\nPass to Independent Verifier for semantic triage (Benign vs Needs Attention).\n`);
+        }
+        if (hasProductionOutOfBounds) {
             return 1;
         }
         return 0;

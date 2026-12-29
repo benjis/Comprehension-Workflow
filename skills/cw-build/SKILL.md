@@ -35,39 +35,47 @@ Drive implementation and independent verification in natural language, backed by
    - **Autonomous Micro-Decisions**: Only minor, local, reversible engineering details left open by `design.md` may be decided autonomously and briefly noted under `## Structural Delta`.
    - **Fresh Verification Discipline**: Before handing off to the Verifier, always run a fresh check after the **last** code edit following `IDENTIFY` (confirm exact commands) → `RUN` (execute full suite) → `READ` (inspect full output and exit code) → `VERIFY` (confirm pass/fail counts). Never cite cached or pre-edit results.
    - **Retry Circuit Breaker (Max 3 Rounds)**: If tests, gate scripts, or the Verifier reject the slice for **more than 3 consecutive rounds**, stop automatic retries immediately and escalate the current state to the developer—never loop infinitely or weaken tests to force a pass.
-4. **Commit Cleanly, Then Run Blast Radius Gate**:
+4. **Commit Cleanly, Then Run Pre-Verifier Deterministic Audits**:
    - Commit the slice's business files on the current branch/worktree (leaving `.cw/` untracked or git-ignored).
-   - Immediately after committing, run the deterministic Blast Radius gate against `<base_commit>..HEAD`:
+   - **Step A — Blast Radius Gate (`check_blast_radius.mjs`)**: Immediately after committing, run the deterministic Blast Radius gate against `<base_commit>..HEAD`:
      ```sh
      node "/path/to/cw-build/scripts/check_blast_radius.mjs" .cw/slices/<slice-id>/design.md
      ```
-   - `stdout` always prints pure JSON (`is_greenfield`, `declared`, `modified`, `added`, `deleted`, `out_of_bounds`). If `out_of_bounds` is non-empty (`exit 1`, warning on `stderr`), Builder must either **revert unrelated edits** and re-commit, or **justify each out-of-bounds file explicitly in `Structural Delta`**.
+     - `stdout` always prints pure JSON (`is_greenfield`, `declared`, `modified`, `added`, `deleted`, `out_of_bounds`, `test_out_of_bounds`).
+     - **Hard Red-Light (`out_of_bounds` non-empty, `exit 1`)**: Undeclared production/config/spec edits block progress immediately. Builder must either **revert unrelated edits** and re-commit, or bounce back to `cw-design` / justify each file explicitly in `Structural Delta`.
+     - **Soft Warning (`test_out_of_bounds` only, `exit 0`)**: Undeclared pure test files are globally treated as a soft warning (no config toggle) and passed directly to the Independent Verifier for semantic triage (`Benign` vs `Needs Attention`).
+   - **Step B — Pre-Verifier Trace Audit (`validate_build_trace.mjs`)**: Before invoking the Independent Verifier, Builder generates `.cw/slices/<slice-id>/trace.build.tmp.json` by extending the still-untouched locked `.cw/slices/<slice-id>/trace.json` with `code` (`file#symbol`) and `test` (`file#testName`) nodes plus `implemented_by`, `verified_by`, and `exercised_by` edges (and any legitimate `design` nodes marked `origin: "build-delta"`, never altering any `requirement` node). Validate it deterministically:
+     ```sh
+     node "/path/to/cw-build/scripts/validate_build_trace.mjs" .cw/slices/<slice-id>/trace.build.tmp.json \
+       --design-trace .cw/slices/<slice-id>/trace.json --markdown
+     ```
+     - On `exit 1` (e.g., acceptance coverage gap, edge-case coverage gap, requirement tampering, or topology error), keep the locked `trace.json` intact, delete `trace.build.tmp.json`, and fix the gap before calling the Verifier.
+     - On `exit 0`, keep `trace.build.tmp.json` as a candidate and pass both deterministic audit outputs (including soft signals such as `test_out_of_bounds`, `unownedCode`, and `buildDeltas`) to the Independent Verifier.
 
-## 3. 1+1 Clean-Context Verification & As-Built Summarizer
+## 3. 1+1 Clean-Context Verification, Semantic Triage & As-Built Summarizer
 
 Use a strict **"1 Main (Builder) + 1 Fresh Read-Only Subagent (Independent Verifier & As-Built Summarizer)"** isolation architecture:
 - **Default**: Invoke a single fresh, read-only subagent with blank context.
 - **Cross-Model / External Override**: If `$CW_VERIFIER_CMD` is set, invoke it as an external headless CLI verifier.
 - **Fallback (Harness Without Subagents)**: If the host harness does not support subagents, Main must re-read `approved design.md` and `git diff <base_commit>..HEAD` fresh before writing `build-design.md`.
 
-Pass the Verifier ONLY: `approved design.md`, the locked `.cw/slices/<slice-id>/trace.json`, `git diff <base_commit>..HEAD`, the `check_blast_radius.mjs` JSON output, and the fresh test/lint/typecheck results.
+Pass the Verifier ONLY: `approved design.md`, the locked `.cw/slices/<slice-id>/trace.json`, the candidate `.cw/slices/<slice-id>/trace.build.tmp.json`, `git diff <base_commit>..HEAD`, the `check_blast_radius.mjs` JSON output (including `test_out_of_bounds`), the `validate_build_trace.mjs` output (including `unownedCode` / `buildDeltas`), and the fresh test/lint/typecheck results.
 
-The Verifier MUST verify every contract item from `design.md` and check five hard failure modes:
+The Verifier MUST verify every contract item from `design.md` and check five hard failure modes (**non-waivable — must return FAIL immediately and NEVER be downgraded to `Needs Attention` or `Benign`**):
 1. **Contract Violation**: missing or broken requirement, edge case, or test coverage.
-2. **Test Cheating**: weakened assertions, skipped tests, or hardcoded outputs.
-3. **Scope Creep & Silent Regression**: unjustified out-of-bounds edits, removed null/error guards, or downgraded error precision.
+2. **Test Cheating or Fabricated Trace Mapping**: weakened assertions, skipped tests, hardcoded outputs, or forged `code`/`test` mappings in `trace.build.tmp.json` that do not match `git diff`.
+3. **Scope Creep & Silent Regression**: unjustified production out-of-bounds edits, removed null/error guards, or downgraded error precision.
 4. **Single-Caller Ban**: diff introduces an interface, factory, base class, or speculative abstraction with only one caller (except isolating external I/O such as network, clock, or filesystem for testing).
 5. **`Prune / Retire` Verification**: every legacy path, dead helper, or compatibility shim promised in `design.md` under `Prune / Retire` was actually deleted.
 
-**Traceability Graph Completion & Deterministic Audit Gate (Dual-Track Audit / 双轨审计)**:
-- On PASS, the independent Verifier (including `$CW_VERIFIER_CMD`) MUST also complete the lower half of the trace graph based on the locked `.cw/slices/<slice-id>/trace.json`, adding `code` (`file#symbol`) and `test` (`file#testName`) nodes plus `implemented_by`, `verified_by`, and `exercised_by` edges.
-- If a legitimate `Structural Delta` occurred during implementation, the Verifier may append new `design` nodes marked `origin: "build-delta"`, but **must never** delete, add, or alter any `requirement` node.
-- **Atomic Temp-File Validation (No Persistent `design-trace.json`)**: Main writes the Verifier's completed trace JSON to a temporary file (e.g., `.cw/slices/<slice-id>/trace.build.tmp.json`) and validates it against the still-untouched locked `.cw/slices/<slice-id>/trace.json`:
-  ```sh
-  node "/path/to/cw-build/scripts/validate_build_trace.mjs" .cw/slices/<slice-id>/trace.build.tmp.json \
-    --design-trace .cw/slices/<slice-id>/trace.json --markdown
-  ```
-- Only after `validate_build_trace.mjs` exits `0` may Main atomically replace `.cw/slices/<slice-id>/trace.json` with the temporary file and remove the temporary file. On `exit 1` (e.g., acceptance coverage gap, edge-case coverage gap, or tampered requirement), keep the locked `trace.json` intact, delete the temporary file, and fix the gap before retrying.
+**Semantic Triage (`Benign` vs `Needs Attention`) & Atomic Trace Replacement (Dual-Track Audit / 双轨审计)**:
+- Only soft warnings (`test_out_of_bounds`, `unownedCode`) and implementation structural deviations (`buildDeltas`, `Structural Delta`) participate in semantic triage; hard failures are never triaged away.
+- The Independent Verifier MUST classify every soft warning and structural deviation as either:
+  - **`Benign`**: harmless, clearly scoped supporting change (e.g., extra edge-case test file, thin re-export glue with no behavioral change).
+  - **`Needs Attention`**: requires human awareness or sign-off before finishing (e.g., out-of-scope test change affecting another module that is not test cheating, meaningful structural delta, or unlinked behavioral code).
+  - If an out-of-bounds test file weakens assertions or causes silent regression, return **FAIL** (do not mark `Benign` or `Needs Attention`).
+- When zero items require attention, state explicitly: `0 items need attention` / `0 项需人工关注` (plus a concise summary of any triaged `Benign` items).
+- **Atomic Temp-File Replacement (No Persistent `design-trace.json`)**: Only after the Independent Verifier returns **PASS** (confirming `trace.build.tmp.json` matches `git diff` honestly) may Main atomically replace `.cw/slices/<slice-id>/trace.json` with `trace.build.tmp.json` and remove the temp file. On **FAIL**, discard `trace.build.tmp.json` and keep the locked `trace.json` intact.
 
 **Anti-Nitpick Calibration**:
 - Issue **FAIL** ONLY for concrete findings in the hard criteria above (contract violation, Test Cheating, Scope Creep / Silent Regression, Single-Caller Ban violation, or missed `Prune / Retire`).
@@ -85,9 +93,12 @@ Write `.cw/slices/<slice-id>/build-design.md` (produced by the clean-context Ver
 1. **Metadata header**:
    - `- **Approved Design**: \`revision N\`` (matching `slice.design.revision`)
    - `- **Source Commit**: \`<full 40-char git HEAD SHA>\``
-2. **`## Structural Delta` / `## 结构偏差`**:
+2. **`## Needs Attention` / `## 需人工关注`** *(mandatory first `##` section, right after Metadata header and before `## Structural Delta` / `## 结构偏差`)*:
+   - List every item triaged as `Needs Attention` at the top so reviewers see exceptions immediately on the first screen.
+   - When zero items need attention, write explicitly: `0 items need attention — all hard gates passed and ready to Finish.` / `0 项需人工关注 — 所有硬门禁通过，可直接 Finish。`, optionally followed by a concise bullet listing triaged `Benign` items.
+3. **`## Structural Delta` / `## 结构偏差`**:
    - Status-badged table + compact skeleton diff covering structural changes, autonomous micro-decisions, or justified Blast Radius exceptions, or `None — implementation matches Approved Design (revision N) with no structural delta.` / `无 — 实现与已批准设计（revision N）完全一致，无结构偏差。`
-3. **`## Verification & Coverage` / `## 验证与覆盖`** *(explicitly label as Triple Verification / 三重验证: Deterministic Graph Audit + Automated Test Evidence + Independent Verifier Semantic Review)*:
+4. **`## Verification & Coverage` / `## 验证与覆盖`** *(explicitly label as Triple Verification / 三重验证: Deterministic Graph Audit + Automated Test Evidence + Independent Verifier Semantic Review; keep the full green verification matrix expanded — NEVER wrap it in `<details>`)*:
    - **Deterministic Graph Audit Block**: embed the exact Markdown output from `validate_build_trace.mjs --markdown` (3-row plain-language status summary table + separate compact tables for high-impact code, unlinked code, or build-delta adjustments when present).
    - **Optional Branch Coverage Summary**: if the repo already configures a coverage tool (e.g., `npm run test:coverage`), report real statement/branch/line coverage and uncovered branches for the changed files; otherwise write `Coverage: N/A (no coverage tool configured)` without installing new dependencies.
    - **Automated Test Evidence (Two Compact Tables, Gap-First)**: split rule and edge-case verification into two independent tables (columns: `状态 | 规则/边界 | 测试文件 | 对应测试场景` or `Status | Rule/Edge Case | Test File | Test Scenario`):
@@ -102,9 +113,9 @@ Write `.cw/slices/<slice-id>/build-design.md` (produced by the clean-context Ver
      - Commands executed, pass counts, coverage output, test files, and verbatim case names.
      </details>
      ```
-4. **`## Delivered Files` / `## 交付文件`** *(mandatory right after `Verification & Coverage` / `验证与覆盖`; do NOT add an execution trace — code walkthrough belongs to `cw-walkthrough`)*:
+5. **`## Delivered Files` / `## 交付文件`** *(mandatory right after `Verification & Coverage` / `验证与覆盖`; do NOT add an execution trace — code walkthrough belongs to `cw-walkthrough`)*:
    - Compact list grouped by 🟢 **Added** / 🟡 **Modified** / 🔴 **Pruned** taken directly from `check_blast_radius.mjs` output so additions and cleanups stand out at a glance.
-5. **Slimmed Approved Design Body (v0.7.1 Exact Order)**:
+6. **Slimmed Approved Design Body (v0.7.1 Exact Order)**:
    - Preserve all 5 top-level sections in exact v0.7.1 causal order (English or Chinese):
      1. `## Goal & Scope` / `## 目标与范围`
      2. `## Usage` / `## 用法`
@@ -124,7 +135,9 @@ node "/path/to/cw-build/scripts/verify_build_design.mjs" .cw/slices/<slice-id>/b
 
 ## 5. Verified Review, Refine & Finish
 
-Present a concise review summary: commit SHA, `Tested: X/Y; Gaps: Z` (listing every `⚠️ Gap` explicitly if `Z > 0`), structural delta summary, and a clickable link to `.cw/slices/<slice-id>/build-design.md`. Offer:
+Present an **exception-first** review summary in chat:
+- **Pin `Needs Attention` / `需人工关注` at the very top** of the chat summary (listing every `Needs Attention` item first, or explicitly stating `0 items need attention` / `0 项需人工关注` with a concise summary of triaged `Benign` items when clean).
+- Follow with commit SHA, `Tested: X/Y; Gaps: Z` (listing every `⚠️ Gap` explicitly if `Z > 0`), structural delta summary, and a clickable link to `.cw/slices/<slice-id>/build-design.md` (preserving the filename and full expanded verification matrix). Offer:
 - **Walkthrough**: inspect the verified commit and `build-design.md` (ready for `cw-walkthrough`).
 - **Refine**: make behavior-preserving improvements, commit them, then re-run `check_blast_radius.mjs`, Independent Verification, and `verify_build_design.mjs` (`finish_build.mjs` automatically blocks completion if `HEAD !== source_commit`).
 - **Finish**: only after explicit human approval, run:

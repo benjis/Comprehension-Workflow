@@ -11,6 +11,10 @@ const PRESERVED_SECTIONS = [
     { id: "assumptions", en: "Assumptions & Trade-offs", zh: "前提与关键取舍" },
     { id: "architecture", en: "Architecture & Data", zh: "架构与数据" },
 ];
+const NEEDS_ATTENTION_HEADING = {
+    en: "Needs Attention",
+    zh: "需人工关注",
+};
 const STRUCTURAL_DELTA_HEADING = {
     en: "Structural Delta",
     zh: "结构偏差",
@@ -37,6 +41,7 @@ export function validateBuildDesignMarkdown(content, options) {
     const codeBlockLines = findCodeBlockLines(lines);
     validateMetadataHeader(content, lines, options, issues);
     const h2Headings = collectH2Headings(lines, codeBlockLines);
+    validateNeedsAttentionSection(lines, h2Headings, issues);
     validateRequiredBuildSections(h2Headings, issues);
     validateVerificationSection(lines, h2Headings, codeBlockLines, issues);
     validateDeliveredFilesSection(lines, h2Headings, issues);
@@ -161,6 +166,41 @@ function validateMetadataHeader(content, lines, options, issues) {
         });
     }
 }
+function validateNeedsAttentionSection(lines, h2Headings, issues) {
+    const needsAttention = h2Headings.find((heading) => matchesHeading(heading.text, NEEDS_ATTENTION_HEADING.en, NEEDS_ATTENTION_HEADING.zh));
+    if (!needsAttention) {
+        issues.push({
+            line: 1,
+            message: `Missing required top section "## ${NEEDS_ATTENTION_HEADING.en}" (or "## ${NEEDS_ATTENTION_HEADING.zh}") before "## ${STRUCTURAL_DELTA_HEADING.en}" / "## ${STRUCTURAL_DELTA_HEADING.zh}".`,
+        });
+        return;
+    }
+    const firstHeading = h2Headings[0];
+    const structuralDelta = h2Headings.find((heading) => matchesHeading(heading.text, STRUCTURAL_DELTA_HEADING.en, STRUCTURAL_DELTA_HEADING.zh));
+    const isFirstSection = firstHeading !== undefined && firstHeading.line === needsAttention.line;
+    const isAfterStructuralDelta = structuralDelta !== undefined && needsAttention.line > structuralDelta.line;
+    if (!isFirstSection || isAfterStructuralDelta) {
+        issues.push({
+            line: needsAttention.line,
+            message: `Section "## ${NEEDS_ATTENTION_HEADING.en}" (or "## ${NEEDS_ATTENTION_HEADING.zh}") must be the first ## section before "## ${STRUCTURAL_DELTA_HEADING.en}" / "## ${STRUCTURAL_DELTA_HEADING.zh}".`,
+        });
+    }
+    const nextSection = h2Headings.find((heading) => heading.line > needsAttention.line);
+    let endLine = lines.length + 1;
+    if (nextSection !== undefined) {
+        endLine = nextSection.line;
+    }
+    const body = lines
+        .slice(needsAttention.line, endLine - 1)
+        .join("\n")
+        .trim();
+    if (body.length === 0) {
+        issues.push({
+            line: needsAttention.line,
+            message: `Section "## ${NEEDS_ATTENTION_HEADING.en}" (or "## ${NEEDS_ATTENTION_HEADING.zh}") must not be empty.`,
+        });
+    }
+}
 function validateRequiredBuildSections(h2Headings, issues) {
     for (const spec of [STRUCTURAL_DELTA_HEADING, VERIFICATION_HEADING]) {
         if (!h2Headings.some((h) => matchesHeading(h.text, spec.en, spec.zh))) {
@@ -202,7 +242,24 @@ function validateVerificationSection(lines, h2Headings, codeBlockLines, issues) 
             });
         }
     }
-    // Check human-visible verification portion contains at least one ✅ or ⚠️ marked bullet item
+    const evidenceDetailsStartIdx = findMachineEvidenceDetailsStart(sliceLines, section.line, summaryIdx, codeBlockLines);
+    let visibleEndIdx = sliceLines.length;
+    if (evidenceDetailsStartIdx >= 0) {
+        visibleEndIdx = evidenceDetailsStartIdx;
+    }
+    for (let offset = 0; offset < visibleEndIdx; offset += 1) {
+        const lineNo = section.line + offset + 1;
+        if (codeBlockLines.has(lineNo)) {
+            continue;
+        }
+        const strippedLine = stripInlineCode(sliceLines[offset]);
+        if (/<details\b/i.test(strippedLine)) {
+            issues.push({
+                line: lineNo,
+                message: `Do not collapse the verification matrix under "## ${VERIFICATION_HEADING.en}" / "## ${VERIFICATION_HEADING.zh}" with <details>; only "${MACHINE_EVIDENCE_SUMMARY}" may be collapsed.`,
+            });
+        }
+    }
     const humanPortion = summaryIdx >= 0 ? sliceLines.slice(0, summaryIdx).join("\n") : body;
     const hasMarkedBullet = humanPortion.split(/\r?\n/).some((rawLine) => {
         const trimmed = rawLine.trim();
@@ -216,6 +273,31 @@ function validateVerificationSection(lines, h2Headings, codeBlockLines, issues) 
             message: `Visible section under "## ${VERIFICATION_HEADING.en}" / "## ${VERIFICATION_HEADING.zh}" must contain at least one list item marked with ✅ or ⚠️.`,
         });
     }
+}
+function findMachineEvidenceDetailsStart(sliceLines, sectionLine, summaryIdx, codeBlockLines) {
+    if (summaryIdx < 0) {
+        return -1;
+    }
+    const summaryLineNo = sectionLine + summaryIdx + 1;
+    if (!codeBlockLines.has(summaryLineNo) &&
+        /<details\b/i.test(stripInlineCode(sliceLines[summaryIdx]))) {
+        return summaryIdx;
+    }
+    for (let idx = summaryIdx - 1; idx >= 0; idx -= 1) {
+        const lineNo = sectionLine + idx + 1;
+        if (codeBlockLines.has(lineNo)) {
+            continue;
+        }
+        const strippedLine = stripInlineCode(sliceLines[idx]).trim();
+        if (strippedLine.length === 0) {
+            continue;
+        }
+        if (/<details\b/i.test(strippedLine)) {
+            return idx;
+        }
+        return summaryIdx;
+    }
+    return summaryIdx;
 }
 function matchesHeading(actual, en, zh) {
     const normalized = actual.replace(/\s*[（(].*[)）]\s*$/, "").trim();
