@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.8.0] - 2026-12-29
+
+### Exception-First Build Triage, Actionable Trace Diagnostics, Post-Finish Hooks Gate & Headless Outer-Loop Protocol
+- **Exception-First Build Pipeline & Semantic Triage (`cw080-01`)**:
+  - Updated `src/cw-build/check_blast_radius.mts` (`skills/cw-build/scripts/check_blast_radius.mjs`), `src/cw-build/verify_build_design.mts` (`skills/cw-build/scripts/verify_build_design.mjs`), and `skills/cw-build/SKILL.md` to separate `test_out_of_bounds` findings and surface a top-level `## Needs Attention` / `## 需人工关注` semantic triage summary (`Benign` vs `Needs Attention`, zero-attention fast path).
+- **Actionable Trace Diagnostics (`cw080-02`)**:
+  - Enhanced `src/cw-build/validate_build_trace.mts` (`skills/cw-build/scripts/validate_build_trace.mjs`) error messages with copy-pasteable `Fix:` guidance for reversed edges, wrong relations, combined direction+relation mismatches, coverage gaps with candidate tests, invalid anchors, dangling references, and `--design-trace` baseline violations.
+- **Deterministic Post-Finish Hooks & `test_commands` Persistence Gate (`cw080-03`)**:
+  - Enforced non-empty `build.test_commands` persistence in `verify_build_design` and `finish_build` before locking `completed` status.
+  - Added `.cw/config.yaml` `build.post_finish.hooks` parsing in `src/cw-design/resolve_config.mts` and sequential, non-blocking execution in `src/cw-build/finish_build.mts` after persisting `completed`, exposing `CW_*` env vars and warning without rollback on hook failure or invalid UTF-8 config.
+- **Headless Outer-Loop Protocol & Strict Blast Radius Path Validation (`cw080-04`)**:
+  - Added `--headless` / `CW_HEADLESS` auto-finish guardrails in `finish_build` (allowing auto-finish only when `Needs Attention` is zero and `coverage.gaps == 0`) and strict Blast Radius path validation in `src/cw-design/validator.mts` and `src/cw-build/check_blast_radius.mts`, with matching protocol docs in `cw-design` and `cw-build`.
+
 ## [0.7.6] - 2026-12-28
 
 ### Standalone `dumb-it-down` Skill, Built-In Adversarial Design Review, `.cw/config.yaml` & 3-Action Approval Gate
