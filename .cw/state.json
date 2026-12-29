@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "active_slice": "cw080-03-post-finish-hooks-and-test-cmd-gate",
+  "active_slice": "cw080-04-headless-outer-loop-protocol",
   "slices": {
     "cw080-02-actionable-trace-diagnostics": {
       "slice_id": "cw080-02-actionable-trace-diagnostics",
@@ -109,6 +109,48 @@
         },
         "verified_at": "2026-12-29T08:07:57.770Z",
         "completed_at": "2026-12-29T08:07:57.919Z"
+      }
+    },
+    "cw080-04-headless-outer-loop-protocol": {
+      "slice_id": "cw080-04-headless-outer-loop-protocol",
+      "title": "04: 面向外循环的无头协作协议",
+      "status": "completed",
+      "design": {
+        "path": ".cw/slices/cw080-04-headless-outer-loop-protocol/design.md",
+        "sha256": "f88e1242f083172bab283d85f0c62c7745df6b72ef72aad46aa2742af5c59137",
+        "revision": 1,
+        "approved_at": "2026-12-29T08:17:43.972Z",
+        "human_response": "Approved"
+      },
+      "build": {
+        "base_commit": "60b3b918ac5979a1afdc02227864b77ba0eaba89",
+        "branch": "cw-loop/work-20261229-071357-22db23-cw080-04-headless-outer-loop-protocol",
+        "source_commit": "e533226a1a1ba6911b8c9d6f52cea5c7c67395b0",
+        "changed_files": [
+          "skills/cw-build/SKILL.md",
+          "skills/cw-build/scripts/check_blast_radius.mjs",
+          "skills/cw-build/scripts/finish_build.mjs",
+          "skills/cw-design/SKILL.md",
+          "skills/cw-design/assets/design-draft.md",
+          "skills/cw-design/scripts/validator.mjs",
+          "src/cw-build/check_blast_radius.mts",
+          "src/cw-build/finish_build.mts",
+          "src/cw-design/validator.mts",
+          "test/cw-build/check_blast_radius.test.mts",
+          "test/cw-build/finish_build.test.mts",
+          "test/cw-design/skill_contract.test.mts",
+          "test/cw-design/validator.test.mts"
+        ],
+        "build_design_path": ".cw/slices/cw080-04-headless-outer-loop-protocol/build-design.md",
+        "test_commands": [
+          "npm run check"
+        ],
+        "coverage": {
+          "tested": 11,
+          "gaps": 0
+        },
+        "verified_at": "2026-12-29T08:25:03.403Z",
+        "completed_at": "2026-12-29T08:25:03.585Z"
       }
     }
   }
