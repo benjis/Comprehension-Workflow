@@ -27,6 +27,7 @@ Drive implementation and independent verification in natural language, backed by
    - Write executable **Acceptance Tests** covering the behavioral contract from the outer public entry point first, and confirm they fail for the expected reason (RED).
    - For every newly created or split behavioral class/module, write isolated **Unit Tests** exercising its **public** interface (happy paths, boundaries, error branches — never couple to private internals).
    - **Conditional PBT**: Default to clear example-based TDD. Add Property-Based Testing ONLY when `Core Rules` involve (a) math/billing invariants, (b) parse/serialize round-trips, or (c) state-machine transitions.
+   - **Conditional Contract, Idempotence & Error-Hygiene Tests**: When a slice crosses producer–consumer boundaries (API/CLI/module contracts), assert exact payload/format shapes; when operations are retryable or state-changing, include idempotence tests; always assert explicit, non-leaking error handling (never swallow exceptions silently or leak secrets/PII).
    - Implement the smallest clean change to make tests pass (GREEN), then refactor while keeping tests green.
    - **Code Comprehension Baseline**: Optimize for first-read clarity over cleverness or brevity. Prefer flat, explicit control flow, self-explanatory names, and simple duplication over premature abstraction. Write comments only for external *why* or *gotcha* context—never narrate what the code already says.
    - **Zero Production Trace Comments**: Never write `// [R1]` or any traceability tag/decorator comments into production source code; all `Design → Code → Test` mappings live exclusively in `.cw/slices/<slice-id>/trace.json`.
@@ -56,7 +57,7 @@ Drive implementation and independent verification in natural language, backed by
 
 Use a strict **"1 Main (Builder) + 1 Fresh Read-Only Subagent (Independent Verifier & As-Built Summarizer)"** isolation architecture:
 - **Default**: Invoke a single fresh, read-only subagent with blank context.
-- **Cross-Model / External Override**: If `$CW_VERIFIER_CMD` is set, invoke it as an external headless CLI verifier.
+- **Cross-Model / External Override**: Check `.cw/config.yaml` (`build.verifier.command`) first; if absent or empty, fall back to `$CW_VERIFIER_CMD`. When configured, invoke it as an external headless CLI verifier (passing the review prompt via `stdin` and reading verdict + `build-design.md` from `stdout`).
 - **Fallback (Harness Without Subagents)**: If the host harness does not support subagents, Main must re-read `approved design.md` and `git diff <base_commit>..HEAD` fresh before writing `build-design.md`.
 
 Pass the Verifier ONLY: `approved design.md`, the locked `.cw/slices/<slice-id>/trace.json`, the candidate `.cw/slices/<slice-id>/trace.build.tmp.json`, `git diff <base_commit>..HEAD`, the `check_blast_radius.mjs` JSON output (including `test_out_of_bounds`), the `validate_build_trace.mjs` output (including `unownedCode` / `buildDeltas`), and the fresh test/lint/typecheck results.

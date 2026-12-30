@@ -85,4 +85,18 @@ describe("cw-design & dumb-it-down skill contracts", () => {
     expect(skill).toMatch(/public module interfaces\/signatures as immutable/i);
     expect(skill).toMatch(/external runtime dependency.*Irreversible Trade-offs/i);
   });
+
+  it("enforces Batch 2 conditional contract/idempotence/error hygiene and majority-solution critique", () => {
+    const skill = readText("skills/cw-design/SKILL.md");
+    const reviewer = readText("skills/cw-design/assets/adversarial-reviewer.md");
+
+    // Principle 6: conditional boundary contract, idempotence & error hygiene
+    expect(skill).toMatch(/producer–consumer payload\/field\/format\/status contracts/i);
+    expect(skill).toMatch(/idempotence behavior/i);
+    expect(skill).toMatch(/non-swallowing, non-leaking error handling/i);
+
+    // Principle 7: majority-solution vs project-fit critique
+    expect(reviewer).toMatch(/majority solution/i);
+    expect(reviewer).toMatch(/simpler local fit/i);
+  });
 });

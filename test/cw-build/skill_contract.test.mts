@@ -32,4 +32,19 @@ describe("cw-build skill contracts", () => {
     // Principle 5: downstream handoff notes in Structural Delta
     expect(skill).toContain("Downstream Handoff");
   });
+
+  it("enforces Batch 2 conditional contract/idempotence/error-hygiene tests and unified verifier config override", () => {
+    const skill = readText("skills/cw-build/SKILL.md");
+
+    // Principle 6: conditional contract, idempotence & error-hygiene tests
+    expect(skill).toContain("Conditional Contract, Idempotence & Error-Hygiene Tests");
+    expect(skill).toMatch(/producer–consumer boundaries/i);
+    expect(skill).toMatch(/idempotence tests/i);
+    expect(skill).toMatch(/never swallow exceptions silently/i);
+
+    // Principle 7: .cw/config.yaml build.verifier.command precedence over $CW_VERIFIER_CMD
+    expect(skill).toContain(".cw/config.yaml");
+    expect(skill).toContain("build.verifier.command");
+    expect(skill).toMatch(/fall back to `\$CW_VERIFIER_CMD`/i);
+  });
 });

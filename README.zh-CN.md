@@ -56,7 +56,7 @@ CW 的所有产物和配置都透明可控：
 | 路径 / 环境变量 | 用途 |
 | --- | --- |
 | `.cw/` | 当前仓库的工作区目录，存放所有生成的产物（`design.md`、`build-design.md` 等）。建议加入 `.gitignore`，也可以随时把竣工稿或保存下来的导读移出并归档到项目的 `docs/` 目录中。 |
-| `.cw/config.yaml` | 可选的项目级工作流执行器配置（与用户级 `cw-prefs` 区分）。支持配置 `design.adversarial_review.command`（通过 `stdin` 传入提示词、`stdout` 返回评审结果；为空或文件不存在时默认使用当前宿主只读子 Agent）以及预留的 `build.verifier.command`。 |
+| `.cw/config.yaml` | 可选的项目级工作流执行器配置（与用户级 `cw-prefs` 区分）。支持配置 `design.adversarial_review.command` 与 `build.verifier.command`（均通过 `stdin` 传入提示词、`stdout` 返回结果；`build.verifier.command` 优先于 `CW_VERIFIER_CMD`，为空或文件不存在时默认使用当前宿主只读子 Agent）。 |
 | `~/.config/cw/prefs/` | 个人偏好目录，分阶段存放 `design.md`、`build.md`、`walkthrough.md`，可随时直接编辑（可通过 `CW_PREFS_DIR` 覆盖路径）。 |
 | `CW_VERIFIER_CMD` | 可选外部无头 CLI 命令，用于在 `cw-build` 中接入其他模型执行**跨模型只读对抗审查**。 |
 

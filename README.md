@@ -56,7 +56,7 @@ CW keeps its footprint transparent and under your control:
 | Path / Env Var | Purpose |
 | --- | --- |
 | `.cw/` | Workspace directory storing all slice artifacts (`design.md`, `build-design.md`, state). Add `/.cw/` to `.gitignore`, and freely export `build-design.md` or saved walkthroughs into your repo's `docs/` whenever worth keeping. |
-| `.cw/config.yaml` | Optional project-level workflow runner config (distinct from user-level `cw-prefs`). Configure `design.adversarial_review.command` (reads prompt from `stdin`, writes findings to `stdout`; empty or absent defaults to a clean-context read-only host sub-agent) and reserved `build.verifier.command`. |
+| `.cw/config.yaml` | Optional project-level workflow runner config (distinct from user-level `cw-prefs`). Configure `design.adversarial_review.command` and `build.verifier.command` (both read prompt from `stdin` and write output to `stdout`; `build.verifier.command` takes precedence over `CW_VERIFIER_CMD`, and empty/absent defaults to a clean-context read-only host sub-agent). |
 | `~/.config/cw/prefs/` | Your personal Markdown preferences (`design.md`, `build.md`, `walkthrough.md`)—editable directly anytime (override location with `CW_PREFS_DIR`). |
 | `CW_VERIFIER_CMD` | Optional external headless CLI command to run **cross-model adversarial review** during `cw-build`. |
 

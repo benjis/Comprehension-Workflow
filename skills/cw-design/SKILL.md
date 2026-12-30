@@ -72,7 +72,7 @@ Use the template at [assets/design-draft.md](assets/design-draft.md) and keep al
   - **Core Rules** (3–5 unconditional laws that must never be violated; format as a compact 3-column table `ID | Rule | Requirement` / `编号 | 规则 | 核心要求` with `[D1]`, `[D2]` IDs so it stays visually aligned with `Product Edge Cases` and `Assumptions`).
   - **Product Edge Cases** (compact table of edge cases where two reasonable engineers/PMs could disagree, not already shown in `Usage`; prefix scenarios lightly with `[EC1]`, `[EC2]`, etc., or write `None — ...` / `无 — ...`). Never add a verbose cross-reference matrix in `design.md`.
   - **Conditional `Security & Permissions` / `安全与权限`**: Include visibly here ONLY when the slice involves auth, credentials, user privacy, or permission boundaries. **Never** hide security boundaries inside `Agent Guardrails`. Omit when not applicable.
-  - Fold defensive input/parsing/crash checks into `Agent Guardrails: Technical-Defensive Edge Cases & Test Checklist`.
+  - Fold defensive input/parsing/crash checks into `Agent Guardrails: Technical-Defensive Edge Cases & Test Checklist` — conditionally including: *(when crossing module/API/CLI boundaries)* exact producer–consumer payload/field/format/status contracts; *(when state-changing or retryable)* idempotence behavior; and explicit, non-swallowing, non-leaking error handling (no silent empty `catch`, no secrets/PII in errors or logs).
 - **Assumptions & Trade-offs**:
   - Keep a **1-line Caution Notice** directly under the heading reminding the reviewer to check defaults and irreversible choices first—if they disagree, push back before reading Architecture.
   - **Assumptions**: 3-column table (`Assumption | Alternative | Impact if Wrong`; prefix entries lightly with `[T1]`, etc.) or `None — ...` / `无 — ...`.
@@ -111,7 +111,7 @@ Immediately after `validate_draft.mjs` exits `0` on the draft—and **before** p
          command: ""   # Empty or file absent -> default to host read-only sub-agent
      build:
        verifier:
-         command: ""   # Reserved for heterogeneous build verifier; empty -> host read-only sub-agent
+         command: ""   # Heterogeneous build verifier (overrides $CW_VERIFIER_CMD); empty -> $CW_VERIFIER_CMD or host read-only sub-agent
        post_finish:
          hooks: []     # Optional ordered shell commands run after finish_build.mjs locks completed (non-blocking)
      ```
