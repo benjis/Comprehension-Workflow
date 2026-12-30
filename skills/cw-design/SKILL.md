@@ -58,7 +58,7 @@ Use the template at [assets/design-draft.md](assets/design-draft.md) and keep al
 | Order | Top-Level Section (Mandatory) | Mandatory Subsections (Gate-Enforced) | Conditional Subsections (Prompt-Guided Only) |
 | --- | --- | --- | --- |
 | 1 | `## Goal & Scope` / `## 目标与范围` | — | — |
-| 2 | `## Usage` / `## 用法` | — | — |
+| 2 | `## Usage` / `## 用法` | — | `### Visual / CLI Theme Contract` / `### 视觉与 CLI 主题契约` |
 | 3 | `## Business Rules` / `## 核心业务逻辑` | `### Core Rules` / `### 核心规则`, `### Product Edge Cases` / `### 业务边界情况` | `### Security & Permissions` / `### 安全与权限` |
 | 4 | `## Assumptions & Trade-offs` / `## 前提与关键取舍` | `### Assumptions` / `### 假设`, `### Irreversible Trade-offs` / `### 不可逆取舍` | `### Migration & Rollback` / `### 迁移与回滚` |
 | 5 | `## Architecture & Data` / `## 架构与数据` | `### Blast Radius` / `### 影响范围` | — |
@@ -67,6 +67,7 @@ Use the template at [assets/design-draft.md](assets/design-draft.md) and keep al
 
 - **Goal & Scope**: Write 2–3 plain sentences explaining what this slice delivers. Include a collapsed `<details><summary>Extracted Requirements (R1..Rn)</summary>...</details>` block capturing slice-level business requirements (`R1..Rn`) without crowding the first screen, and fold Non-Goals into `Agent Guardrails`.
 - **Usage**: Show **code / API / CLI call contracts only** (including React component calls, Three.js code calls, and concrete rendered terminal output for CLI slices) covering happy path and key failure path. When the slice introduces CLI subcommands or flags/options, include a compact **CLI Arguments table** (`Option / Argument | Purpose | Default` / `参数 | 作用 | 默认值`) right below the examples—never leave flag semantics implied only by scattered examples. Do **not** draw UI interaction diagrams or pure visual/animation showcases; for pure visual/styling slices with no code call interface, write `N/A — ...`.
+  - **Conditional `Visual / CLI Theme Contract` / `视觉与 CLI 主题契约`**: Include visibly under `## Usage` ONLY when the slice touches UI or CLI visual presentation (omit for backend-only slices). Specify semantic color/emphasis roles (`success` / `warn` / `error` / `accent` / `muted`), layout/hierarchy rules, empty/error states, and a lightweight verification check (e.g., rendered snapshot, screenshot, or `NO_COLOR`/ANSI assertion).
 - **Business Rules**:
   - Keep a **1-line Caution Notice** directly under the heading (not a lecture paragraph) reminding the reviewer that dense, non-negotiable business laws and edge cases follow—push back right here if anything looks wrong.
   - **Core Rules** (3–5 unconditional laws that must never be violated; format as a compact 3-column table `ID | Rule | Requirement` / `编号 | 规则 | 核心要求` with `[D1]`, `[D2]` IDs so it stays visually aligned with `Product Edge Cases` and `Assumptions`).

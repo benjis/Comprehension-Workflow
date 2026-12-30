@@ -99,4 +99,22 @@ describe("cw-design & dumb-it-down skill contracts", () => {
     expect(reviewer).toMatch(/majority solution/i);
     expect(reviewer).toMatch(/simpler local fit/i);
   });
+
+  it("enforces Batch 3 Tracer Bullet tagging in cw-slices and conditional Visual / CLI Theme Contract in cw-design", () => {
+    const slicesSkill = readText("skills/cw-slices/SKILL.md");
+    const designSkill = readText("skills/cw-design/SKILL.md");
+    const designTemplate = readText("skills/cw-design/assets/design-draft.md");
+
+    // Principle 1: Tracer Bullet Phase 1 backbone vs Phase 2 enhancement tagging
+    expect(slicesSkill).toContain("Tracer Bullet Path");
+    expect(slicesSkill).toContain("Phase 1: Core Backbone");
+    expect(slicesSkill).toContain("**Tracer Bullet:** Yes | No");
+
+    // Principle 8: conditional Visual / CLI Theme Contract (omit for backend-only slices)
+    expect(designSkill).toContain("### Visual / CLI Theme Contract");
+    expect(designSkill).toMatch(/omit for backend-only slices/i);
+    expect(designSkill).toContain("NO_COLOR");
+    expect(designTemplate).toContain("### Visual / CLI Theme Contract");
+    expect(designTemplate).toMatch(/omit for backend-only slices/i);
+  });
 });

@@ -38,6 +38,7 @@ Do not split mechanically by User Story count. One complex story may deserve its
 ### 2.3 Vertical Tracer Bullets & Blocking Edges
 
 - Each slice cuts a narrow, complete, end-to-end behavioral path that is independently verifiable on its own (vertical, never a horizontal layer slice).
+- **Tracer Bullet Path (Phase 1 Backbone vs. Phase 2 Enhancements)**: Identify the minimal end-to-end subset of slices that connects all system layers and proves the core user capability works for real. Tag those backbone slices `Tracer Bullet: Yes` (Phase 1: Core Backbone — execute first to retire integration risk and lock in code conventions) and all remaining slices `Tracer Bullet: No` (Phase 2: Enhancements).
 - Declare minimal **blocking edges** (`Blocked by`): list only slices that genuinely gate this slice's execution. Independent slices should remain unblocked so they can be executed in any order or in parallel.
 - **100% User Story Coverage**: Reference exact `spec.md` User Story numbers (for example, `#1, #2`) without copying story text. Verify that every User Story in the spec is covered by at least one slice.
 
@@ -60,6 +61,7 @@ Before generating any files, present the proposed slice breakdown as a compact n
 
 - **Slice ID & Title** (e.g., `v010-01-scope-gate: ...`)
 - **Blocked by** (slice IDs, or `None`)
+- **Tracer Bullet** (`Yes` — Phase 1 Core Backbone / `No` — Phase 2 Enhancement)
 - **User Stories** (`#X, #Y`)
 - **Risk Hint** (`High` / `Low` + short reason)
 - **What it delivers** (1-2 plain sentences of end-to-end behavior)
@@ -71,6 +73,7 @@ Ask the developer to confirm or adjust:
 - Does each slice satisfy One Core Mechanism, Bounded Decision Surface, and Focused Verification?
 - Are the blocking edges minimal and accurate?
 - Does the `High` vs. `Low` risk split match where you want to spend review attention?
+- Does the `Tracer Bullet: Yes` subset form the thinnest end-to-end backbone to retire integration risk first?
 
 Iterate until the developer approves the breakdown.
 
@@ -91,6 +94,8 @@ Once approved, generate one Markdown file per slice using the template below (ne
 
 **Risk Hint:** High | Low - <1-line rationale>
 
+**Tracer Bullet:** Yes | No
+
 **Status:** ready-for-design
 
 **What to build:** Plain-language description of the end-to-end observable behavior this slice delivers, using canonical terminology and avoiding speculative interface knobs or internal design details.
@@ -106,6 +111,6 @@ Once approved, generate one Markdown file per slice using the template below (ne
 
 ### Handoff
 
-1. Summarize the generated slices (total count, `High` vs. `Low` risk split, and the starting frontier slices with `Blocked by: None`).
+1. Summarize the generated slices (total count, `High` vs. `Low` risk split, the Phase 1 `Tracer Bullet: Yes` backbone execution path, and the starting frontier slices with `Blocked by: None`).
 2. State the next step clearly:
    - `"Slices are ready. Start the first unblocked slice with /cw-design, or run your outer-loop orchestrator against .cw/slices/."`

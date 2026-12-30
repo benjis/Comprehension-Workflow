@@ -26,6 +26,7 @@
 ```
 
 <!-- Conditional (CLI slices): when introducing CLI subcommands or flags/options, include a compact table here (Option / Argument | Purpose | Default — Chinese: 参数 | 作用 | 默认值). Omit for non-CLI slices. -->
+<!-- Conditional (UI/CLI presentation slices): include `### Visual / CLI Theme Contract` (or `### 视觉与 CLI 主题契约`) HERE ONLY when the slice touches UI or CLI visual presentation (semantic roles: success/warn/error/accent/muted, layout/hierarchy, empty/error states, and lightweight visual or ANSI/NO_COLOR verification). Omit for backend-only slices. -->
 
 ## Business Rules
 
