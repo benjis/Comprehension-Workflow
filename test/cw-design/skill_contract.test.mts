@@ -71,4 +71,18 @@ describe("cw-design & dumb-it-down skill contracts", () => {
     expect(skill).toMatch(/never.*approve_design\.mjs|do not.*approve_design\.mjs/i);
     expect(skill).toMatch(/never.*trace\.json|do not.*trace\.json/i);
   });
+
+  it("enforces Upstream Slice Handoff and Interface Immutability & Dependency Hygiene in cw-design SKILL.md", () => {
+    const skill = readText("skills/cw-design/SKILL.md");
+
+    // Principle 5: cross-slice handoff reading from Blocked by parents
+    expect(skill).toContain("Upstream Slice Handoff");
+    expect(skill).toContain("Blocked by");
+    expect(skill).toContain("build-design.md");
+
+    // Principle 2: interface immutability & explicit dependency declaration
+    expect(skill).toContain("Interface Immutability & Dependency Hygiene");
+    expect(skill).toMatch(/public module interfaces\/signatures as immutable/i);
+    expect(skill).toMatch(/external runtime dependency.*Irreversible Trade-offs/i);
+  });
 });

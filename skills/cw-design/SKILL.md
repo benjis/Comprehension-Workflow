@@ -14,7 +14,8 @@ Drive interactive design alignment and drafting in natural language, backed by f
    - If `$CW_PREFS_DIR` is set, read `$CW_PREFS_DIR/design.md` if it exists.
    - Otherwise, read `~/.config/cw/prefs/design.md` if it exists.
    - If no preferences file exists, proceed silently with the built-in standard below.
-3. **Readiness Gate (Information Completeness Check)**: Do **not** check ceremonial process (never ask whether the developer ran requirement discovery, spec, or ticket rituals). Check only two objective red lines before drafting:
+3. **Upstream Slice Handoff (When `Blocked by` Exists)**: If `.cw/slices/<slice-id>/slice.md` lists `Blocked by` slice IDs, read each upstream slice's `.cw/slices/<dep-id>/build-design.md` (`## Structural Delta` and `## Assumptions & Trade-offs`) before drafting so established contracts and non-obvious gotchas carry forward without bloating context.
+4. **Readiness Gate (Information Completeness Check)**: Do **not** check ceremonial process (never ask whether the developer ran requirement discovery, spec, or ticket rituals). Check only two objective red lines before drafting:
    - **Slice too large**: The slice will not fit in ~1.5 screens of visible design (it would spawn a dozen assumptions or 20–30 edge cases, causing review fatigue) → push back and ask the developer to split it into smaller independent slices first.
    - **Missing core behavior or blocking product fork**: You cannot write `Usage` and `Business Rules` without guessing → list the 2–3 concrete missing questions and push back, explicitly stating that CW does not perform requirement discovery and asking the developer to clarify those points before entering design.
    - If both red lines pass (even if the developer only sent 3 casual sentences), read relevant repository context and draft directly.
@@ -47,6 +48,7 @@ Write visible sections as if explaining the design to a teammate at a whiteboard
 - **Single-Caller Ban (No Speculative Abstractions)**: Do not introduce an interface, base class, factory, strategy pattern, or generic helper that has only one caller in this slice—unless strictly required to isolate external I/O (network, clock, filesystem) for testing.
 - **No Speculative Knobs**: Do not add config options, environment variables, feature flags, or optional parameters not exercised in `Usage`.
 - **No Backward Compatibility by Default**: When changing internal behavior or signatures, update all callers directly and delete the old path. Never keep legacy shims, `_v2` duplicates, or fallback branches unless an explicit external/persisted contract in `Irreversible Trade-offs` requires it.
+- **Interface Immutability & Dependency Hygiene**: Treat existing public module interfaces/signatures as immutable unless this slice explicitly declares the signature change in `Architecture & Data` (and updates all callers). Prefer standard-library or existing repo utilities; every new external runtime dependency must be explicitly declared and justified in `Irreversible Trade-offs`.
 - **Explicit Pruning Budget (Boy Scout Rule)**: When touching existing files, actively identify superseded logic, dead helpers, or redundant branches directly adjacent to this slice and list them under `Blast Radius` (`🔴 Deleted` / `🔴 删除`) so `cw-build` removes them as part of the agreed contract.
 
 ### Required Five-Section Structure (Bilingual)
