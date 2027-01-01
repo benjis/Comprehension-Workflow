@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.8.1] - 2027-01-02
+
+### Principles 1–8 Workflow Alignment & Cross-Language Deterministic Verification Hardening (P0–P2)
+- **Inner-Loop Safety, Cross-Slice Handoff & Planning Polish (Batch 1–3, Principles 1–8)**:
+  - **Batch 1 (Inner-Loop Safety & Cross-Slice Handoff)**: Added `Upstream Slice Handoff` (`Blocked by` → upstream `build-design.md`) and `Interface Immutability & Dependency Hygiene` in `skills/cw-design/SKILL.md`; strengthened `skills/cw-build/SKILL.md` with full/adjacent regression suite discipline, a 4-point Anti-Shortcut Audit in Verifier Hard Failure #2, unapproved public interface/dependency blocking in Hard Failure #3, and concise `Downstream Handoff` notes under `## Structural Delta`.
+  - **Batch 2 (Contract Hygiene, Majority-Solution Critique & Unified Verifier Config)**: Added conditional producer–consumer contract alignment, idempotence, and non-swallowing/non-leaking error-handling rules across `cw-design` and `cw-build`; added `"majority solution"` vs. project-fit critique to `skills/cw-design/assets/adversarial-reviewer.md`; unified `cw-build` external verifier override to check `.cw/config.yaml` (`build.verifier.command`) before `$CW_VERIFIER_CMD` (and synced `README.md` / `README.zh-CN.md`).
+  - **Batch 3 (Tracer Bullet Path & Conditional UI/CLI Theme Contract)**: Added `Tracer Bullet: Yes | No` (Phase 1 Core Backbone vs. Phase 2 Enhancements) tagging in `skills/cw-slices/SKILL.md`; added conditional `### Visual / CLI Theme Contract` / `### 视觉与 CLI 主题契约` under `## Usage` in `cw-design` and `assets/design-draft.md` (omitted for backend-only slices).
+- **Phase P0 — Cross-Language Deterministic Anti-Cheat Gates & Shuffled Tests**:
+  - **Execution Boundary Hardening**: Persisted `design.trace_sha256` on design approval (`approve_design.mts`) and enforced tamper detection + on-disk `code`/`test` anchor existence checks in `validate_build_trace.mts`; updated `verify_build_design.mts` to execute `--test` commands by default (`--skip-test-exec` for controlled unit tests) and cross-check `--gaps` against visible `⚠️` gap items.
+  - **Cross-Language Read-Only Locks & Escape Scan (`check_blast_radius.mts`)**: Hard-blocked undeclared modifications/deletions of pre-existing tests, cross-language configs (JS/TS, Ruby, Python, Go, Rust), `.cw/config.yaml` `build.locked_paths`, and existing files on greenfield slices directly via Git `base_commit..HEAD` (zero `state.json` bloat); added self-hosting-safe extension-routed diff scanning for type/linter escapes (`as any`, `as unknown as`, `@ts-ignore`, `@ts-expect-error`, `biome-ignore`, `eslint-disable`, `rubocop:disable`, `T.unsafe`, `# type: ignore`, `# noqa`, `cast(Any`, `//nolint`, `#[allow(`).
+  - **Order-Independence & Isolation**: Added `vitest.config.ts` (`clearMocks`, `restoreMocks`, `unstubEnvs`), enabled `--sequence.shuffle.files --sequence.shuffle.tests` in `npm run test:ts`, elevated Biome `noExplicitAny: "error"`, and added multi-ecosystem shuffle guidance + `.cw/config.yaml` `build.test.shuffle_command` support.
+- **Phase P1 — Cross-Language LCOV-First Diff Coverage Triage**:
+  - Added zero-dependency `src/cw-build/audit_diff_coverage.mts` (`skills/cw-build/scripts/audit_diff_coverage.mjs`) normalizing absolute/relative paths to repo-relative POSIX paths, parsing `lcov.info` (preferred) and V8/Istanbul `coverage-final.json`, degrading gracefully (`status: "skipped"`, `exit 0`) when no coverage report exists, and triaging uncovered diff branches against `trace.build.tmp.json` into `requirement_gaps` (`exit 1`), `exempt_defensive`, and `suspected_scope_creep`.
+  - Documented optional **Step C — Diff Coverage Triage** in `skills/cw-build/SKILL.md` and enabled `--coverage.reporter=lcov` in `npm run test:coverage`.
+- **Phase P2 — Diff-Scoped Incremental Mutation Testing**:
+  - Added `.cw/config.yaml` `build.mutation.command` parsing in `src/cw-design/resolve_config.mts` and optional **Step D — Diff-Scoped Mutation Testing** guidance in `skills/cw-build/SKILL.md` (preserving zero runtime dependencies in `skills/`).
+  - Added repo-internal StrykerJS dev gate (`stryker.config.json`, `scripts/run-diff-mutation.mjs`, `npm run test:mutation:diff`) scoped to changed `src/**/*.mts` files with incremental caching, 85% break threshold, and 0s auto-skip when no `src/` files changed.
+
 ## [0.8.0] - 2026-12-29
 
 ### Exception-First Build Triage, Actionable Trace Diagnostics, Post-Finish Hooks Gate & Headless Outer-Loop Protocol
