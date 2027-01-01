@@ -40,6 +40,10 @@ describe("cw-design .cw/config.yaml resolution", () => {
         post_finish: {
           hooks: [],
         },
+        locked_paths: [],
+        test: {
+          shuffle_command: "",
+        },
       },
     });
   });
@@ -126,6 +130,26 @@ design:
 `);
 
     expect(parsed.design.adversarial_review.command).toBe("my-cli --tag 'v1#review'");
+  });
+
+  it("parses build.locked_paths and build.test.shuffle_command", () => {
+    const parsed = parseCwConfigYaml(`
+build:
+  locked_paths:
+    - "config/routes.rb"
+    - 'db/schema.rb'
+  test:
+    shuffle_command: "bundle exec rspec --order random"
+`);
+
+    expect(parsed.build.locked_paths).toEqual(["config/routes.rb", "db/schema.rb"]);
+    expect(parsed.build.test.shuffle_command).toBe("bundle exec rspec --order random");
+
+    const inlineParsed = parseCwConfigYaml(`
+build:
+  locked_paths: ["go.mod", "Cargo.toml"]
+`);
+    expect(inlineParsed.build.locked_paths).toEqual(["go.mod", "Cargo.toml"]);
   });
 
   it("exposes a JSON CLI entrypoint and exits 1 on missing or invalid project paths", () => {

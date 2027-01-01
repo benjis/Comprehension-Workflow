@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -37,6 +38,8 @@ export interface VerifyBuildDesignOptions {
   tested: number;
   gaps: number;
   changedFiles?: string[];
+  skipTestExec?: boolean;
+  testTimeoutMs?: number;
 }
 
 const PRESERVED_SECTIONS = [
@@ -120,6 +123,18 @@ export function verifyBuildDesign(options: VerifyBuildDesignOptions): SliceState
     );
   }
 
+  const detectedGapCount = countVisibleVerificationGaps(text);
+  if (detectedGapCount > options.gaps) {
+    throw new Error(
+      `--gaps ${options.gaps} contradicts ${resolved.relativePath}: found ${detectedGapCount} visible ⚠️ gap item(s) under Verification & Coverage.`,
+    );
+  }
+
+  const trimmedTestCommands = options.testCommands.map((command) => command.trim());
+  if (options.skipTestExec !== true) {
+    executeTestCommands(trimmedTestCommands, resolved.projectRoot, options.testTimeoutMs);
+  }
+
   // Core business logic: record verified build metadata atomically
   const existingBuild = slice.build ?? {};
   const baseCommit =
@@ -128,8 +143,6 @@ export function verifyBuildDesign(options: VerifyBuildDesignOptions): SliceState
     options.changedFiles && options.changedFiles.length > 0
       ? options.changedFiles
       : deriveChangedFiles(resolved.projectRoot, baseCommit, git.head);
-
-  const trimmedTestCommands = options.testCommands.map((command) => command.trim());
 
   slice.status = "verified";
   slice.build = {
@@ -592,6 +605,76 @@ function parseNonNegativeInt(raw: string | undefined, flag: string): number {
   return Number.parseInt(raw, 10);
 }
 
+const DEFAULT_TEST_TIMEOUT_MS = 300_000;
+
+export function countVisibleVerificationGaps(content: string): number {
+  const lines = content.split(/\r?\n/);
+  const codeBlockLines = findCodeBlockLines(lines);
+  const h2Headings = collectH2Headings(lines, codeBlockLines);
+  const section = h2Headings.find((heading) =>
+    matchesHeading(heading.text, VERIFICATION_HEADING.en, VERIFICATION_HEADING.zh),
+  );
+  if (!section) {
+    return 0;
+  }
+
+  const nextSection = h2Headings.find((heading) => heading.line > section.line);
+  const endLine = nextSection ? nextSection.line : lines.length + 1;
+  const sliceLines = lines.slice(section.line, endLine - 1);
+  const summaryIdx = sliceLines.findIndex((line, offset) => {
+    const lineNo = section.line + offset + 1;
+    return !codeBlockLines.has(lineNo) && line.includes(MACHINE_EVIDENCE_SUMMARY);
+  });
+  const evidenceStartIdx = findMachineEvidenceDetailsStart(
+    sliceLines,
+    section.line,
+    summaryIdx,
+    codeBlockLines,
+  );
+  const visibleLimit = evidenceStartIdx >= 0 ? evidenceStartIdx : sliceLines.length;
+
+  let gaps = 0;
+  for (let offset = 0; offset < visibleLimit; offset += 1) {
+    const lineNo = section.line + offset + 1;
+    if (codeBlockLines.has(lineNo)) {
+      continue;
+    }
+    const trimmed = stripInlineCode(sliceLines[offset]).trim();
+    const isBulletGap = /^[-*+]\s+/.test(trimmed) && trimmed.includes("⚠️");
+    const isTableGap =
+      /^\|.+\|$/.test(trimmed) && !/^\|[\s|:-]+\|$/.test(trimmed) && trimmed.includes("⚠️");
+    if (isBulletGap || isTableGap) {
+      gaps += 1;
+    }
+  }
+  return gaps;
+}
+
+function executeTestCommands(commands: string[], projectRoot: string, timeoutMs?: number): void {
+  const effectiveTimeout =
+    typeof timeoutMs === "number" && timeoutMs > 0 ? timeoutMs : DEFAULT_TEST_TIMEOUT_MS;
+  for (const command of commands) {
+    const proc = spawnSync(command, {
+      shell: true,
+      cwd: projectRoot,
+      encoding: "utf8",
+      timeout: effectiveTimeout,
+    });
+    if (proc.error !== undefined) {
+      throw new Error(`Test command failed to run ("${command}"): ${proc.error.message}`);
+    }
+    if (proc.status !== 0) {
+      const stderrText = typeof proc.stderr === "string" ? proc.stderr.trim() : "";
+      const stdoutText = typeof proc.stdout === "string" ? proc.stdout.trim() : "";
+      const detail = (stderrText || stdoutText).split(/\r?\n/).slice(0, 5).join(" | ");
+      const exitLabel = proc.status !== null ? `exit ${proc.status}` : `signal ${proc.signal}`;
+      throw new Error(
+        `Test command failed (${exitLabel}): "${command}"${detail ? `\n  - ${detail}` : ""}`,
+      );
+    }
+  }
+}
+
 function main(argv: string[]): number {
   try {
     const parsed = parseArgs({
@@ -602,11 +685,12 @@ function main(argv: string[]): number {
         tested: { type: "string" },
         gaps: { type: "string" },
         changed: { type: "string", multiple: true },
+        "skip-test-exec": { type: "boolean", default: false },
       },
     });
     if (parsed.positionals.length !== 1) {
       throw new Error(
-        "Usage: node verify_build_design.mjs <build_design_path> --test <cmd> --tested <N> --gaps <M> [--changed <path>]",
+        "Usage: node verify_build_design.mjs <build_design_path> --test <cmd> --tested <N> --gaps <M> [--changed <path>] [--skip-test-exec]",
       );
     }
 
@@ -616,6 +700,7 @@ function main(argv: string[]): number {
       tested: parseNonNegativeInt(parsed.values.tested, "--tested"),
       gaps: parseNonNegativeInt(parsed.values.gaps, "--gaps"),
       changedFiles: parsed.values.changed,
+      skipTestExec: parsed.values["skip-test-exec"],
     });
     process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
     return 0;

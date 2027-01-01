@@ -462,6 +462,7 @@ describe("validateBuildDesignMarkdown (unit)", () => {
       testCommands: ["  npm run check  "],
       tested: 1,
       gaps: 0,
+      skipTestExec: true,
     });
     expect(slice.build?.test_commands).toEqual(["npm run check"]);
   });
@@ -482,6 +483,7 @@ describe("verify_build_design.mjs (CLI acceptance)", () => {
         "12",
         "--gaps",
         "0",
+        "--skip-test-exec",
       ],
       { encoding: "utf8" },
     );
@@ -607,11 +609,95 @@ describe("verify_build_design.mjs (CLI acceptance)", () => {
         "1",
         "--gaps",
         "0",
+        "--skip-test-exec",
       ],
       { encoding: "utf8" },
     );
     expect(trimmedProc.status).toBe(0);
     const savedState = JSON.parse(fs.readFileSync(statePath, "utf8"));
     expect(savedState.slices["rate-limiter"].build.test_commands).toEqual(["npm run test:ts"]);
+  });
+
+  it("executes --test commands by default and fails without mutating state when a command exits non-zero", () => {
+    const { buildDesignPath, statePath } = setupRepoWithCommit();
+
+    const failProc = spawnSync(
+      process.execPath,
+      [
+        VERIFY_SCRIPT,
+        buildDesignPath,
+        "--test",
+        `${JSON.stringify(process.execPath)} -e "process.exit(1)"`,
+        "--tested",
+        "1",
+        "--gaps",
+        "0",
+      ],
+      { encoding: "utf8" },
+    );
+    expect(failProc.status).toBe(1);
+    expect(failProc.stderr).toMatch(/Test command failed/i);
+    const stateAfterFail = JSON.parse(fs.readFileSync(statePath, "utf8"));
+    expect(stateAfterFail.slices["rate-limiter"].status).toBe("implementing");
+
+    const passProc = spawnSync(
+      process.execPath,
+      [
+        VERIFY_SCRIPT,
+        buildDesignPath,
+        "--test",
+        `${JSON.stringify(process.execPath)} -e "process.exit(0)"`,
+        "--tested",
+        "1",
+        "--gaps",
+        "0",
+      ],
+      { encoding: "utf8" },
+    );
+    expect(passProc.status).toBe(0);
+    const stateAfterPass = JSON.parse(fs.readFileSync(statePath, "utf8"));
+    expect(stateAfterPass.slices["rate-limiter"].status).toBe("verified");
+  });
+
+  it("rejects under-reported --gaps when build-design.md contains visible ⚠️ gap items", () => {
+    const { buildDesignPath, headCommit } = setupRepoWithCommit();
+    const gappedDoc = makeBuildDesign(headCommit, 1).replace(
+      "- ✅ **Never allow requests past quota**",
+      "- ⚠️ **Gap: burst refill boundary untested**",
+    );
+    fs.writeFileSync(buildDesignPath, gappedDoc, "utf8");
+
+    const liedProc = spawnSync(
+      process.execPath,
+      [
+        VERIFY_SCRIPT,
+        buildDesignPath,
+        "--test",
+        `${JSON.stringify(process.execPath)} -e "process.exit(0)"`,
+        "--tested",
+        "0",
+        "--gaps",
+        "0",
+      ],
+      { encoding: "utf8" },
+    );
+    expect(liedProc.status).toBe(1);
+    expect(liedProc.stderr).toMatch(/contradicts.*⚠️/i);
+
+    const honestProc = spawnSync(
+      process.execPath,
+      [
+        VERIFY_SCRIPT,
+        buildDesignPath,
+        "--test",
+        `${JSON.stringify(process.execPath)} -e "process.exit(0)"`,
+        "--tested",
+        "0",
+        "--gaps",
+        "1",
+      ],
+      { encoding: "utf8" },
+    );
+    expect(honestProc.status).toBe(0);
   });
 });

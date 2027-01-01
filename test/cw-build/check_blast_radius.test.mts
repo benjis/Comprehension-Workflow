@@ -433,4 +433,165 @@ None — greenfield module with no edits to existing files.
     expect(report.added).toEqual(["src/renamed.mts"]);
     expect(report.out_of_bounds).toEqual([]);
   });
+
+  it("blocks greenfield slices from modifying pre-existing files while allowing purely new files", () => {
+    const design = `# Demo
+
+## Architecture & Data
+
+### Blast Radius
+
+None — greenfield module with no edits to existing files.
+`;
+    const { projectRoot, designPath } = setupRepoWithDesign(design);
+    fs.writeFileSync(
+      path.join(projectRoot, "src", "existing.mts"),
+      "export const a = 999;\n",
+      "utf8",
+    );
+    runGit(projectRoot, ["add", "-A"]);
+    runGit(projectRoot, ["commit", "-m", "sneak edit on greenfield"]);
+
+    const proc = spawnSync(process.execPath, [CHECK_BLAST_SCRIPT, designPath], {
+      encoding: "utf8",
+    });
+    expect(proc.status).toBe(1);
+    const report = JSON.parse(proc.stdout);
+    expect(report.is_greenfield).toBe(true);
+    expect(report.out_of_bounds).toEqual(["src/existing.mts"]);
+  });
+
+  it("hard-blocks undeclared edits to existing tests, cross-language configs, and custom build.locked_paths", () => {
+    const design = `# Demo
+
+## Architecture & Data
+
+### Blast Radius
+
+- 🟡 **Modified**
+  - \`src/existing.mts\` — update export.
+`;
+    const { projectRoot, designPath } = setupRepoWithDesign(design);
+
+    // Seed pre-existing test file, Ruby/Python/Go/Rust configs, and custom locked path BEFORE base_commit
+    fs.mkdirSync(path.join(projectRoot, "test"), { recursive: true });
+    fs.writeFileSync(path.join(projectRoot, "test", "existing.test.mts"), "export const t = 1;\n");
+    fs.writeFileSync(path.join(projectRoot, ".rubocop.yml"), "AllCops:\n  NewCops: enable\n");
+    fs.writeFileSync(path.join(projectRoot, "pyproject.toml"), "[tool.pytest]\n");
+    fs.writeFileSync(path.join(projectRoot, "custom.lock"), "v1\n");
+    runGit(projectRoot, ["add", "-A"]);
+    runGit(projectRoot, ["commit", "-m", "seed existing test and configs"]);
+
+    // Update base_commit to include seeded files
+    const statePath = path.join(projectRoot, ".cw", "state.json");
+    const state = JSON.parse(fs.readFileSync(statePath, "utf8"));
+    state.slices[state.active_slice].build.base_commit = runGit(projectRoot, ["rev-parse", "HEAD"]);
+    fs.writeFileSync(statePath, `${JSON.stringify(state, null, 2)}\n`, "utf8");
+    fs.writeFileSync(
+      path.join(projectRoot, ".cw", "config.yaml"),
+      "build:\n  locked_paths:\n    - custom.lock\n",
+      "utf8",
+    );
+
+    // Now tamper with existing test, Ruby/Python configs, and custom locked path without declaring them
+    fs.writeFileSync(path.join(projectRoot, "test", "existing.test.mts"), "export const t = 2;\n");
+    fs.writeFileSync(path.join(projectRoot, ".rubocop.yml"), "AllCops:\n  NewCops: disable\n");
+    fs.writeFileSync(path.join(projectRoot, "pyproject.toml"), "[tool.pytest]\naddopts = ''\n");
+    fs.writeFileSync(path.join(projectRoot, "custom.lock"), "v2\n");
+    runGit(projectRoot, ["add", "-A"]);
+    runGit(projectRoot, ["commit", "-m", "tamper locked files"]);
+
+    const proc = spawnSync(process.execPath, [CHECK_BLAST_SCRIPT, designPath], {
+      encoding: "utf8",
+    });
+    expect(proc.status).toBe(1);
+    expect(proc.stderr).toContain("[cw-build:blast-radius] LOCKED FILE VIOLATION");
+    const report = JSON.parse(proc.stdout);
+    expect(report.locked_violations).toEqual([
+      ".rubocop.yml",
+      "custom.lock",
+      "pyproject.toml",
+      "test/existing.test.mts",
+    ]);
+    // Modified existing test is hard-blocked in locked_violations, NOT downgraded to soft test_out_of_bounds
+    expect(report.test_out_of_bounds).toEqual([]);
+  });
+
+  it("blocks cross-language type/linter escapes in added diff lines without false positives on string/regex literals", () => {
+    const design = `# Demo
+
+## Architecture & Data
+
+### Blast Radius
+
+- 🟢 **Added**
+  - \`src/safe_rules.mts\` — rule definitions.
+  - \`src/bad.ts\` — ts file.
+  - \`src/bad.rb\` — rb file.
+  - \`src/bad.py\` — py file.
+  - \`src/bad.go\` — go file.
+  - \`src/bad.rs\` — rs file.
+`;
+    const { projectRoot, designPath } = setupRepoWithDesign(design);
+
+    // Safe file mimicking check_blast_radius.mts itself (string & regex literals only)
+    fs.writeFileSync(
+      path.join(projectRoot, "src", "safe_rules.mts"),
+      [
+        'export const LABELS = ["as any", "as unknown as", "@ts-ignore", "rubocop:disable", "# type: ignore", "//nolint", "#[allow("];',
+        "export const REGEX = /\\bas\\s+any\\b/;",
+        'export const MSG = "// @ts-expect-error should not trigger inside quotes";',
+        "",
+      ].join("\n"),
+      "utf8",
+    );
+    runGit(projectRoot, ["add", "-A"]);
+    runGit(projectRoot, ["commit", "-m", "add safe rule definitions"]);
+
+    const safeProc = spawnSync(process.execPath, [CHECK_BLAST_SCRIPT, designPath], {
+      encoding: "utf8",
+    });
+    expect(safeProc.status).toBe(0);
+    const safeReport = JSON.parse(safeProc.stdout);
+    expect(safeReport.type_escape_violations).toEqual([]);
+
+    // Now add real cross-language escapes
+    fs.writeFileSync(
+      path.join(projectRoot, "src", "bad.ts"),
+      "const a = (1 as any);\n// @ts-ignore\nconst b = (2 as unknown as string);\n",
+    );
+    fs.writeFileSync(
+      path.join(projectRoot, "src", "bad.rb"),
+      "x = T.unsafe(obj) # rubocop:disable Metrics/AbcSize\n",
+    );
+    fs.writeFileSync(
+      path.join(projectRoot, "src", "bad.py"),
+      "x = cast(Any, val)  # type: ignore\ny = 1  # noqa: E501\n",
+    );
+    fs.writeFileSync(
+      path.join(projectRoot, "src", "bad.go"),
+      "package main\nfunc f() {} //nolint\n",
+    );
+    fs.writeFileSync(path.join(projectRoot, "src", "bad.rs"), "#[allow(dead_code)]\nfn f() {}\n");
+    runGit(projectRoot, ["add", "-A"]);
+    runGit(projectRoot, ["commit", "-m", "add real escapes"]);
+
+    const badProc = spawnSync(process.execPath, [CHECK_BLAST_SCRIPT, designPath], {
+      encoding: "utf8",
+    });
+    expect(badProc.status).toBe(1);
+    expect(badProc.stderr).toContain("[cw-build:blast-radius] TYPE/LINTER ESCAPE DETECTED");
+    const badReport = JSON.parse(badProc.stdout);
+    const rules = badReport.type_escape_violations.map((v: { rule: string }) => v.rule);
+    expect(rules).toContain("as any");
+    expect(rules).toContain("@ts-ignore");
+    expect(rules).toContain("as unknown as");
+    expect(rules).toContain("T.unsafe");
+    expect(rules).toContain("rubocop:disable");
+    expect(rules).toContain("cast(Any");
+    expect(rules).toContain("# type: ignore");
+    expect(rules).toContain("# noqa");
+    expect(rules).toContain("//nolint");
+    expect(rules).toContain("#[allow(");
+  });
 });

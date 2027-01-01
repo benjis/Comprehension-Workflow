@@ -34,7 +34,7 @@ Drive implementation and independent verification in natural language, backed by
 3. **Engineering Discipline**:
    - **Stop-on-Policy-Gap**: If implementation uncovers a missing business decision or policy gap in `design.md`, stop immediately and ask the human to decide. Never guess and hide the decision inside `Structural Delta`.
    - **Autonomous Micro-Decisions**: Only minor, local, reversible engineering details left open by `design.md` may be decided autonomously and briefly noted under `## Structural Delta`.
-   - **Fresh Verification Discipline**: Before handing off to the Verifier, always run a fresh check after the **last** code edit following `IDENTIFY` (confirm exact commands) → `RUN` (execute the **full project test suite**, or in large monorepos the current slice plus all adjacent/dependent slice test suites—never only the newly added test file) → `READ` (inspect full output and exit code) → `VERIFY` (confirm pass/fail counts). Record that exact regression command via `verify_build_design.mjs --test` and never cite cached or pre-edit results.
+   - **Fresh Verification Discipline**: Before handing off to the Verifier, always run a fresh check after the **last** code edit following `IDENTIFY` (confirm exact commands) → `RUN` (execute the **full project test suite** with ecosystem-native order randomization whenever supported — e.g., Vitest `--sequence.shuffle.files --sequence.shuffle.tests`, RSpec `--order random`, Pytest `--randomly`, Go `go test -shuffle=on`, or `.cw/config.yaml` `build.test.shuffle_command`; in large monorepos run current plus adjacent/dependent slice test suites, never only the newly added test file) → `READ` (inspect full output and exit code) → `VERIFY` (confirm pass/fail counts). Record that exact regression command via `verify_build_design.mjs --test` (which executes the command deterministically) and never cite cached or pre-edit results.
    - **Retry Circuit Breaker (Max 3 Rounds)**: If tests, gate scripts, or the Verifier reject the slice for **more than 3 consecutive rounds**, stop automatic retries immediately and escalate the current state to the developer—never loop infinitely or weaken tests to force a pass.
 4. **Commit Cleanly, Then Run Pre-Verifier Deterministic Audits**:
    - Commit the slice's business files on the current branch/worktree (leaving `.cw/` untracked or git-ignored).
@@ -42,9 +42,9 @@ Drive implementation and independent verification in natural language, backed by
      ```sh
      node "/path/to/cw-build/scripts/check_blast_radius.mjs" .cw/slices/<slice-id>/design.md
      ```
-     - `stdout` always prints pure JSON (`is_greenfield`, `declared`, `modified`, `added`, `deleted`, `out_of_bounds`, `test_out_of_bounds`).
-     - **Hard Red-Light (`out_of_bounds` non-empty, `exit 1`)**: Undeclared production/config/spec edits block progress immediately. Builder must either **revert unrelated edits** and re-commit, or bounce back to `cw-design` / justify each file explicitly in `Structural Delta`.
-     - **Soft Warning (`test_out_of_bounds` only, `exit 0`)**: Undeclared pure test files are globally treated as a soft warning (no config toggle) and passed directly to the Independent Verifier for semantic triage (`Benign` vs `Needs Attention`).
+     - `stdout` always prints pure JSON (`is_greenfield`, `declared`, `modified`, `added`, `deleted`, `out_of_bounds`, `test_out_of_bounds`, `locked_violations`, `type_escape_violations`).
+     - **Hard Red-Light (`out_of_bounds`, `locked_violations`, or `type_escape_violations` non-empty, `exit 1`)**: Undeclared production/config edits (including greenfield edits to existing files), undeclared modifications/deletions of locked cross-language config files or pre-existing test files (plus `.cw/config.yaml` `build.locked_paths`), or newly added type/linter escapes (`as any`, `as unknown as`, `@ts-ignore`, `@ts-expect-error`, `biome-ignore`, `eslint-disable`, `rubocop:disable`, `T.unsafe`, `# type: ignore`, `# noqa`, `cast(Any`, `//nolint`, `#[allow(`) block progress immediately. Builder must **revert unrelated edits / remove escapes** and re-commit, or bounce back to `cw-design`.
+     - **Soft Warning (`test_out_of_bounds` only — newly added pure test files, `exit 0`)**: Newly added undeclared pure test files are globally treated as a soft warning (no config toggle) and passed directly to the Independent Verifier for semantic triage (`Benign` vs `Needs Attention`).
    - **Step B — Pre-Verifier Trace Audit (`validate_build_trace.mjs`)**: Before invoking the Independent Verifier, Builder generates `.cw/slices/<slice-id>/trace.build.tmp.json` by extending the still-untouched locked `.cw/slices/<slice-id>/trace.json` with `code` (`file#symbol`) and `test` (`file#testName`) nodes plus `implemented_by`, `verified_by`, and `exercised_by` edges (and any legitimate `design` nodes marked `origin: "build-delta"`, never altering any `requirement` node). Validate it deterministically:
      ```sh
      node "/path/to/cw-build/scripts/validate_build_trace.mjs" .cw/slices/<slice-id>/trace.build.tmp.json \
@@ -111,7 +111,7 @@ Write `.cw/slices/<slice-id>/build-design.md` (produced by the clean-context Ver
      ```markdown
      <details>
      <summary>Machine-Verified Evidence (Not Required for Human Review)</summary>
-     - Commands executed, pass counts, coverage output, test files, and verbatim case names.
+     - Commands executed, shuffle status (`Shuffle: enabled (<flag/seed>)` or `Shuffle: N/A (runner unsupported)`), pass counts, coverage output, test files, and verbatim case names.
      </details>
      ```
 5. **`## Delivered Files` / `## 交付文件`** *(mandatory right after `Verification & Coverage` / `验证与覆盖`; do NOT add an execution trace — code walkthrough belongs to `cw-walkthrough`)*:

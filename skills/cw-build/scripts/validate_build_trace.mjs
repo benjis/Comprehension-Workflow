@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -67,6 +68,14 @@ export function validateBuildTrace(input, options) {
     stats.edges = input.edges.length;
     if (options !== undefined && options.designTrace !== undefined) {
         validateRequirementImmutability(options.designTrace, sliceName, nodeMap, errors);
+    }
+    if (options !== undefined &&
+        typeof options.projectRoot === "string" &&
+        options.projectRoot.length > 0) {
+        if (typeof options.designTracePath === "string" && sliceName !== null) {
+            verifyDesignTraceShaLock(options.projectRoot, options.designTracePath, sliceName, errors);
+        }
+        verifyNodeAnchorsOnDisk(options.projectRoot, input.nodes, errors);
     }
     const audit = computeAuditMetrics(nodeMap, validEdges, errors);
     if (errors.length > 0) {
@@ -762,6 +771,94 @@ function readJsonStrict(filePath) {
     const text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
     return JSON.parse(text);
 }
+function deriveProjectRootFromTracePath(filePath) {
+    let resolved;
+    try {
+        resolved = fs.realpathSync(path.resolve(filePath));
+    }
+    catch {
+        resolved = path.resolve(filePath);
+    }
+    const normalized = resolved.split(path.sep).join("/");
+    const match = /^(.*)\/\.cw\/slices\/[^/]+\/[^/]+$/.exec(normalized);
+    if (!match || !match[1]) {
+        return undefined;
+    }
+    return match[1].split("/").join(path.sep);
+}
+function verifyDesignTraceShaLock(projectRoot, designTracePath, sliceId, errors) {
+    const statePath = path.join(projectRoot, ".cw", "state.json");
+    if (!fs.existsSync(statePath)) {
+        return;
+    }
+    let lockedHash;
+    try {
+        const parsedState = JSON.parse(fs.readFileSync(statePath, "utf8"));
+        lockedHash = parsedState.slices?.[sliceId]?.design?.trace_sha256;
+    }
+    catch {
+        return;
+    }
+    if (typeof lockedHash !== "string" || lockedHash.length === 0) {
+        return;
+    }
+    try {
+        const rawBytes = fs.readFileSync(designTracePath);
+        const actualHash = crypto.createHash("sha256").update(rawBytes).digest("hex");
+        if (actualHash !== lockedHash) {
+            errors.push(`Design trace tampering detected for slice "${sliceId}": "${designTracePath}" SHA-256 (${actualHash.slice(0, 12)}...) does not match locked approval (${lockedHash.slice(0, 12)}...).`);
+        }
+    }
+    catch (error) {
+        const detail = error instanceof Error ? error.message : String(error);
+        errors.push(`Cannot verify design trace lock for "${designTracePath}": ${detail}`);
+    }
+}
+function verifyNodeAnchorsOnDisk(projectRoot, rawNodes, errors) {
+    const fileCache = new Map();
+    for (const raw of rawNodes) {
+        if (!isPlainObject(raw))
+            continue;
+        if (raw.type !== "code" && raw.type !== "test")
+            continue;
+        const anchor = extractValidAnchor(raw.anchor);
+        if (anchor === null)
+            continue;
+        const label = typeof raw.id === "string" ? `Node "${raw.id}"` : `Node (${raw.type})`;
+        const hashIdx = anchor.indexOf("#");
+        const relFile = anchor.slice(0, hashIdx);
+        const targetName = anchor.slice(hashIdx + 1);
+        const absPath = path.resolve(projectRoot, relFile);
+        let fileContent = fileCache.get(absPath);
+        if (fileContent === undefined) {
+            if (!fs.existsSync(absPath) || !fs.statSync(absPath).isFile()) {
+                fileContent = null;
+            }
+            else {
+                try {
+                    fileContent = fs.readFileSync(absPath, "utf8");
+                }
+                catch {
+                    fileContent = null;
+                }
+            }
+            fileCache.set(absPath, fileContent);
+        }
+        if (fileContent === null) {
+            errors.push(`${label} anchor file "${relFile}" does not exist on disk under project root.`);
+            continue;
+        }
+        const candidates = [targetName];
+        const lastSegment = targetName.split(/(?:\.|::)/).pop();
+        if (lastSegment && lastSegment !== targetName) {
+            candidates.push(lastSegment);
+        }
+        const found = candidates.some((candidate) => fileContent.includes(candidate));
+        if (!found) {
+            errors.push(`${label} anchor symbol/test "${targetName}" was not found in "${relFile}".`);
+        }
+    }
+}
 function writeFailureJson(errors) {
     const failure = { ok: false, errors };
     process.stdout.write(`${JSON.stringify(failure, null, 2)}\n`);
@@ -775,6 +872,7 @@ function main(argv) {
             allowPositionals: true,
             options: {
                 "design-trace": { type: "string", multiple: true },
+                "project-root": { type: "string" },
                 markdown: { type: "boolean", default: false },
             },
         });
@@ -782,12 +880,12 @@ function main(argv) {
     catch (error) {
         const detail = error instanceof Error ? error.message : String(error);
         return writeFailureJson([
-            `${detail}. Usage: node validate_build_trace.mjs <path/to/trace.json> [--design-trace <path/to/locked-design-trace.json>] [--markdown]`,
+            `${detail}. Usage: node validate_build_trace.mjs <path/to/trace.json> [--design-trace <path/to/locked-design-trace.json>] [--project-root <dir>] [--markdown]`,
         ]);
     }
     if (parsedArgs.positionals.length !== 1) {
         return writeFailureJson([
-            "Usage: node validate_build_trace.mjs <path/to/trace.json> [--design-trace <path/to/locked-design-trace.json>] [--markdown]",
+            "Usage: node validate_build_trace.mjs <path/to/trace.json> [--design-trace <path/to/locked-design-trace.json>] [--project-root <dir>] [--markdown]",
         ]);
     }
     const designTraceArgs = parsedArgs.values["design-trace"];
@@ -804,8 +902,9 @@ function main(argv) {
         return writeFailureJson([`Cannot read valid UTF-8 JSON at "${tracePath}": ${detail}`]);
     }
     let parsedDesignTrace;
+    let designTracePath;
     if (designTraceArgs !== undefined && designTraceArgs.length === 1) {
-        const designTracePath = designTraceArgs[0];
+        designTracePath = designTraceArgs[0];
         try {
             parsedDesignTrace = readJsonStrict(designTracePath);
         }
@@ -816,7 +915,15 @@ function main(argv) {
             ]);
         }
     }
-    const result = validateBuildTrace(parsedTrace, { designTrace: parsedDesignTrace });
+    const explicitRoot = parsedArgs.values["project-root"];
+    const projectRoot = explicitRoot ??
+        deriveProjectRootFromTracePath(tracePath) ??
+        (designTracePath ? deriveProjectRootFromTracePath(designTracePath) : undefined);
+    const result = validateBuildTrace(parsedTrace, {
+        designTrace: parsedDesignTrace,
+        projectRoot,
+        designTracePath,
+    });
     if (result.ok === false) {
         return writeFailureJson(result.errors);
     }

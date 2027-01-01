@@ -1,4 +1,5 @@
 import { spawnSync } from "node:child_process";
+import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -910,5 +911,107 @@ describe("validate_build_trace.mjs (CLI acceptance)", () => {
           msg.includes("Available acceptance tests: AT1, AT2."),
       ),
     ).toBe(true);
+  });
+
+  it("verifies code/test anchors exist on disk and enforces design.trace_sha256 lock when projectRoot is provided", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "cw-trace-p0-"));
+    tempDirs.push(dir);
+    fs.mkdirSync(path.join(dir, "src"), { recursive: true });
+    fs.mkdirSync(path.join(dir, "test"), { recursive: true });
+    fs.mkdirSync(path.join(dir, ".cw", "slices", "proration-refund"), { recursive: true });
+
+    fs.writeFileSync(
+      path.join(dir, "src", "proration.ts"),
+      "export function calculateRefund() { return 0; }\n",
+      "utf8",
+    );
+    fs.writeFileSync(
+      path.join(dir, "test", "proration.test.ts"),
+      ['it("refunds unused days", () => {});', 'it("handles feb 29 renewal", () => {});', ""].join(
+        "\n",
+      ),
+      "utf8",
+    );
+    fs.writeFileSync(
+      path.join(dir, "test", "proration.unit.test.ts"),
+      'it("rounds cents down", () => {});\n',
+      "utf8",
+    );
+
+    const trace = makeValidFullTrace();
+    const designBaseline = makeDesignBaseline();
+    const designTracePath = path.join(dir, ".cw", "slices", "proration-refund", "trace.json");
+    const designTraceJson = `${JSON.stringify(designBaseline, null, 2)}\n`;
+    fs.writeFileSync(designTracePath, designTraceJson, "utf8");
+
+    const buildTracePath = path.join(
+      dir,
+      ".cw",
+      "slices",
+      "proration-refund",
+      "trace.build.tmp.json",
+    );
+    fs.writeFileSync(buildTracePath, `${JSON.stringify(trace, null, 2)}\n`, "utf8");
+
+    // Seed state.json with matching trace_sha256
+    const goodHash = crypto
+      .createHash("sha256")
+      .update(fs.readFileSync(designTracePath))
+      .digest("hex");
+    const statePath = path.join(dir, ".cw", "state.json");
+    fs.writeFileSync(
+      statePath,
+      JSON.stringify(
+        {
+          schema_version: 1,
+          active_slice: "proration-refund",
+          slices: {
+            "proration-refund": {
+              slice_id: "proration-refund",
+              status: "implementing",
+              design: {
+                path: ".cw/slices/proration-refund/design.md",
+                sha256: "abc",
+                trace_sha256: goodHash,
+                revision: 1,
+              },
+            },
+          },
+        },
+        null,
+        2,
+      ),
+      "utf8",
+    );
+
+    const okProc = spawnSync(
+      process.execPath,
+      [CLI_PATH, buildTracePath, "--design-trace", designTracePath],
+      { encoding: "utf8" },
+    );
+    expect(okProc.status).toBe(0);
+
+    // Fabricated symbol fails
+    const fakeTrace = makeValidFullTrace();
+    fakeTrace.nodes[5].anchor = "src/proration.ts#nonExistentFunction";
+    fs.writeFileSync(buildTracePath, `${JSON.stringify(fakeTrace, null, 2)}\n`, "utf8");
+    const fakeProc = spawnSync(
+      process.execPath,
+      [CLI_PATH, buildTracePath, "--design-trace", designTracePath],
+      { encoding: "utf8" },
+    );
+    expect(fakeProc.status).toBe(1);
+    expect(fakeProc.stdout).toContain("nonExistentFunction");
+
+    // Tampered locked trace.json fails even if build trace anchors are valid
+    fs.writeFileSync(buildTracePath, `${JSON.stringify(trace, null, 2)}\n`, "utf8");
+    fs.writeFileSync(designTracePath, `${designTraceJson}\n`, "utf8");
+    const tamperProc = spawnSync(
+      process.execPath,
+      [CLI_PATH, buildTracePath, "--design-trace", designTracePath],
+      { encoding: "utf8" },
+    );
+    expect(tamperProc.status).toBe(1);
+    expect(tamperProc.stdout).toContain("Design trace tampering detected");
   });
 });

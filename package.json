@@ -21,7 +21,7 @@
     "build:cw-prefs": "tsc -p tsconfig.cw-prefs.json",
     "typecheck": "tsc -p tsconfig.cw-design.json --noEmit && tsc -p tsconfig.cw-build.json --noEmit && tsc -p tsconfig.cw-walkthrough.json --noEmit && tsc -p tsconfig.cw-prefs.json --noEmit",
     "lint:ts": "biome check src/cw-design test/cw-design src/cw-build test/cw-build src/cw-walkthrough test/cw-walkthrough src/cw-prefs test/cw-prefs test/dsh test/scripts test/manifests",
-    "test:ts": "vitest run",
+    "test:ts": "vitest run --sequence.shuffle.files --sequence.shuffle.tests",
     "test:coverage": "vitest run --coverage --coverage.include='src/**' --coverage.reporter=text",
     "sync:manifests": "node scripts/sync-manifests.mjs",
     "check:manifests": "node scripts/sync-manifests.mjs --check",

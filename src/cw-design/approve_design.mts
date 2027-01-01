@@ -16,6 +16,7 @@ export interface ApproveOptions {
 export interface DesignLock {
   path: string;
   sha256: string;
+  trace_sha256?: string;
   revision: number;
   approved_at: string;
   human_response: string;
@@ -48,7 +49,7 @@ export function approveDesign(options: ApproveOptions): SliceState {
   // Defensive validation separated from core approval & state locking
   const resolved = resolveCanonicalDraftPath(options.draftPath);
   const { rawBytes, title } = readAndValidateDraft(resolved.realPath, resolved.relativePath);
-  readAndValidateDesignTrace(resolved.realPath, resolved.sliceId);
+  const { traceSha256 } = readAndValidateDesignTrace(resolved.realPath, resolved.sliceId);
   const statePath = path.join(resolved.projectRoot, ".cw", "state.json");
   const state = loadAndValidateState(statePath);
 
@@ -85,6 +86,7 @@ export function approveDesign(options: ApproveOptions): SliceState {
     design: {
       path: resolved.relativePath,
       sha256: digest,
+      trace_sha256: traceSha256,
       revision,
       approved_at: new Date().toISOString(),
       human_response: response,
@@ -162,7 +164,10 @@ function readAndValidateDraft(
   return { rawBytes, content, title };
 }
 
-function readAndValidateDesignTrace(draftRealPath: string, sliceId: string): void {
+function readAndValidateDesignTrace(
+  draftRealPath: string,
+  sliceId: string,
+): { traceSha256: string } {
   const tracePath = path.join(path.dirname(draftRealPath), "trace.json");
   const relativeTracePath = `.cw/slices/${sliceId}/trace.json`;
 
@@ -173,8 +178,10 @@ function readAndValidateDesignTrace(draftRealPath: string, sliceId: string): voi
   }
 
   let parsed: unknown;
+  let traceSha256: string;
   try {
     const rawBytes = fs.readFileSync(tracePath);
+    traceSha256 = crypto.createHash("sha256").update(rawBytes).digest("hex");
     const text = new TextDecoder("utf-8", { fatal: true }).decode(rawBytes);
     parsed = JSON.parse(text);
   } catch (error) {
@@ -198,6 +205,8 @@ function readAndValidateDesignTrace(draftRealPath: string, sliceId: string): voi
       `Trace graph "${relativeTracePath}" has slice "${actualSlice}", expected "${sliceId}". Approval NOT recorded.`,
     );
   }
+
+  return { traceSha256 };
 }
 
 function loadAndValidateState(statePath: string): StateFile {

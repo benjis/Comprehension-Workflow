@@ -405,7 +405,9 @@ describe("cw-design standalone skill assets & package contract", () => {
     expect(pkg.scripts["build:cw-design"]).toBe("tsc -p tsconfig.cw-design.json");
     expect(pkg.scripts.typecheck).toContain("tsc -p tsconfig.cw-design.json --noEmit");
     expect(pkg.scripts["lint:ts"]).toContain("biome check src/cw-design test/cw-design");
-    expect(pkg.scripts["test:ts"]).toBe("vitest run");
+    expect(pkg.scripts["test:ts"]).toContain("vitest run");
+    expect(pkg.scripts["test:ts"]).toContain("--sequence.shuffle.files");
+    expect(pkg.scripts["test:ts"]).toContain("--sequence.shuffle.tests");
     expect(pkg.devDependencies["@biomejs/biome"]).toBeTruthy();
     expect(pkg.devDependencies.typescript).toBeTruthy();
     expect(pkg.devDependencies.vitest).toBeTruthy();

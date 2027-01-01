@@ -31,6 +31,77 @@ const TEST_FILENAME_PATTERNS = [
     /(?:_test|_spec)\.[^./]+$/i,
     /^test_[^/]+\.[^./]+$/i,
 ];
+const LOCKED_CONFIG_BASENAMES = new Set([
+    // JS / TS
+    "package.json",
+    "biome.json",
+    "biome.jsonc",
+    "tsconfig.json",
+    // Ruby
+    "Gemfile",
+    "Gemfile.lock",
+    ".rubocop.yml",
+    ".rspec",
+    // Python
+    "pyproject.toml",
+    "pytest.ini",
+    "setup.cfg",
+    "mypy.ini",
+    "ruff.toml",
+    ".flake8",
+    // Go
+    "go.mod",
+    "go.sum",
+    ".golangci.yml",
+    ".golangci.yaml",
+    // Rust
+    "Cargo.toml",
+    "Cargo.lock",
+    "clippy.toml",
+    "rustfmt.toml",
+]);
+const LOCKED_CONFIG_FILENAME_PATTERNS = [
+    /^tsconfig\..+\.json$/i,
+    /^vitest\.config\.[^/]+$/i,
+    /^jest\.config\.[^/]+$/i,
+    /^eslint\.config\.[^/]+$/i,
+    /^\.eslintrc(?:\.[^/]+)?$/i,
+];
+const TS_JS_EXTENSIONS = new Set([".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs"]);
+const TS_JS_CODE_RULES = [
+    { label: "as unknown as", pattern: /\bas\s+unknown\s+as\b/ },
+    { label: "as any", pattern: /\bas\s+any\b/ },
+];
+const TS_JS_COMMENT_RULES = [
+    { label: "@ts-ignore", pattern: /@ts-ignore\b/ },
+    { label: "@ts-expect-error", pattern: /@ts-expect-error\b/ },
+    { label: "@ts-nocheck", pattern: /@ts-nocheck\b/ },
+    { label: "biome-ignore", pattern: /biome-ignore\b/ },
+    { label: "eslint-disable", pattern: /eslint-disable\b/ },
+];
+const RUBY_CODE_RULES = [{ label: "T.unsafe", pattern: /\bT\.unsafe\b/ }];
+const RUBY_COMMENT_RULES = [
+    { label: "rubocop:disable", pattern: /\brubocop:disable\b/ },
+];
+const PYTHON_CODE_RULES = [{ label: "cast(Any", pattern: /\bcast\s*\(\s*Any\b/ }];
+const PYTHON_COMMENT_RULES = [
+    { label: "# type: ignore", pattern: /#\s*type:\s*ignore\b/ },
+    { label: "# noqa", pattern: /#\s*noqa\b/ },
+];
+const GO_COMMENT_RULES = [{ label: "//nolint", pattern: /\/\/\s*nolint\b/ }];
+const RUST_CODE_RULES = [{ label: "#[allow(", pattern: /#\[\s*allow\s*\(/ }];
+export function isLockedConfigFile(filePath) {
+    let normalizedPath = filePath.replace(/\\/g, "/");
+    if (normalizedPath.startsWith("./")) {
+        normalizedPath = normalizedPath.slice(2);
+    }
+    const lastSlashIndex = normalizedPath.lastIndexOf("/");
+    const fileName = lastSlashIndex >= 0 ? normalizedPath.slice(lastSlashIndex + 1) : normalizedPath;
+    if (LOCKED_CONFIG_BASENAMES.has(fileName)) {
+        return true;
+    }
+    return LOCKED_CONFIG_FILENAME_PATTERNS.some((pattern) => pattern.test(fileName));
+}
 export function isTestFilePath(filePath) {
     let normalizedPath = filePath.replace(/\\/g, "/");
     if (normalizedPath.startsWith("./")) {
@@ -62,27 +133,46 @@ export function checkBlastRadius(options) {
     const { text } = readUtf8Strict(resolved.realPath, resolved.relativePath);
     const parsed = parseBlastRadiusSection(text);
     const diffChanges = readGitNameStatus(resolved.projectRoot, baseCommit, git.head);
+    const customLockedPaths = loadCustomLockedPaths(resolved.projectRoot);
+    const existingChanged = new Set([...diffChanges.modified, ...diffChanges.deleted]);
     const outOfBounds = [];
     const testOutOfBounds = [];
-    if (!parsed.isGreenfield) {
-        const allChangedPaths = collectUniqueSortedPaths([
-            ...diffChanges.modified,
-            ...diffChanges.added,
-            ...diffChanges.deleted,
-        ]);
-        for (const filePath of allChangedPaths) {
-            const isCovered = isPathCoveredByBlastRadius(filePath, parsed.declared);
-            if (isCovered) {
-                continue;
-            }
-            if (isTestFilePath(filePath)) {
-                testOutOfBounds.push(filePath);
-            }
-            else {
+    const lockedViolations = [];
+    const allChangedPaths = collectUniqueSortedPaths([
+        ...diffChanges.modified,
+        ...diffChanges.added,
+        ...diffChanges.deleted,
+    ]);
+    for (const filePath of allChangedPaths) {
+        const isCovered = isPathCoveredByBlastRadius(filePath, parsed.declared);
+        if (isCovered) {
+            continue;
+        }
+        const isExistingModifiedOrDeleted = existingChanged.has(filePath);
+        const isCustomLocked = isPathCoveredByBlastRadius(filePath, customLockedPaths);
+        const isLockedConfig = isLockedConfigFile(filePath);
+        const isTestFile = isTestFilePath(filePath);
+        if (isCustomLocked || (isExistingModifiedOrDeleted && (isLockedConfig || isTestFile))) {
+            lockedViolations.push(filePath);
+            if (!isTestFile) {
                 outOfBounds.push(filePath);
             }
+            continue;
+        }
+        if (parsed.isGreenfield) {
+            if (isExistingModifiedOrDeleted) {
+                outOfBounds.push(filePath);
+            }
+            continue;
+        }
+        if (isTestFile) {
+            testOutOfBounds.push(filePath);
+        }
+        else {
+            outOfBounds.push(filePath);
         }
     }
+    const typeEscapeViolations = scanDiffForTypeEscapes(resolved.projectRoot, baseCommit, git.head);
     return {
         is_greenfield: parsed.isGreenfield,
         declared: parsed.declared,
@@ -91,6 +181,8 @@ export function checkBlastRadius(options) {
         deleted: diffChanges.deleted,
         out_of_bounds: outOfBounds,
         test_out_of_bounds: testOutOfBounds,
+        locked_violations: lockedViolations,
+        type_escape_violations: typeEscapeViolations,
     };
 }
 export function parseBlastRadiusSection(designMarkdown) {
@@ -283,6 +375,308 @@ function globToRegExp(globPattern) {
     regexSource += "$";
     return new RegExp(regexSource);
 }
+export function detectLineEscapes(filePath, lineText) {
+    const ext = path.extname(filePath).toLowerCase();
+    if (TS_JS_EXTENSIONS.has(ext)) {
+        const { code, comment } = splitSlashStyleCodeAndComment(lineText);
+        const hits = [];
+        for (const rule of TS_JS_CODE_RULES) {
+            if (rule.pattern.test(code)) {
+                hits.push(rule.label);
+                break;
+            }
+        }
+        for (const rule of TS_JS_COMMENT_RULES) {
+            if (rule.pattern.test(comment)) {
+                hits.push(rule.label);
+            }
+        }
+        return hits;
+    }
+    if (ext === ".rb") {
+        const { code, comment } = splitHashStyleCodeAndComment(lineText);
+        return collectRuleHits(code, RUBY_CODE_RULES, comment, RUBY_COMMENT_RULES);
+    }
+    if (ext === ".py" || ext === ".pyi") {
+        const { code, comment } = splitHashStyleCodeAndComment(lineText);
+        return collectRuleHits(code, PYTHON_CODE_RULES, comment, PYTHON_COMMENT_RULES);
+    }
+    if (ext === ".go") {
+        const { comment } = splitSlashStyleCodeAndComment(lineText);
+        return collectRuleHits("", [], comment, GO_COMMENT_RULES);
+    }
+    if (ext === ".rs") {
+        const { code } = splitSlashStyleCodeAndComment(lineText);
+        return collectRuleHits(code, RUST_CODE_RULES, "", []);
+    }
+    return [];
+}
+function collectRuleHits(code, codeRules, comment, commentRules) {
+    const hits = [];
+    for (const rule of codeRules) {
+        if (rule.pattern.test(code)) {
+            hits.push(rule.label);
+        }
+    }
+    for (const rule of commentRules) {
+        if (rule.pattern.test(comment)) {
+            hits.push(rule.label);
+        }
+    }
+    return hits;
+}
+// WHY: Strip string literals and regex literals before checking code tokens, and only inspect actual comments for directive tags, preventing self-hosting false positives on rule definitions or test fixtures.
+function splitSlashStyleCodeAndComment(line) {
+    let code = "";
+    let comment = "";
+    let quote = null;
+    let inBlockComment = false;
+    let inRegex = false;
+    let inRegexCharClass = false;
+    let lastSignificantChar = "";
+    for (let i = 0; i < line.length; i += 1) {
+        const ch = line[i];
+        const next = line[i + 1] ?? "";
+        if (inBlockComment) {
+            comment += ch;
+            if (ch === "*" && next === "/") {
+                comment += "/";
+                i += 1;
+                inBlockComment = false;
+            }
+            continue;
+        }
+        if (quote !== null) {
+            if (ch === "\\" && i + 1 < line.length) {
+                i += 1;
+                continue;
+            }
+            if (ch === quote) {
+                quote = null;
+                code += " ";
+            }
+            continue;
+        }
+        if (inRegex) {
+            if (ch === "\\" && i + 1 < line.length) {
+                i += 1;
+                continue;
+            }
+            if (ch === "[") {
+                inRegexCharClass = true;
+            }
+            else if (ch === "]") {
+                inRegexCharClass = false;
+            }
+            else if (ch === "/" && !inRegexCharClass) {
+                inRegex = false;
+                code += " ";
+            }
+            continue;
+        }
+        if (ch === "'" || ch === '"' || ch === "`") {
+            quote = ch;
+            lastSignificantChar = ch;
+            continue;
+        }
+        if (ch === "/" && next === "/") {
+            comment += line.slice(i);
+            break;
+        }
+        if (ch === "/" && next === "*") {
+            inBlockComment = true;
+            comment += "/*";
+            i += 1;
+            continue;
+        }
+        if (ch === "/" && canStartRegexLiteral(lastSignificantChar)) {
+            inRegex = true;
+            inRegexCharClass = false;
+            continue;
+        }
+        code += ch;
+        if (!/\s/.test(ch)) {
+            lastSignificantChar = ch;
+        }
+    }
+    return { code, comment };
+}
+function canStartRegexLiteral(prevChar) {
+    return prevChar === "" || "=(,:;[!&|?{}+-~^%<>".includes(prevChar);
+}
+function splitHashStyleCodeAndComment(line) {
+    let code = "";
+    let comment = "";
+    let quote = null;
+    for (let i = 0; i < line.length; i += 1) {
+        const ch = line[i];
+        if (quote !== null) {
+            if (ch === "\\" && i + 1 < line.length) {
+                i += 1;
+                continue;
+            }
+            if (ch === quote) {
+                quote = null;
+                code += " ";
+            }
+            continue;
+        }
+        if (ch === "'" || ch === '"') {
+            quote = ch;
+            continue;
+        }
+        if (ch === "#") {
+            comment = line.slice(i);
+            break;
+        }
+        code += ch;
+    }
+    return { code, comment };
+}
+export function scanDiffForTypeEscapes(projectRoot, baseCommit, headCommit) {
+    if (baseCommit === headCommit) {
+        return [];
+    }
+    const diffText = execFileSync("git", ["-C", projectRoot, "diff", "-U0", "--no-color", `${baseCommit}..${headCommit}`], {
+        encoding: "utf8",
+        stdio: ["ignore", "pipe", "pipe"],
+    });
+    const violations = [];
+    let currentFile = null;
+    let currentLine = 0;
+    for (const rawLine of diffText.split(/\r?\n/)) {
+        if (rawLine.startsWith("+++ b/")) {
+            currentFile = rawLine.slice(6).trim();
+            continue;
+        }
+        if (rawLine.startsWith("+++ /dev/null")) {
+            currentFile = null;
+            continue;
+        }
+        if (rawLine.startsWith("@@ ")) {
+            const hunkMatch = /\+(\d+)(?:,\d+)?\s+@@/.exec(rawLine);
+            if (hunkMatch) {
+                currentLine = Number.parseInt(hunkMatch[1], 10);
+            }
+            continue;
+        }
+        if (currentFile === null || isCwInternalPath(currentFile)) {
+            continue;
+        }
+        if (rawLine.startsWith("+") && !rawLine.startsWith("+++")) {
+            const addedText = rawLine.slice(1);
+            const rules = detectLineEscapes(currentFile, addedText);
+            for (const rule of rules) {
+                violations.push({
+                    file: currentFile,
+                    line: currentLine,
+                    rule,
+                    snippet: addedText.trim().slice(0, 120),
+                });
+            }
+            currentLine += 1;
+        }
+    }
+    return violations;
+}
+function loadCustomLockedPaths(projectRoot) {
+    const configPath = path.join(projectRoot, ".cw", "config.yaml");
+    if (!fs.existsSync(configPath)) {
+        return [];
+    }
+    try {
+        const content = new TextDecoder("utf-8", { fatal: true }).decode(fs.readFileSync(configPath));
+        return parseLockedPathsYaml(content);
+    }
+    catch {
+        return [];
+    }
+}
+function parseLockedPathsYaml(content) {
+    const paths = [];
+    const stack = [];
+    const lines = content.replace(/^\uFEFF/, "").split(/\r?\n/);
+    let insideList = false;
+    let listKeyIndent = 0;
+    for (const rawLine of lines) {
+        const trimmed = rawLine.trim();
+        if (trimmed === "" || trimmed.startsWith("#")) {
+            continue;
+        }
+        const indentMatch = /^(\s*)/.exec(rawLine);
+        const indent = indentMatch ? indentMatch[1].replace(/\t/g, "  ").length : 0;
+        if (insideList) {
+            const itemMatch = /^-\s+(.*)$/.exec(trimmed);
+            if (itemMatch && indent >= listKeyIndent) {
+                const cleaned = cleanYamlScalar(itemMatch[1]);
+                if (cleaned.length > 0) {
+                    paths.push(cleaned);
+                }
+                continue;
+            }
+            if (trimmed === "-" && indent >= listKeyIndent) {
+                continue;
+            }
+            insideList = false;
+        }
+        const kvMatch = /^([A-Za-z0-9_-]+)\s*:(.*)$/.exec(trimmed);
+        if (!kvMatch) {
+            continue;
+        }
+        const key = kvMatch[1];
+        const rest = kvMatch[2].trim();
+        while (stack.length > 0 && stack[stack.length - 1].indent >= indent) {
+            stack.pop();
+        }
+        const fullPath = [...stack.map((entry) => entry.key), key].join(".");
+        const cleanedRest = stripYamlComment(rest);
+        if (fullPath === "build.locked_paths") {
+            if (cleanedRest === "") {
+                insideList = true;
+                listKeyIndent = indent;
+                stack.push({ indent, key });
+                continue;
+            }
+            if (cleanedRest.startsWith("[") && cleanedRest.endsWith("]")) {
+                const inner = cleanedRest.slice(1, -1).trim();
+                if (inner.length === 0)
+                    return [];
+                return inner
+                    .split(",")
+                    .map((item) => cleanYamlScalar(item))
+                    .filter((item) => item.length > 0);
+            }
+        }
+        if (cleanedRest === "") {
+            stack.push({ indent, key });
+        }
+    }
+    return paths;
+}
+function stripYamlComment(raw) {
+    let inSingle = false;
+    let inDouble = false;
+    for (let i = 0; i < raw.length; i += 1) {
+        const ch = raw[i];
+        if (ch === "'" && !inDouble)
+            inSingle = !inSingle;
+        else if (ch === '"' && !inSingle)
+            inDouble = !inDouble;
+        else if (ch === "#" && !inSingle && !inDouble && (i === 0 || /\s/.test(raw[i - 1]))) {
+            return raw.slice(0, i).trim();
+        }
+    }
+    return raw.trim();
+}
+function cleanYamlScalar(raw) {
+    const cleaned = stripYamlComment(raw);
+    if (cleaned.length >= 2 &&
+        ((cleaned.startsWith('"') && cleaned.endsWith('"')) ||
+            (cleaned.startsWith("'") && cleaned.endsWith("'")))) {
+        return cleaned.slice(1, -1).trim();
+    }
+    return cleaned;
+}
 function main(argv) {
     try {
         const parsed = parseArgs({
@@ -297,6 +691,8 @@ function main(argv) {
         process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
         const hasProductionOutOfBounds = report.out_of_bounds.length > 0;
         const hasTestOutOfBounds = report.test_out_of_bounds.length > 0;
+        const hasLockedViolations = report.locked_violations.length > 0;
+        const hasTypeEscapes = report.type_escape_violations.length > 0;
         if (hasProductionOutOfBounds) {
             const count = report.out_of_bounds.length;
             let noun = "files";
@@ -305,6 +701,16 @@ function main(argv) {
             }
             const fileLines = report.out_of_bounds.map((filePath) => `  - ${filePath}`).join("\n");
             process.stderr.write(`[cw-build:blast-radius] OUT OF BOUNDS (${count} ${noun}):\n${fileLines}\nRevert unrelated edits or justify each file in Structural Delta.\n`);
+        }
+        if (hasLockedViolations) {
+            const lockLines = report.locked_violations.map((filePath) => `  - ${filePath}`).join("\n");
+            process.stderr.write(`[cw-build:blast-radius] LOCKED FILE VIOLATION (${report.locked_violations.length}):\n${lockLines}\nModifying existing test or config files requires explicit declaration in design.md Blast Radius.\n`);
+        }
+        if (hasTypeEscapes) {
+            const escapeLines = report.type_escape_violations
+                .map((v) => `  - ${v.file}:${v.line} [${v.rule}]: ${v.snippet}`)
+                .join("\n");
+            process.stderr.write(`[cw-build:blast-radius] TYPE/LINTER ESCAPE DETECTED (${report.type_escape_violations.length}):\n${escapeLines}\nRemove type/linter bypasses from added diff lines.\n`);
         }
         if (hasTestOutOfBounds) {
             const testCount = report.test_out_of_bounds.length;
@@ -317,7 +723,7 @@ function main(argv) {
                 .join("\n");
             process.stderr.write(`[cw-build:blast-radius] TEST OUT OF BOUNDS (soft warning, ${testCount} ${testNoun}):\n${testFileLines}\nPass to Independent Verifier for semantic triage (Benign vs Needs Attention).\n`);
         }
-        if (hasProductionOutOfBounds) {
+        if (hasProductionOutOfBounds || hasLockedViolations || hasTypeEscapes) {
             return 1;
         }
         return 0;

@@ -108,6 +108,30 @@ export function verifyDesignIntegrity(resolved, slice) {
         throw new Error(`Design drift detected for slice "${resolved.sliceId}": ${slice.design.path} SHA-256 (${actualHash.slice(0, 12)}...) does not match locked approval (${slice.design.sha256.slice(0, 12)}...).\n  - Re-approve the edited design via cw-design (approve_design.mjs --supersede) before building.`);
     }
 }
+export function verifyTraceLock(resolved, slice) {
+    const lockedTraceHash = slice.design.trace_sha256;
+    if (typeof lockedTraceHash !== "string" || lockedTraceHash.length === 0) {
+        return;
+    }
+    const tracePath = path.join(path.dirname(resolved.designPath), "trace.json");
+    let realTracePath;
+    try {
+        realTracePath = fs.realpathSync(tracePath);
+    }
+    catch {
+        throw new Error(`Locked design trace file is missing: .cw/slices/${resolved.sliceId}/trace.json`);
+    }
+    const normalized = realTracePath.split(path.sep).join("/");
+    const expectedSuffix = `/.cw/slices/${resolved.sliceId}/trace.json`;
+    if (!normalized.endsWith(expectedSuffix)) {
+        throw new Error(`Trace path escapes slice directory via symlink: ${tracePath} -> ${realTracePath}`);
+    }
+    const { rawBytes } = readUtf8Strict(realTracePath, `.cw/slices/${resolved.sliceId}/trace.json`);
+    const actualHash = sha256Hex(rawBytes);
+    if (actualHash !== lockedTraceHash) {
+        throw new Error(`Trace tampering detected for slice "${resolved.sliceId}": .cw/slices/${resolved.sliceId}/trace.json SHA-256 (${actualHash.slice(0, 12)}...) does not match locked approval (${lockedTraceHash.slice(0, 12)}...).`);
+    }
+}
 export function writeFileAtomically(targetPath, content) {
     const dir = path.dirname(targetPath);
     fs.mkdirSync(dir, { recursive: true });

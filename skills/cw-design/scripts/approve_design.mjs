@@ -11,7 +11,7 @@ export function approveDesign(options) {
     // Defensive validation separated from core approval & state locking
     const resolved = resolveCanonicalDraftPath(options.draftPath);
     const { rawBytes, title } = readAndValidateDraft(resolved.realPath, resolved.relativePath);
-    readAndValidateDesignTrace(resolved.realPath, resolved.sliceId);
+    const { traceSha256 } = readAndValidateDesignTrace(resolved.realPath, resolved.sliceId);
     const statePath = path.join(resolved.projectRoot, ".cw", "state.json");
     const state = loadAndValidateState(statePath);
     // Core business logic: hash on-disk bytes, enforce lock rules, atomically persist state
@@ -40,6 +40,7 @@ export function approveDesign(options) {
         design: {
             path: resolved.relativePath,
             sha256: digest,
+            trace_sha256: traceSha256,
             revision,
             approved_at: new Date().toISOString(),
             human_response: response,
@@ -106,8 +107,10 @@ function readAndValidateDesignTrace(draftRealPath, sliceId) {
         throw new Error(`Missing trace graph "${relativeTracePath}". Initialize trace.json before running approve_design.mjs.`);
     }
     let parsed;
+    let traceSha256;
     try {
         const rawBytes = fs.readFileSync(tracePath);
+        traceSha256 = crypto.createHash("sha256").update(rawBytes).digest("hex");
         const text = new TextDecoder("utf-8", { fatal: true }).decode(rawBytes);
         parsed = JSON.parse(text);
     }
@@ -124,6 +127,7 @@ function readAndValidateDesignTrace(draftRealPath, sliceId) {
     if (actualSlice !== sliceId) {
         throw new Error(`Trace graph "${relativeTracePath}" has slice "${actualSlice}", expected "${sliceId}". Approval NOT recorded.`);
     }
+    return { traceSha256 };
 }
 function loadAndValidateState(statePath) {
     if (!fs.existsSync(statePath)) {

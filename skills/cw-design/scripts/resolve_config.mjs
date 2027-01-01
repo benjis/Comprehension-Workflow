@@ -16,6 +16,10 @@ export function defaultCwConfig() {
             post_finish: {
                 hooks: [],
             },
+            locked_paths: [],
+            test: {
+                shuffle_command: "",
+            },
         },
     };
 }
@@ -129,8 +133,8 @@ export function parseCwConfigYaml(content) {
     const config = defaultCwConfig();
     const stack = [];
     const lines = content.replace(/^\uFEFF/, "").split(/\r?\n/);
-    let isInsideHooksList = false;
-    let hooksKeyIndent = 0;
+    let activeListPath = null;
+    let listKeyIndent = 0;
     for (const rawLine of lines) {
         const trimmed = rawLine.trim();
         if (trimmed === "" || trimmed.startsWith("#")) {
@@ -141,19 +145,24 @@ export function parseCwConfigYaml(content) {
         if (indentMatch !== null) {
             indent = indentMatch[1].replace(/\t/g, "  ").length;
         }
-        if (isInsideHooksList) {
+        if (activeListPath !== null) {
             const listItemMatch = trimmed.match(/^-\s+(.*)$/);
-            if (listItemMatch !== null && indent >= hooksKeyIndent) {
-                const parsedHook = parseScalarValue(listItemMatch[1]);
-                if (parsedHook.length > 0) {
-                    config.build.post_finish.hooks.push(parsedHook);
+            if (listItemMatch !== null && indent >= listKeyIndent) {
+                const parsedItem = parseScalarValue(listItemMatch[1]);
+                if (parsedItem.length > 0) {
+                    if (activeListPath === "build.post_finish.hooks") {
+                        config.build.post_finish.hooks.push(parsedItem);
+                    }
+                    else {
+                        config.build.locked_paths.push(parsedItem);
+                    }
                 }
                 continue;
             }
-            if (trimmed === "-" && indent >= hooksKeyIndent) {
+            if (trimmed === "-" && indent >= listKeyIndent) {
                 continue;
             }
-            isInsideHooksList = false;
+            activeListPath = null;
         }
         const kvMatch = trimmed.match(/^([A-Za-z0-9_-]+)\s*:(.*)$/);
         if (!kvMatch) {
@@ -166,15 +175,21 @@ export function parseCwConfigYaml(content) {
         }
         const fullPath = [...stack.map((entry) => entry.key), key].join(".");
         const cleanedRest = stripInlineComment(rest);
-        if (fullPath === "build.post_finish.hooks") {
+        if (fullPath === "build.post_finish.hooks" || fullPath === "build.locked_paths") {
             if (cleanedRest === "") {
-                isInsideHooksList = true;
-                hooksKeyIndent = indent;
+                activeListPath = fullPath;
+                listKeyIndent = indent;
                 stack.push({ indent, key });
                 continue;
             }
             if (cleanedRest.startsWith("[") && cleanedRest.endsWith("]")) {
-                config.build.post_finish.hooks = parseInlineArray(cleanedRest);
+                const parsedArray = parseInlineArray(cleanedRest);
+                if (fullPath === "build.post_finish.hooks") {
+                    config.build.post_finish.hooks = parsedArray;
+                }
+                else {
+                    config.build.locked_paths = parsedArray;
+                }
                 continue;
             }
         }
@@ -188,6 +203,9 @@ export function parseCwConfigYaml(content) {
         }
         else if (fullPath === "build.verifier.command") {
             config.build.verifier.command = value;
+        }
+        else if (fullPath === "build.test.shuffle_command") {
+            config.build.test.shuffle_command = value;
         }
     }
     return config;
