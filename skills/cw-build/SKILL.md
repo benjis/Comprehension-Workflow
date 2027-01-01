@@ -59,6 +59,7 @@ Drive implementation and independent verification in natural language, backed by
      ```
      - If no coverage report exists yet, the script degrades gracefully (`status: "skipped"`, `exit 0`) without failing the build.
      - Otherwise, uncovered branches on `git diff <base_commit>..HEAD` lines are deterministically triaged into: `requirement_gaps` (**`exit 1`** hard block), `exempt_defensive` (explicit `assertNever` / `c8 ignore` / `v8 ignore` / `nocov` / `pragma: no cover` / `unreachable!`, auto-exempt), and `suspected_scope_creep` (unlinked uncovered diff branches passed to the Independent Verifier for `Needs Attention` triage).
+   - **Step D — Diff-Scoped Mutation Testing (Optional — When Configured via `.cw/config.yaml`)**: If `.cw/config.yaml` configures `build.mutation.command` (e.g., StrykerJS for JS/TS, `mutmut` for Python, `cargo-mutants` for Rust, or `mutant` for Ruby) scoped to the slice's `git diff` files, run it after tests pass. Never demand a 100% kill rate (to avoid equivalent-mutant deadlocks; prefer pragmatic thresholds such as `>= 85%` on core logic) and pass any surviving mutant summary to the Independent Verifier and into `build-design.md` (`Machine-Verified Evidence` / `Needs Attention` when high-signal).
 
 ## 3. 1+1 Clean-Context Verification, Semantic Triage & As-Built Summarizer
 

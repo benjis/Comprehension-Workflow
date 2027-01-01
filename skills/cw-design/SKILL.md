@@ -115,6 +115,11 @@ Immediately after `validate_draft.mjs` exits `0` on the draft—and **before** p
          command: ""   # Heterogeneous build verifier (overrides $CW_VERIFIER_CMD); empty -> $CW_VERIFIER_CMD or host read-only sub-agent
        post_finish:
          hooks: []     # Optional ordered shell commands run after finish_build.mjs locks completed (non-blocking)
+       locked_paths: []
+       test:
+         shuffle_command: ""
+       mutation:
+         command: ""   # Optional diff-scoped mutation test command (e.g., Stryker / mutmut / cargo-mutants)
      ```
 2. **Assemble Clean-Context Review Input**:
    - Load the prompt template at [assets/adversarial-reviewer.md](assets/adversarial-reviewer.md).

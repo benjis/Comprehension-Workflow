@@ -1,0 +1,16 @@
+{
+  "$schema": "./node_modules/@stryker-mutator/core/schema/stryker-schema.json",
+  "testRunner": "vitest",
+  "plugins": ["@stryker-mutator/vitest-runner"],
+  "mutate": ["src/**/*.mts"],
+  "ignorePatterns": [".codegraph/**", ".cw/**", "coverage/**", "reports/**", ".stryker-tmp/**"],
+  "incremental": true,
+  "incrementalFile": ".stryker-tmp/incremental.json",
+  "ignoreStatic": true,
+  "reporters": ["clear-text", "progress"],
+  "thresholds": {
+    "high": 90,
+    "low": 85,
+    "break": 85
+  }
+}

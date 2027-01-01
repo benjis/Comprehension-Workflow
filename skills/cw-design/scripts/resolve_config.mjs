@@ -20,6 +20,9 @@ export function defaultCwConfig() {
             test: {
                 shuffle_command: "",
             },
+            mutation: {
+                command: "",
+            },
         },
     };
 }
@@ -206,6 +209,9 @@ export function parseCwConfigYaml(content) {
         }
         else if (fullPath === "build.test.shuffle_command") {
             config.build.test.shuffle_command = value;
+        }
+        else if (fullPath === "build.mutation.command") {
+            config.build.mutation.command = value;
         }
     }
     return config;

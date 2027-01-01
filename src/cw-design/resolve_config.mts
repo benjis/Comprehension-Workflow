@@ -20,6 +20,9 @@ export interface CwConfig {
     test: {
       shuffle_command: string;
     };
+    mutation: {
+      command: string;
+    };
   };
 }
 
@@ -45,6 +48,9 @@ export function defaultCwConfig(): CwConfig {
       locked_paths: [],
       test: {
         shuffle_command: "",
+      },
+      mutation: {
+        command: "",
       },
     },
   };
@@ -246,6 +252,8 @@ export function parseCwConfigYaml(content: string): CwConfig {
       config.build.verifier.command = value;
     } else if (fullPath === "build.test.shuffle_command") {
       config.build.test.shuffle_command = value;
+    } else if (fullPath === "build.mutation.command") {
+      config.build.mutation.command = value;
     }
   }
 

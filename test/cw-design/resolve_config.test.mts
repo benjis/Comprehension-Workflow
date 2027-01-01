@@ -44,6 +44,9 @@ describe("cw-design .cw/config.yaml resolution", () => {
         test: {
           shuffle_command: "",
         },
+        mutation: {
+          command: "",
+        },
       },
     });
   });
@@ -132,7 +135,7 @@ design:
     expect(parsed.design.adversarial_review.command).toBe("my-cli --tag 'v1#review'");
   });
 
-  it("parses build.locked_paths and build.test.shuffle_command", () => {
+  it("parses build.locked_paths, build.test.shuffle_command, and build.mutation.command", () => {
     const parsed = parseCwConfigYaml(`
 build:
   locked_paths:
@@ -140,10 +143,14 @@ build:
     - 'db/schema.rb'
   test:
     shuffle_command: "bundle exec rspec --order random"
+  mutation:
+    command: "npm run test:mutation:diff"
+    unknown_key: "must-not-overwrite"
 `);
 
     expect(parsed.build.locked_paths).toEqual(["config/routes.rb", "db/schema.rb"]);
     expect(parsed.build.test.shuffle_command).toBe("bundle exec rspec --order random");
+    expect(parsed.build.mutation.command).toBe("npm run test:mutation:diff");
 
     const inlineParsed = parseCwConfigYaml(`
 build:
