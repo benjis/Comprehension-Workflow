@@ -5,7 +5,7 @@ description: Standalone Comprehension Workflow Build skill. Implement an approve
 
 # `cw-build` — Standalone Build & Verification Skill
 
-Drive implementation and independent verification in natural language, backed by five zero-dependency Node.js gate scripts (`scripts/start_build.mjs`, `scripts/check_blast_radius.mjs`, `scripts/validate_build_trace.mjs`, `scripts/verify_build_design.mjs`, and `scripts/finish_build.mjs`). Respect the developer's current Git branch or worktree — never force branch creation or wrap `git commit`.
+Drive implementation and independent verification in natural language, backed by six zero-dependency Node.js gate scripts (`scripts/start_build.mjs`, `scripts/check_blast_radius.mjs`, `scripts/validate_build_trace.mjs`, `scripts/audit_diff_coverage.mjs`, `scripts/verify_build_design.mjs`, and `scripts/finish_build.mjs`). Respect the developer's current Git branch or worktree — never force branch creation or wrap `git commit`.
 
 ## 1. Entry Gate & Context
 
@@ -52,6 +52,13 @@ Drive implementation and independent verification in natural language, backed by
      ```
      - On `exit 1` (e.g., acceptance coverage gap, edge-case coverage gap, requirement tampering, or topology error), keep the locked `trace.json` intact, delete `trace.build.tmp.json`, and fix the gap before calling the Verifier.
      - On `exit 0`, keep `trace.build.tmp.json` as a candidate and pass both deterministic audit outputs (including soft signals such as `test_out_of_bounds`, `unownedCode`, and `buildDeltas`) to the Independent Verifier.
+   - **Step C — Diff Coverage Triage (`audit_diff_coverage.mjs`, Optional — Run When Project Enables Coverage)**: If the target project already configures coverage output (cross-language `lcov.info` preferred, e.g., SimpleCov / `pytest-cov --cov-report=lcov` / Vitest `--coverage.reporter=lcov` / `cargo-llvm-cov --lcov`, or V8/Istanbul `coverage-final.json`), run:
+     ```sh
+     node "/path/to/cw-build/scripts/audit_diff_coverage.mjs" .cw/slices/<slice-id>/design.md \
+       --trace .cw/slices/<slice-id>/trace.build.tmp.json
+     ```
+     - If no coverage report exists yet, the script degrades gracefully (`status: "skipped"`, `exit 0`) without failing the build.
+     - Otherwise, uncovered branches on `git diff <base_commit>..HEAD` lines are deterministically triaged into: `requirement_gaps` (**`exit 1`** hard block), `exempt_defensive` (explicit `assertNever` / `c8 ignore` / `v8 ignore` / `nocov` / `pragma: no cover` / `unreachable!`, auto-exempt), and `suspected_scope_creep` (unlinked uncovered diff branches passed to the Independent Verifier for `Needs Attention` triage).
 
 ## 3. 1+1 Clean-Context Verification, Semantic Triage & As-Built Summarizer
 
